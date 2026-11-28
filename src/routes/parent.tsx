@@ -32,6 +32,8 @@ import {
   JourneyPanel,
   RaportPanel,
   RecordStats,
+  MatchEvaluationPanel,
+  CertificatePanel,
   UpcomingSessions,
   useLinkedPlayers,
   usePlayerRecord,
@@ -141,6 +143,37 @@ function RealParent({
       return data ?? defaultConsent;
     },
   });
+  const invoicesQ = useQuery({
+    queryKey: ["parent-invoices", child.id],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("invoices")
+        .select("id, title, category, amount, due_date, status, notes, created_at")
+        .eq("player_id", child.id)
+        .neq("status", "cancelled")
+        .order("due_date", { ascending: true });
+      if (error) throw error;
+      return (data ?? []).map((invoice) => ({ ...invoice, amount: Number(invoice.amount) })) as any[];
+    },
+  });
+  const confirmPayment = useMutation({
+    mutationFn: async (invoice: any) => {
+      const { error } = await (db as any).rpc("record_invoice_payment", {
+        p_invoice_id: invoice.id,
+        p_amount: Number(invoice.amount),
+        p_payment_method: "transfer",
+        p_payment_date: new Date().toISOString(),
+        p_proof_url: null,
+        p_notes: "Konfirmasi pembayaran oleh orang tua",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Konfirmasi pembayaran dikirim");
+      void queryClient.invalidateQueries({ queryKey: ["parent-invoices", child.id] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
   const saveConsent = useMutation({
     mutationFn: async ({ field, value }: { field: ConsentField; value: boolean }) => {
       const { error } = await db.from("player_consents").upsert(
@@ -218,12 +251,42 @@ function RealParent({
           </ul>
         )}
       </Panel>
+      <Panel className="mb-4">
+        <SectionTitle eyebrow="Keuangan" title="Tagihan anak" />
+        {invoicesQ.isLoading && <p className="text-sm text-muted-foreground">Memuat tagihan…</p>}
+        {invoicesQ.isError && <p className="text-sm text-destructive">Tagihan gagal dimuat.</p>}
+        {invoicesQ.data && (
+          <ul className="divide-y">
+            {invoicesQ.data.map((invoice: any) => {
+              const overdue = invoice.status === "pending" && new Date(`${invoice.due_date}T23:59:59`) < new Date();
+              return (
+                <li key={invoice.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{invoice.title}</p>
+                    <p className="text-xs text-muted-foreground">Rp{Number(invoice.amount).toLocaleString("id-ID")} · Jatuh tempo {new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}</p>
+                  </div>
+                  {invoice.status === "paid" ? (
+                    <Pill tone="success">Lunas</Pill>
+                  ) : overdue ? (
+                    <><Pill tone="danger">Jatuh Tempo</Pill><Btn size="sm" variant="signal" disabled={confirmPayment.isPending} onClick={() => confirmPayment.mutate(invoice)}>Konfirmasi Bayar</Btn></>
+                  ) : (
+                    <><Pill tone="warning">Menunggu Pembayaran</Pill><Btn size="sm" variant="outline" disabled={confirmPayment.isPending} onClick={() => confirmPayment.mutate(invoice)}>Konfirmasi Bayar</Btn></>
+                  )}
+                </li>
+              );
+            })}
+            {!invoicesQ.data.length && <p className="text-sm text-muted-foreground">Tidak ada tagihan aktif.</p>}
+          </ul>
+        )}
+      </Panel>
       {rec.isLoading && <p className="text-sm text-muted-foreground">Memuat data anak…</p>}
       {rec.isError && <p className="text-sm text-destructive">Data perkembangan anak gagal dimuat.</p>}
       {rec.data && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
           <div className="space-y-4">
             <RecordStats rec={rec.data} />
+            <MatchEvaluationPanel rec={rec.data} />
+            <CertificatePanel rec={rec.data} />
             <RaportPanel rec={rec.data} />
           </div>
           <div className="space-y-4">

@@ -74,6 +74,22 @@ function MatchLineupPage() {
     },
   });
 
+  const suspensionQ = useQuery({
+    queryKey: ["lineup-suspensions", selectedMatch?.id, squadQ.data],
+    enabled: !!selectedMatch?.id && !!squadQ.data?.length,
+    queryFn: async () => {
+      const entries = await Promise.all((squadQ.data ?? []).map(async (player: any) => {
+        const { data, error } = await (supabase as any).rpc("get_player_suspension_status", {
+          p_match_id: selectedMatch!.id,
+          p_player_id: player.id,
+        });
+        if (error) throw error;
+        return [player.id, data] as const;
+      }));
+      return new Map(entries);
+    },
+  });
+
   const existingQ = useQuery({
     queryKey: ["lineup-existing", selectedMatch?.id],
     enabled: !!selectedMatch,
@@ -104,6 +120,8 @@ function MatchLineupPage() {
   const save = useMutation({
     mutationFn: async () => {
       if (!selectedMatch || !selectedTeam) throw new Error("Pilih pertandingan dan tim");
+      const suspendedPlayer = draft.find((row) => row.lineupType !== "substitute" && suspensionQ.data?.get(row.playerId)?.suspended);
+      if (suspendedPlayer) throw new Error(`${suspendedPlayer.playerName} tersuspensi dan tidak boleh dipilih dalam DSP`);
       const active = draft.filter((row) => row.lineupType === "starter" || row.jerseyNumber > 0);
       const result = validateLineup(active);
       if (!result.valid) throw new Error(result.errors.join(". "));
@@ -148,8 +166,8 @@ function MatchLineupPage() {
       <SectionTitle eyebrow={selectedTeam ?? "Tim"} title="Pilih starter dan cadangan" />
       <div className="space-y-2">
         {draft.map((row) => <div key={row.playerId} className="grid grid-cols-[1fr_110px_72px_48px] items-center gap-2 border-b py-2 last:border-0">
-          <p className="truncate text-sm font-semibold">{row.playerName}</p>
-          <select aria-label={`Jenis line-up ${row.playerName}`} value={row.lineupType} onChange={(event) => updateRow(row.playerId, { lineupType: event.target.value as "starter" | "substitute" })} className="h-9 rounded-lg border bg-background px-2 text-xs"><option value="starter">Starter</option><option value="substitute">Cadangan</option></select>
+          <div className="min-w-0"><p className="truncate text-sm font-semibold">{row.playerName}</p>{suspensionQ.data?.get(row.playerId)?.suspended && <Pill tone="danger" className="mt-1">Tersuspensi (Akumulasi Kartu)</Pill>}</div>
+          <select aria-label={`Jenis line-up ${row.playerName}`} value={row.lineupType} onChange={(event) => updateRow(row.playerId, { lineupType: event.target.value as "starter" | "substitute" })} disabled={suspensionQ.data?.get(row.playerId)?.suspended} className="h-9 rounded-lg border bg-background px-2 text-xs"><option value="starter">Starter</option><option value="substitute">Cadangan</option></select>
           <input aria-label={`Nomor punggung ${row.playerName}`} type="number" min="1" max="99" value={row.jerseyNumber || ""} onChange={(event) => updateRow(row.playerId, { jerseyNumber: Number(event.target.value) })} className="h-9 rounded-lg border bg-background px-2 font-mono" />
           <label className="text-xs"><input type="checkbox" checked={row.isCaptain} onChange={(event) => updateRow(row.playerId, { isCaptain: event.target.checked })} /> C</label>
         </div>)}

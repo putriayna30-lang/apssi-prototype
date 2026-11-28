@@ -22,6 +22,8 @@ import {
   PassportFromRecord,
   RaportPanel,
   RecordStats,
+  MatchEvaluationPanel,
+  CertificatePanel,
   useLinkedPlayers,
   usePlayerRecord,
   useSessionUserId,
@@ -101,6 +103,8 @@ function RealPlayer({ playerId }: { playerId: string }) {
       <div className="space-y-4 lg:sticky lg:top-10">
         <PassportFromRecord rec={rec.data} />
         <RecordStats rec={rec.data} />
+        <MatchEvaluationPanel rec={rec.data} />
+        <CertificatePanel rec={rec.data} />
       </div>
       <div className="space-y-4">
         <Segmented

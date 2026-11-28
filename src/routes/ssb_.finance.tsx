@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, CheckCircle2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, Btn, Meter, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
 import { rupiah, ssb, ssbFinance, teams } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { calculateInvoiceSummary } from "@/lib/finance";
 
 export const Route = createFileRoute("/ssb_/finance")({
   head: () => ({
@@ -23,7 +26,7 @@ export const Route = createFileRoute("/ssb_/finance")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: FinancePage,
+  component: RealFinancePage,
 });
 
 const shortRp = (n: number) =>
@@ -176,6 +179,160 @@ function FinancePage() {
           </Panel>
         </div>
       </div>
+    </div>
+  );
+}
+
+function RealFinancePage() {
+  const qc = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("spp");
+  const [amount, setAmount] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [playerId, setPlayerId] = useState("");
+  const [message, setMessage] = useState("");
+
+  const membershipsQ = useQuery({
+    queryKey: ["finance-memberships"],
+    queryFn: async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Sesi staf belum masuk");
+      const { data, error } = await supabase
+        .from("club_members")
+        .select("club_id, role, club:clubs(id, name)")
+        .eq("user_id", user.id);
+      if (error) throw error;
+      return (data ?? []).filter((row: any) => ["admin", "owner", "staff"].includes(row.role));
+    },
+  });
+
+  const clubId = membershipsQ.data?.[0]?.club_id as string | undefined;
+  const clubName = (membershipsQ.data?.[0] as any)?.club?.name as string | undefined;
+
+  const playersQ = useQuery({
+    queryKey: ["finance-players", clubId],
+    enabled: !!clubId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("players")
+        .select("id, full_name, football_id")
+        .eq("club_id", clubId!)
+        .order("full_name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const invoicesQ = useQuery({
+    queryKey: ["finance-invoices", clubId],
+    enabled: !!clubId,
+    refetchInterval: 15_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("invoices")
+        .select("id, club_id, player_id, title, category, amount, due_date, status, notes, created_at, player:players(full_name, football_id)")
+        .eq("club_id", clubId!)
+        .order("due_date", { ascending: true });
+      if (error) throw error;
+      return (data ?? []).map((invoice: any) => ({ ...invoice, amount: Number(invoice.amount) })) as any[];
+    },
+  });
+
+  const createInvoice = useMutation({
+    mutationFn: async (event: FormEvent) => {
+      event.preventDefault();
+      if (!clubId || !playerId || !title.trim() || !dueDate || Number(amount) <= 0) {
+        throw new Error("Lengkapi pemain, judul, nominal, dan jatuh tempo");
+      }
+      const { error } = await supabase.from("invoices").insert({
+        club_id: clubId,
+        player_id: playerId,
+        title: title.trim(),
+        category,
+        amount: Number(amount),
+        due_date: dueDate,
+        status: "pending",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setMessage("Tagihan berhasil dibuat");
+      setShowForm(false);
+      setTitle(""); setAmount(""); setDueDate(""); setPlayerId("");
+      qc.invalidateQueries({ queryKey: ["finance-invoices", clubId] });
+    },
+    onError: (error: Error) => setMessage(error.message),
+  });
+
+  const recordPayment = useMutation({
+    mutationFn: async (invoice: any) => {
+      const { error } = await (supabase as any).rpc("record_invoice_payment", {
+        p_invoice_id: invoice.id,
+        p_amount: Number(invoice.amount),
+        p_payment_method: "transfer",
+        p_payment_date: new Date().toISOString(),
+        p_proof_url: null,
+        p_notes: "Ditetapkan lunas oleh staf SSB",
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setMessage("Pembayaran dicatat dan invoice diperbarui");
+      qc.invalidateQueries({ queryKey: ["finance-invoices", clubId] });
+    },
+    onError: (error: Error) => setMessage(error.message),
+  });
+
+  if (membershipsQ.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses keuangan…</p>;
+  if (!membershipsQ.data?.length) return <Panel><SectionTitle eyebrow="Keuangan SSB" title="Akses staf belum aktif" /><p className="text-sm text-muted-foreground">Akun tidak terdaftar sebagai admin, owner, atau staf klub.</p></Panel>;
+
+  const invoices = invoicesQ.data ?? [];
+  const summary = calculateInvoiceSummary(invoices);
+  const formatRp = (value: number) => `Rp${value.toLocaleString("id-ID")}`;
+
+  return (
+    <div>
+      <PageHeader eyebrow={clubName ?? "SSB"} title="Keuangan">
+        <Btn className="mt-3" onClick={() => setShowForm((value) => !value)}>Buat Tagihan Baru</Btn>
+      </PageHeader>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Ditagihkan" value={formatRp(summary.total)} sub={`${invoices.filter((row: any) => row.status !== "cancelled").length} tagihan aktif`} />
+        <Stat label="Terkumpul" value={formatRp(summary.paid)} sub={<Meter value={summary.percentage} className="mt-1" />} />
+        <Stat label="Tunggakan" value={formatRp(summary.pending)} sub="belum lunas" />
+        <Stat label="Tingkat bayar" value={`${summary.percentage}%`} sub="Pembayaran aktif" />
+      </div>
+
+      {showForm && (
+        <Panel className="mt-4">
+          <SectionTitle eyebrow="Invoice" title="Buat tagihan baru" />
+          <form onSubmit={(event) => createInvoice.mutate(event)} className="mt-3 grid gap-3 sm:grid-cols-2">
+            <select aria-label="Pemain" value={playerId} onChange={(event) => setPlayerId(event.target.value)} className="h-10 rounded-lg border bg-background px-3"><option value="">Pilih pemain</option>{playersQ.data?.map((player) => <option key={player.id} value={player.id}>{player.full_name} · {player.football_id}</option>)}</select>
+            <select aria-label="Jenis tagihan" value={category} onChange={(event) => setCategory(event.target.value)} className="h-10 rounded-lg border bg-background px-3"><option value="spp">SPP</option><option value="tournament">Turnamen</option><option value="kit">Seragam</option><option value="registration">Pendaftaran</option><option value="other">Lainnya</option></select>
+            <input aria-label="Judul" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Contoh: Iuran SPP November 2026" className="h-10 rounded-lg border bg-background px-3" />
+            <input aria-label="Nominal" type="number" min="0" step="1000" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Nominal rupiah" className="h-10 rounded-lg border bg-background px-3" />
+            <input aria-label="Jatuh tempo" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="h-10 rounded-lg border bg-background px-3" />
+            <Btn type="submit" disabled={createInvoice.isPending}>{createInvoice.isPending ? "Menyimpan…" : "Simpan Tagihan"}</Btn>
+          </form>
+        </Panel>
+      )}
+
+      {message && <Pill tone="warning" className="mt-4">{message}</Pill>}
+
+      <Panel className="mt-4">
+        <SectionTitle eyebrow="Daftar" title="Tagihan pemain" />
+        <ul className="divide-y">
+          {invoices.map((invoice: any) => (
+            <li key={invoice.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0">
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{invoice.title}</p><p className="text-xs text-muted-foreground">{invoice.player?.full_name} · Jatuh tempo {new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}</p></div>
+              <div className="text-right"><p className="text-sm font-bold">{formatRp(invoice.amount)}</p><Pill tone={invoice.status === "paid" ? "success" : invoice.status === "cancelled" ? "neutral" : "warning"}>{invoice.status === "paid" ? "Lunas" : invoice.status === "cancelled" ? "Dibatalkan" : "Menunggu"}</Pill></div>
+              {invoice.status === "pending" && <Btn size="sm" variant="outline" disabled={recordPayment.isPending} onClick={() => recordPayment.mutate(invoice)}>Catat Pembayaran</Btn>}
+            </li>
+          ))}
+          {!invoices.length && <p className="text-sm text-muted-foreground">Belum ada tagihan untuk klub ini.</p>}
+        </ul>
+      </Panel>
     </div>
   );
 }

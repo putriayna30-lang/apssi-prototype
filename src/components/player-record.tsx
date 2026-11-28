@@ -50,7 +50,7 @@ export function usePlayerRecord(playerId: string) {
         .eq("id", playerId)
         .single();
       if (error) throw error;
-      const [assess, plans, att, sessions, checkins, career] = await Promise.all([
+      const [assess, plans, att, sessions, checkins, career, matchEvaluations, certificates] = await Promise.all([
         supabase.from("player_assessments").select("id, period, scores, average, note, created_at").eq("player_id", playerId).order("created_at", { ascending: false }),
         supabase.from("development_plans").select("plan, created_at").eq("player_id", playerId).order("created_at", { ascending: false }).limit(1),
         supabase.from("training_attendance").select("session_id, recorded_at, training_sessions(title, venue)").eq("player_id", playerId),
@@ -59,8 +59,19 @@ export function usePlayerRecord(playerId: string) {
           : Promise.resolve({ data: [], error: null }),
         supabase.from("match_checkins").select("checked_in_at, matches(tournament_name, home_team, away_team, venue, status, home_score, away_score)").eq("player_id", playerId),
         (supabase as any).rpc("get_player_career_stats", { p_player_id: playerId }),
+        supabase
+          .from("match_evaluations")
+          .select("match_id, technique_rating, tactics_rating, physical_rating, mental_rating, coach_notes, strengths, improvements, created_at, matches(tournament_name, home_team, away_team, home_score, away_score, status, kickoff_at)")
+          .eq("player_id", playerId)
+          .order("created_at", { ascending: false })
+          .limit(20),
+        supabase
+          .from("player_certificates")
+          .select("id, certificate_no, award_title, issue_date, metadata, tournaments(name, slug)")
+          .eq("player_id", playerId)
+          .order("issue_date", { ascending: false }),
       ]);
-      for (const r of [assess, plans, att, sessions, checkins, career]) if (r.error) throw r.error;
+      for (const r of [assess, plans, att, sessions, checkins, career, matchEvaluations, certificates]) if (r.error) throw r.error;
       return {
         player: p,
         assessments: assess.data ?? [],
@@ -68,6 +79,8 @@ export function usePlayerRecord(playerId: string) {
         attendance: att.data ?? [],
         sessions: sessions.data ?? [],
         checkins: checkins.data ?? [],
+        matchEvaluations: matchEvaluations.data ?? [],
+        certificates: certificates.data ?? [],
         career: (career.data?.[0] ?? { caps: 0, minutes_played: 0, goals: 0, assists: 0, yellow_cards: 0, red_cards: 0 }) as {
           caps: number;
           minutes_played: number;
@@ -258,6 +271,75 @@ export function journeyFromRecord(rec: PlayerRecord): JourneyEvent[] {
       detail: `Rata-rata ${Number(a.average).toFixed(1)}`,
     })),
   ]);
+}
+
+export function MatchEvaluationPanel({ rec }: { rec: PlayerRecord }) {
+  const evaluations = rec.matchEvaluations ?? [];
+  if (!evaluations.length) {
+    return (
+      <Panel>
+        <SectionTitle eyebrow="Evaluasi Pelatih" title="Belum ada evaluasi laga" />
+        <p className="text-sm text-muted-foreground">Evaluasi akan tampil setelah pelatih menyimpan laporan pertandingan.</p>
+      </Panel>
+    );
+  }
+
+  const latest = evaluations[0];
+  const scores = [
+    ["Teknik", latest.technique_rating],
+    ["Taktik", latest.tactics_rating],
+    ["Fisik", latest.physical_rating],
+    ["Mental", latest.mental_rating],
+  ] as const;
+  const matchLabel = latest.matches
+    ? `${latest.matches.home_team} ${latest.matches.home_score}-${latest.matches.away_score} ${latest.matches.away_team}`
+    : "Pertandingan terakhir";
+
+  return (
+    <Panel>
+      <SectionTitle eyebrow="Evaluasi Pelatih Terbaru" title={matchLabel} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {scores.map(([label, value]) => (
+          <div key={label} className="rounded-xl border p-3 text-center">
+            <p className="font-display text-xl font-extrabold">{value ?? "—"}</p>
+            <p className="text-[10px] uppercase text-muted-foreground">{label}</p>
+          </div>
+        ))}
+      </div>
+      {latest.coach_notes && <p className="mt-3 rounded-xl bg-muted p-3 text-sm">{latest.coach_notes}</p>}
+      {(latest.strengths?.length || latest.improvements?.length) && (
+        <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+          {!!latest.strengths?.length && <p><b>Kekuatan:</b> {latest.strengths.join(", ")}</p>}
+          {!!latest.improvements?.length && <p><b>Area berkembang:</b> {latest.improvements.join(", ")}</p>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+export function CertificatePanel({ rec }: { rec: PlayerRecord }) {
+  const certificates = rec.certificates ?? [];
+  const player = rec.player;
+  return (
+    <Panel>
+      <SectionTitle eyebrow="Penghargaan Kompetisi" title="Sertifikat Digital" />
+      {certificates.length ? (
+        <div className="space-y-3">
+          {certificates.map((certificate: any) => (
+            <article key={certificate.id} className="rounded-xl border p-4">
+              <Pill tone="success">{certificate.award_title}</Pill>
+              <p className="mt-3 font-display text-base font-bold">{player.full_name}</p>
+              <p className="text-xs text-muted-foreground">Football ID · {player.football_id}</p>
+              <p className="mt-2 text-sm">{player.clubs?.name ?? player.team}</p>
+              <p className="text-sm text-muted-foreground">{certificate.tournaments?.name}</p>
+              <p className="mt-3 font-mono text-xs font-bold">{certificate.certificate_no}</p>
+              <button type="button" onClick={() => window.print()} className="mt-3 rounded-lg border px-3 py-2 text-xs font-semibold">Cetak Sertifikat</button>
+            </article>
+          ))}
+        </div>
+      ) : <p className="text-sm text-muted-foreground">Belum ada sertifikat partisipasi/penghargaan.</p>}
+    </Panel>
+  );
 }
 
 export function JourneyPanel({ rec }: { rec: PlayerRecord }) {
