@@ -27,8 +27,10 @@ import { Route as ScoutRouteImport } from './routes/scout'
 import { Route as SsbRouteImport } from './routes/ssb'
 import { Route as TournamentRouteImport } from './routes/tournament'
 import { Route as AssociationVerificationRouteImport } from './routes/association_.verification'
+import { Route as CoachMatchLineupRouteImport } from './routes/coach_.match-lineup'
 import { Route as CoachReportRouteImport } from './routes/coach_.report'
 import { Route as CoachTeamsRouteImport } from './routes/coach_.teams'
+import { Route as MatchMatchIdRouteImport } from './routes/match.$matchId'
 import { Route as OrganizerDrawRouteImport } from './routes/organizer_.draw'
 import { Route as OrganizerResultsRouteImport } from './routes/organizer_.results'
 import { Route as ParentConsentRouteImport } from './routes/parent_.consent'
@@ -41,6 +43,8 @@ import { Route as AuthenticatedCoachAssessmentRouteImport } from './routes/_auth
 import { Route as AuthenticatedOrganizerCheckinRouteImport } from './routes/_authenticated/organizer_.checkin'
 import { Route as AuthenticatedSsbAttendanceRouteImport } from './routes/_authenticated/ssb_.attendance'
 import { Route as AuthenticatedSsbRosterRouteImport } from './routes/_authenticated/ssb_.roster'
+import { Route as AuthenticatedSsbTournamentsRouteImport } from './routes/_authenticated/ssb_.tournaments'
+import { Route as RefereeMatchMatchIdRouteImport } from './routes/referee_.match.$matchId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -131,6 +135,11 @@ const AssociationVerificationRoute = AssociationVerificationRouteImport.update({
   path: '/association/verification',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoachMatchLineupRoute = CoachMatchLineupRouteImport.update({
+  id: '/coach_/match-lineup',
+  path: '/coach/match-lineup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoachReportRoute = CoachReportRouteImport.update({
   id: '/coach_/report',
   path: '/coach/report',
@@ -139,6 +148,11 @@ const CoachReportRoute = CoachReportRouteImport.update({
 const CoachTeamsRoute = CoachTeamsRouteImport.update({
   id: '/coach_/teams',
   path: '/coach/teams',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MatchMatchIdRoute = MatchMatchIdRouteImport.update({
+  id: '/match/$matchId',
+  path: '/match/$matchId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrganizerDrawRoute = OrganizerDrawRouteImport.update({
@@ -204,6 +218,17 @@ const AuthenticatedSsbRosterRoute = AuthenticatedSsbRosterRouteImport.update({
   path: '/ssb/roster',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSsbTournamentsRoute =
+  AuthenticatedSsbTournamentsRouteImport.update({
+    id: '/ssb_/tournaments',
+    path: '/ssb/tournaments',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const RefereeMatchMatchIdRoute = RefereeMatchMatchIdRouteImport.update({
+  id: '/referee_/match/$matchId',
+  path: '/referee/match/$matchId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -223,8 +248,10 @@ export interface FileRoutesByFullPath {
   '/ssb': typeof SsbRoute
   '/tournament': typeof TournamentRoute
   '/association/verification': typeof AssociationVerificationRoute
+  '/coach/match-lineup': typeof CoachMatchLineupRoute
   '/coach/report': typeof CoachReportRoute
   '/coach/teams': typeof CoachTeamsRoute
+  '/match/$matchId': typeof MatchMatchIdRoute
   '/organizer/draw': typeof OrganizerDrawRoute
   '/organizer/results': typeof OrganizerResultsRoute
   '/parent/consent': typeof ParentConsentRoute
@@ -237,6 +264,8 @@ export interface FileRoutesByFullPath {
   '/organizer/checkin': typeof AuthenticatedOrganizerCheckinRoute
   '/ssb/attendance': typeof AuthenticatedSsbAttendanceRoute
   '/ssb/roster': typeof AuthenticatedSsbRosterRoute
+  '/ssb/tournaments': typeof AuthenticatedSsbTournamentsRoute
+  '/referee/match/$matchId': typeof RefereeMatchMatchIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -256,8 +285,10 @@ export interface FileRoutesByTo {
   '/ssb': typeof SsbRoute
   '/tournament': typeof TournamentRoute
   '/association/verification': typeof AssociationVerificationRoute
+  '/coach/match-lineup': typeof CoachMatchLineupRoute
   '/coach/report': typeof CoachReportRoute
   '/coach/teams': typeof CoachTeamsRoute
+  '/match/$matchId': typeof MatchMatchIdRoute
   '/organizer/draw': typeof OrganizerDrawRoute
   '/organizer/results': typeof OrganizerResultsRoute
   '/parent/consent': typeof ParentConsentRoute
@@ -270,6 +301,8 @@ export interface FileRoutesByTo {
   '/organizer/checkin': typeof AuthenticatedOrganizerCheckinRoute
   '/ssb/attendance': typeof AuthenticatedSsbAttendanceRoute
   '/ssb/roster': typeof AuthenticatedSsbRosterRoute
+  '/ssb/tournaments': typeof AuthenticatedSsbTournamentsRoute
+  '/referee/match/$matchId': typeof RefereeMatchMatchIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -291,8 +324,10 @@ export interface FileRoutesById {
   '/ssb': typeof SsbRoute
   '/tournament': typeof TournamentRoute
   '/association_/verification': typeof AssociationVerificationRoute
+  '/coach_/match-lineup': typeof CoachMatchLineupRoute
   '/coach_/report': typeof CoachReportRoute
   '/coach_/teams': typeof CoachTeamsRoute
+  '/match/$matchId': typeof MatchMatchIdRoute
   '/organizer_/draw': typeof OrganizerDrawRoute
   '/organizer_/results': typeof OrganizerResultsRoute
   '/parent_/consent': typeof ParentConsentRoute
@@ -305,6 +340,8 @@ export interface FileRoutesById {
   '/_authenticated/organizer_/checkin': typeof AuthenticatedOrganizerCheckinRoute
   '/_authenticated/ssb_/attendance': typeof AuthenticatedSsbAttendanceRoute
   '/_authenticated/ssb_/roster': typeof AuthenticatedSsbRosterRoute
+  '/_authenticated/ssb_/tournaments': typeof AuthenticatedSsbTournamentsRoute
+  '/referee_/match/$matchId': typeof RefereeMatchMatchIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -326,8 +363,10 @@ export interface FileRouteTypes {
     | '/ssb'
     | '/tournament'
     | '/association/verification'
+    | '/coach/match-lineup'
     | '/coach/report'
     | '/coach/teams'
+    | '/match/$matchId'
     | '/organizer/draw'
     | '/organizer/results'
     | '/parent/consent'
@@ -340,6 +379,8 @@ export interface FileRouteTypes {
     | '/organizer/checkin'
     | '/ssb/attendance'
     | '/ssb/roster'
+    | '/ssb/tournaments'
+    | '/referee/match/$matchId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -359,8 +400,10 @@ export interface FileRouteTypes {
     | '/ssb'
     | '/tournament'
     | '/association/verification'
+    | '/coach/match-lineup'
     | '/coach/report'
     | '/coach/teams'
+    | '/match/$matchId'
     | '/organizer/draw'
     | '/organizer/results'
     | '/parent/consent'
@@ -373,6 +416,8 @@ export interface FileRouteTypes {
     | '/organizer/checkin'
     | '/ssb/attendance'
     | '/ssb/roster'
+    | '/ssb/tournaments'
+    | '/referee/match/$matchId'
   id:
     | '__root__'
     | '/'
@@ -393,8 +438,10 @@ export interface FileRouteTypes {
     | '/ssb'
     | '/tournament'
     | '/association_/verification'
+    | '/coach_/match-lineup'
     | '/coach_/report'
     | '/coach_/teams'
+    | '/match/$matchId'
     | '/organizer_/draw'
     | '/organizer_/results'
     | '/parent_/consent'
@@ -407,6 +454,8 @@ export interface FileRouteTypes {
     | '/_authenticated/organizer_/checkin'
     | '/_authenticated/ssb_/attendance'
     | '/_authenticated/ssb_/roster'
+    | '/_authenticated/ssb_/tournaments'
+    | '/referee_/match/$matchId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -428,8 +477,10 @@ export interface RootRouteChildren {
   SsbRoute: typeof SsbRoute
   TournamentRoute: typeof TournamentRoute
   AssociationVerificationRoute: typeof AssociationVerificationRoute
+  CoachMatchLineupRoute: typeof CoachMatchLineupRoute
   CoachReportRoute: typeof CoachReportRoute
   CoachTeamsRoute: typeof CoachTeamsRoute
+  MatchMatchIdRoute: typeof MatchMatchIdRoute
   OrganizerDrawRoute: typeof OrganizerDrawRoute
   OrganizerResultsRoute: typeof OrganizerResultsRoute
   ParentConsentRoute: typeof ParentConsentRoute
@@ -438,6 +489,7 @@ export interface RootRouteChildren {
   ScoutWatchlistRoute: typeof ScoutWatchlistRoute
   SsbFinanceRoute: typeof SsbFinanceRoute
   SsbTrainingRoute: typeof SsbTrainingRoute
+  RefereeMatchMatchIdRoute: typeof RefereeMatchMatchIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -568,6 +620,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AssociationVerificationRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/coach_/match-lineup': {
+      id: '/coach_/match-lineup'
+      path: '/coach/match-lineup'
+      fullPath: '/coach/match-lineup'
+      preLoaderRoute: typeof CoachMatchLineupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/coach_/report': {
       id: '/coach_/report'
       path: '/coach/report'
@@ -580,6 +639,13 @@ declare module '@tanstack/react-router' {
       path: '/coach/teams'
       fullPath: '/coach/teams'
       preLoaderRoute: typeof CoachTeamsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/match/$matchId': {
+      id: '/match/$matchId'
+      path: '/match/$matchId'
+      fullPath: '/match/$matchId'
+      preLoaderRoute: typeof MatchMatchIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/organizer_/draw': {
@@ -666,6 +732,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSsbRosterRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/ssb_/tournaments': {
+      id: '/_authenticated/ssb_/tournaments'
+      path: '/ssb/tournaments'
+      fullPath: '/ssb/tournaments'
+      preLoaderRoute: typeof AuthenticatedSsbTournamentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/referee_/match/$matchId': {
+      id: '/referee_/match/$matchId'
+      path: '/referee/match/$matchId'
+      fullPath: '/referee/match/$matchId'
+      preLoaderRoute: typeof RefereeMatchMatchIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -674,6 +754,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedOrganizerCheckinRoute: typeof AuthenticatedOrganizerCheckinRoute
   AuthenticatedSsbAttendanceRoute: typeof AuthenticatedSsbAttendanceRoute
   AuthenticatedSsbRosterRoute: typeof AuthenticatedSsbRosterRoute
+  AuthenticatedSsbTournamentsRoute: typeof AuthenticatedSsbTournamentsRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -681,6 +762,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedOrganizerCheckinRoute: AuthenticatedOrganizerCheckinRoute,
   AuthenticatedSsbAttendanceRoute: AuthenticatedSsbAttendanceRoute,
   AuthenticatedSsbRosterRoute: AuthenticatedSsbRosterRoute,
+  AuthenticatedSsbTournamentsRoute: AuthenticatedSsbTournamentsRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -705,8 +787,10 @@ const rootRouteChildren: RootRouteChildren = {
   SsbRoute: SsbRoute,
   TournamentRoute: TournamentRoute,
   AssociationVerificationRoute: AssociationVerificationRoute,
+  CoachMatchLineupRoute: CoachMatchLineupRoute,
   CoachReportRoute: CoachReportRoute,
   CoachTeamsRoute: CoachTeamsRoute,
+  MatchMatchIdRoute: MatchMatchIdRoute,
   OrganizerDrawRoute: OrganizerDrawRoute,
   OrganizerResultsRoute: OrganizerResultsRoute,
   ParentConsentRoute: ParentConsentRoute,
@@ -715,6 +799,7 @@ const rootRouteChildren: RootRouteChildren = {
   ScoutWatchlistRoute: ScoutWatchlistRoute,
   SsbFinanceRoute: SsbFinanceRoute,
   SsbTrainingRoute: SsbTrainingRoute,
+  RefereeMatchMatchIdRoute: RefereeMatchMatchIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

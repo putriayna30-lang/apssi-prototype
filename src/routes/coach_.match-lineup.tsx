@@ -1,0 +1,162 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { ShieldAlert } from "lucide-react";
+import { Btn, PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
+import { supabase } from "@/integrations/supabase/client";
+import { validateLineup, type LineupEntry } from "@/lib/lineup";
+
+export const Route = createFileRoute("/coach_/match-lineup")({
+  head: () => ({ meta: [{ title: "DSP Pertandingan · BolaID" }] }),
+  component: MatchLineupPage,
+});
+
+type DraftRow = LineupEntry & { playerName: string; position: "GK" | "DF" | "MF" | "FW" };
+
+function MatchLineupPage() {
+  const qc = useQueryClient();
+  const [matchId, setMatchId] = useState("");
+  const [draft, setDraft] = useState<DraftRow[]>([]);
+  const [message, setMessage] = useState("");
+
+  const membershipsQ = useQuery({
+    queryKey: ["coach-memberships"],
+    queryFn: async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Sesi pelatih tidak ditemukan");
+      const { data, error } = await supabase.from("club_members").select("club_id, role, club:clubs(id, name)").eq("user_id", user.id);
+      if (error) throw error;
+      return (data ?? []).filter((row) => row.role === "coach" || row.role === "admin");
+    },
+  });
+
+  const clubNames = useMemo(() => membershipsQ.data?.map((row: any) => row.club?.name).filter(Boolean) ?? [], [membershipsQ.data]);
+
+  const matchesQ = useQuery({
+    queryKey: ["lineup-matches", clubNames],
+    enabled: clubNames.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("matches").select("id, tournament_name, category, home_team, away_team, kickoff_at, venue").or(`home_team.in.(${clubNames.join(",")}),away_team.in.(${clubNames.join(",")})`).order("kickoff_at");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const selectedMatch = matchesQ.data?.find((match) => match.id === matchId) ?? matchesQ.data?.[0];
+  const selectedTeam = selectedMatch
+    ? clubNames.find((name) => name === selectedMatch.home_team || name === selectedMatch.away_team)
+    : undefined;
+
+  const squadQ = useQuery({
+    queryKey: ["lineup-squad", selectedMatch?.id, selectedTeam],
+    enabled: !!selectedMatch && !!selectedTeam,
+    queryFn: async () => {
+      const membership = membershipsQ.data?.find((row: any) => row.club?.name === selectedTeam);
+      const clubId = membership?.club_id;
+      if (!clubId) return [];
+      const { data: registration, error: registrationError } = await supabase
+        .from("tournament_registrations")
+        .select("id")
+        .eq("club_id", clubId)
+        .eq("status", "approved")
+        .limit(1)
+        .maybeSingle();
+      if (registrationError) throw registrationError;
+      if (!registration) return [];
+
+      const { data, error } = await supabase
+        .from("tournament_squad")
+        .select("registration_id, player:players(id, full_name, position), screening_status")
+        .eq("registration_id", registration.id)
+        .eq("screening_status", "eligible");
+      if (error) throw error;
+      return (data ?? []).map((row: any) => ({ registrationId: row.registration_id, ...row.player }));
+    },
+  });
+
+  const existingQ = useQuery({
+    queryKey: ["lineup-existing", selectedMatch?.id],
+    enabled: !!selectedMatch,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("match_lineups").select("registration_id, player_id, lineup_type, jersey_number, position, is_captain").eq("match_id", selectedMatch!.id);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  useEffect(() => {
+    if (!selectedMatch) return;
+    const registrationId = squadQ.data?.[0]?.registrationId;
+    const existing = new Map((existingQ.data ?? []).map((row: any) => [row.player_id, row]));
+    setDraft((squadQ.data ?? []).map((player: any) => {
+      const saved = existing.get(player.id);
+      return {
+        playerId: player.id,
+        playerName: player.full_name,
+        lineupType: saved?.lineup_type ?? "substitute",
+        jerseyNumber: saved?.jersey_number ?? 0,
+        position: saved?.position ?? player.position ?? "MF",
+        isCaptain: saved?.is_captain ?? false,
+      };
+    }));
+  }, [selectedMatch?.id, squadQ.data, existingQ.data]);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!selectedMatch || !selectedTeam) throw new Error("Pilih pertandingan dan tim");
+      const active = draft.filter((row) => row.lineupType === "starter" || row.jerseyNumber > 0);
+      const result = validateLineup(active);
+      if (!result.valid) throw new Error(result.errors.join(". "));
+      const registrationId = squadQ.data?.[0]?.registrationId;
+      if (!registrationId) throw new Error("Tidak ada pendaftaran turnamen yang disetujui untuk klub ini");
+
+      await (supabase as any).from("match_lineups").delete().eq("match_id", selectedMatch.id).eq("registration_id", registrationId);
+      if (active.length) {
+        const payload = active.map((row) => ({
+          match_id: selectedMatch.id,
+          registration_id: registrationId,
+          player_id: row.playerId,
+          lineup_type: row.lineupType,
+          jersey_number: row.jerseyNumber,
+          position: row.position,
+          is_captain: row.isCaptain,
+        }));
+        const { error } = await (supabase as any).from("match_lineups").insert(payload);
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      setMessage("DSP berhasil disimpan");
+      qc.invalidateQueries({ queryKey: ["lineup-existing", selectedMatch?.id] });
+    },
+    onError: (error: Error) => setMessage(error.message),
+  });
+
+  function updateRow(playerId: string, patch: Partial<DraftRow>) {
+    setDraft((rows) => rows.map((row) => row.playerId === playerId ? { ...row, ...patch } : row));
+  }
+
+  if (membershipsQ.isLoading) return <p>Memuat akses pelatih…</p>;
+  if (!membershipsQ.data?.length) return <Panel><div className="flex gap-3"><ShieldAlert /><p>Akunku bukan anggota klub dengan peran pelatih/admin.</p></div></Panel>;
+
+  return <div>
+    <PageHeader eyebrow="Coach" title="Daftar Susunan Pemain" />
+    <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto">
+      {matchesQ.data?.map((match) => <button key={match.id} onClick={() => setMatchId(match.id)} className={`shrink-0 rounded-xl border px-4 py-2 text-left ${match.id === (matchId || selectedMatch?.id) ? "bg-secondary" : "bg-card"}`}><b>{match.home_team} vs {match.away_team}</b><small className="block text-muted-foreground">{match.category} · {new Date(match.kickoff_at).toLocaleString("id-ID")}</small></button>)}
+    </div>
+    <Panel>
+      <SectionTitle eyebrow={selectedTeam ?? "Tim"} title="Pilih starter dan cadangan" />
+      <div className="space-y-2">
+        {draft.map((row) => <div key={row.playerId} className="grid grid-cols-[1fr_110px_72px_48px] items-center gap-2 border-b py-2 last:border-0">
+          <p className="truncate text-sm font-semibold">{row.playerName}</p>
+          <select aria-label={`Jenis line-up ${row.playerName}`} value={row.lineupType} onChange={(event) => updateRow(row.playerId, { lineupType: event.target.value as "starter" | "substitute" })} className="h-9 rounded-lg border bg-background px-2 text-xs"><option value="starter">Starter</option><option value="substitute">Cadangan</option></select>
+          <input aria-label={`Nomor punggung ${row.playerName}`} type="number" min="1" max="99" value={row.jerseyNumber || ""} onChange={(event) => updateRow(row.playerId, { jerseyNumber: Number(event.target.value) })} className="h-9 rounded-lg border bg-background px-2 font-mono" />
+          <label className="text-xs"><input type="checkbox" checked={row.isCaptain} onChange={(event) => updateRow(row.playerId, { isCaptain: event.target.checked })} /> C</label>
+        </div>)}
+        {!draft.length && <p className="text-sm text-muted-foreground">Tidak ada pemain eligible untuk pertandingan ini.</p>}
+      </div>
+      {message && <Pill className="mt-3">{message}</Pill>}
+      <Btn className="mt-4" disabled={save.isPending || !draft.length} onClick={() => save.mutate()}>{save.isPending ? "Menyimpan…" : "Simpan DSP"}</Btn>
+    </Panel>
+  </div>;
+}

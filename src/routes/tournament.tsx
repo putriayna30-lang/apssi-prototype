@@ -1,23 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { CalendarRange, MapPin, Users, Flag, ShieldCheck } from "lucide-react";
-import { Meter, Panel, Pill, SectionTitle, Segmented } from "@/components/kit";
-import { fixtures, standings, tournament } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { CalendarRange, Trophy } from "lucide-react";
+import { PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/tournament")({
   head: () => ({
     meta: [
-      { title: "Makassar Youth Cup 2027 · BolaID" },
+      { title: "Turnamen · BolaID" },
       {
         name: "description",
-        content:
-          "Jadwal, hasil langsung, dan klasemen Makassar Youth Cup 2027 — roster terverifikasi lewat Football ID.",
+        content: "Daftar turnamen sepak bola dan kategori usia yang sedang dibuka.",
       },
-      { property: "og:title", content: "Makassar Youth Cup 2027 · BolaID" },
+      { property: "og:title", content: "Turnamen · BolaID" },
       {
         property: "og:description",
-        content: "Kategori U8–U14 · 64 tim · hasil & klasemen real-time.",
+        content: "Informasi turnamen dan kategori usia BolaID.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -26,195 +24,140 @@ export const Route = createFileRoute("/tournament")({
   component: TournamentPage,
 });
 
-type View = "matches" | "table";
-
 function TournamentPage() {
-  const [cat, setCat] = useState("U10");
-  const [view, setView] = useState<View>("matches");
+  const tournamentsQ = useQuery({
+    queryKey: ["tournaments", "public-active"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tournaments")
+        .select("id, name, slug, description, start_date, end_date, status, tournament_categories(id, code, min_birth_year, max_birth_year, max_squad_size)")
+        .in("status", ["open_registration", "ongoing"])
+        .order("start_date");
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  if (tournamentsQ.isLoading) {
+    return <p className="text-sm text-muted-foreground">Memuat turnamen…</p>;
+  }
+  if (tournamentsQ.isError) {
+    return <p className="text-sm text-destructive">Daftar turnamen gagal dimuat.</p>;
+  }
+
+  const tournaments = tournamentsQ.data ?? [];
+  const selectedTournament = tournaments[0];
+  if (!tournaments.length) {
+    return (
+      <div>
+        <PageHeader eyebrow="Kompetisi" title="Belum ada turnamen aktif" />
+        <Panel>
+          <div className="flex items-center gap-3">
+            <Trophy className="h-5 w-5 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">
+              Turnamen akan tampil di sini saat pendaftaran dibuka atau kompetisi dimulai.
+            </p>
+          </div>
+        </Panel>
+      </div>
+    );
+  }
+
+  const date = (value: string) =>
+    new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  const statusLabel = (status: string) =>
+    status === "open_registration" ? "Pendaftaran dibuka" : "Sedang berlangsung";
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <section className="pitch-stripes -mx-4 -mt-5 overflow-hidden p-5 pt-6 text-pitch-foreground sm:mx-0 sm:mt-0 sm:rounded-3xl sm:p-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone="signal">
-            <span className="h-1.5 w-1.5 rounded-full bg-destructive animate-live" /> Berlangsung
-          </Pill>
-          <Pill tone="ghost">Hari 2 dari 9</Pill>
-        </div>
-        <h1 className="mt-3 text-[32px] font-extrabold leading-[1] sm:text-5xl">
-          {tournament.name}
-        </h1>
-        <p className="mt-2 text-sm text-pitch-foreground/75">{tournament.organizer}</p>
-        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:flex sm:flex-wrap sm:gap-6">
-          <span className="flex items-center gap-1.5">
-            <CalendarRange className="h-4 w-4 text-signal" />
-            {tournament.dates}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <MapPin className="h-4 w-4 text-signal" />
-            {tournament.venues} venue
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Users className="h-4 w-4 text-signal" />
-            {tournament.teams} tim
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Flag className="h-4 w-4 text-signal" />
-            {tournament.referees} wasit
-          </span>
-        </div>
-        <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
-          {tournament.categories.map((c) => (
-            <button
-              key={c}
-              onClick={() => setCat(c)}
-              className={cn(
-                "shrink-0 rounded-full px-5 py-2 font-display text-sm font-bold transition-colors",
-                c === cat
-                  ? "bg-chalk text-pitch-deep"
-                  : "bg-pitch-foreground/10 hover:bg-pitch-foreground/20",
-              )}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-4">
-          <Segmented
-            options={
-              [
-                { value: "matches", label: "Jadwal & Hasil" },
-                { value: "table", label: "Klasemen" },
-              ] as const
-            }
-            value={view}
-            onChange={setView}
-            className="lg:hidden"
-          />
-
-          <div className={cn("space-y-3", view !== "matches" && "hidden lg:block")}>
-            <SectionTitle eyebrow={`Kategori ${cat} · Sabtu 14 Feb`} title="Jadwal & hasil" />
-            {fixtures.map((f, i) => (
-              <article
-                key={i}
-                className="rounded-2xl border bg-card p-4 shadow-card animate-rise"
-                style={{ animationDelay: `${i * 60}ms` }}
-              >
-                <div className="mb-3 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold uppercase tracking-wider text-muted-foreground">
-                    {f.group}
-                  </span>
-                  {f.status === "live" && (
-                    <Pill tone="danger">
-                      <span className="h-1.5 w-1.5 rounded-full bg-destructive animate-live" /> LIVE{" "}
-                      {f.minute}
-                    </Pill>
-                  )}
-                  {f.status === "done" && <Pill tone="neutral">Selesai</Pill>}
-                  {f.status === "next" && <Pill tone="neutral">{f.minute} WITA</Pill>}
-                </div>
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                  <p className="text-sm font-bold leading-tight">{f.home}</p>
-                  <div
-                    className={cn(
-                      "rounded-xl px-3 py-1.5 font-mono text-lg font-bold tabular",
-                      f.status === "live" ? "bg-pitch text-pitch-foreground" : "bg-muted",
-                    )}
-                  >
-                    {f.hs === null ? "vs" : `${f.hs} – ${f.as}`}
-                  </div>
-                  <p className="text-right text-sm font-bold leading-tight">{f.away}</p>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="h-3 w-3" />
-                    {f.venue}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Flag className="h-3 w-3" />
-                    Wasit: {f.ref}
-                  </span>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-
-        <div className={cn("space-y-4", view !== "table" && "hidden lg:block")}>
-          <Panel className="p-0 sm:p-0">
-            <div className="p-4 pb-2 sm:p-5 sm:pb-2">
-              <SectionTitle eyebrow={`${cat} · Grup A`} title="Klasemen" />
-            </div>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-y text-[11px] uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2 pl-4 text-left font-semibold sm:pl-5">Tim</th>
-                  <th className="py-2 font-semibold">M</th>
-                  <th className="py-2 font-semibold">S</th>
-                  <th className="py-2 font-semibold">K</th>
-                  <th className="py-2 font-semibold">SG</th>
-                  <th className="py-2 pr-4 font-semibold sm:pr-5">Poin</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {standings.map((r, i) => (
-                  <tr key={r.team} className={cn(i < 2 && "bg-secondary/50")}>
-                    <td className="py-3 pl-4 sm:pl-5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "w-4 font-mono text-xs font-bold",
-                            i < 2 ? "text-primary" : "text-muted-foreground",
-                          )}
-                        >
-                          {i + 1}
-                        </span>
-                        <span className="font-semibold leading-tight">
-                          {r.team.replace("SSB ", "")}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="text-center font-mono tabular">{r.w}</td>
-                    <td className="text-center font-mono tabular">{r.d}</td>
-                    <td className="text-center font-mono tabular">{r.l}</td>
-                    <td className="text-center font-mono tabular">
-                      {r.gf - r.ga > 0 ? `+${r.gf - r.ga}` : r.gf - r.ga}
-                    </td>
-                    <td className="pr-4 text-center font-display text-base font-extrabold tabular sm:pr-5">
-                      {r.pts}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="p-4 text-[11px] text-muted-foreground sm:px-5">
-              2 teratas lolos ke perempat final.
-            </p>
-          </Panel>
-
-          <Panel>
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
-                <ShieldCheck className="h-5 w-5" />
-              </span>
-              <div className="flex-1">
-                <p className="text-sm font-bold">Roster terverifikasi Football ID</p>
-                <p className="text-xs text-muted-foreground">
-                  {tournament.players.toLocaleString("id-ID")} pemain · tanpa daftar ulang
-                </p>
-                <div className="mt-2 flex items-center gap-2">
-                  <Meter value={tournament.verified} />
-                  <span className="font-mono text-xs font-bold">{tournament.verified}%</span>
-                </div>
+    <div>
+      <PageHeader eyebrow="Kompetisi BolaID" title="Turnamen aktif">
+        <p className="mt-2 text-sm text-muted-foreground">
+          Informasi turnamen, periode pelaksanaan, dan kategori usia.
+        </p>
+      </PageHeader>
+      {selectedTournament && <TournamentAggregates tournamentId={selectedTournament.id} />}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {tournaments.map((tournament) => (
+          <Panel key={tournament.id}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-bold">{tournament.name}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{tournament.description || "Informasi turnamen belum ditambahkan."}</p>
               </div>
+              <Pill tone={tournament.status === "ongoing" ? "success" : "signal"}>
+                {statusLabel(tournament.status)}
+              </Pill>
+            </div>
+            <p className="mt-4 flex items-center gap-2 text-sm">
+              <CalendarRange className="h-4 w-4 text-primary" />
+              {date(tournament.start_date)} – {date(tournament.end_date)}
+            </p>
+            <div className="mt-4 border-t pt-3">
+              <SectionTitle eyebrow="Kategori usia" title={`${tournament.tournament_categories.length} kategori`} />
+              {tournament.tournament_categories.length ? (
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {tournament.tournament_categories.map((category) => (
+                    <li key={category.id} className="rounded-lg border p-3">
+                      <p className="font-display text-base font-bold">{category.code}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Lahir {category.min_birth_year}–{category.max_birth_year}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Maks. {category.max_squad_size} pemain</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">Kategori belum ditambahkan.</p>
+              )}
             </div>
           </Panel>
-        </div>
+        ))}
       </div>
+    </div>
+  );
+}
+
+function TournamentAggregates({ tournamentId }: { tournamentId: string }) {
+  const standingsQ = useQuery({
+    queryKey: ["tournament-standings", tournamentId],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("get_tournament_standings", { p_tournament_id: tournamentId, p_category: null });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const scorersQ = useQuery({
+    queryKey: ["tournament-top-scorers", tournamentId],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("get_tournament_top_scorers", { p_tournament_id: tournamentId });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const standings = standingsQ.data ?? [];
+  const scorers = scorersQ.data ?? [];
+  return (
+    <div className="mb-4 grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <Panel>
+        <SectionTitle eyebrow="Hasil completed" title="Klasemen turnamen" />
+        {standings.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-2">Tim</th><th>M</th><th>Mn</th><th>S</th><th>K</th><th>GM</th><th>GK</th><th>SG</th><th>Poin</th></tr></thead>
+              <tbody>{standings.map((row: any, index: number) => <tr key={row.club_id} className="border-t"><td className="py-2 font-semibold">{index + 1}. {row.club_name}</td><td>{row.played}</td><td>{row.won}</td><td>{row.drawn}</td><td>{row.lost}</td><td>{row.goals_for}</td><td>{row.goals_against}</td><td>{row.goal_difference}</td><td className="font-bold">{row.points}</td></tr>)}</tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm text-muted-foreground">Belum ada klasemen dari laga completed.</p>}
+      </Panel>
+      <Panel>
+        <SectionTitle eyebrow="Turnamen" title="Top Scorer" />
+        {scorers.length ? <ol className="space-y-2">{scorers.slice(0, 10).map((row: any, index: number) => <li key={row.player_id} className="flex items-center gap-3 rounded-xl border p-3"><span className="w-5 font-mono text-xs">{index + 1}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{row.player_name}</p><p className="text-xs text-muted-foreground">{row.club_name}</p></div><Pill tone="success">{row.goals} gol</Pill></li>)}</ol> : <p className="text-sm text-muted-foreground">Belum ada pencetak gol.</p>}
+      </Panel>
     </div>
   );
 }

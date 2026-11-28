@@ -7,7 +7,7 @@ import { RadarChart } from "@/components/radar-chart";
 import { Meter, Panel, Pill, SectionTitle } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { assessmentTemplate, groupAverages, type DevelopmentPlan, type Scores } from "@/lib/assessment";
-import { attendanceRate, buildJourney, initials, type JourneyEvent } from "@/lib/player-record";
+import { buildJourney, initials, type JourneyEvent } from "@/lib/player-record";
 import { cn } from "@/lib/utils";
 
 /** Signed-in user id in the browser; undefined while loading, null when signed out. */
@@ -50,16 +50,17 @@ export function usePlayerRecord(playerId: string) {
         .eq("id", playerId)
         .single();
       if (error) throw error;
-      const [assess, plans, att, sessions, checkins] = await Promise.all([
+      const [assess, plans, att, sessions, checkins, career] = await Promise.all([
         supabase.from("player_assessments").select("id, period, scores, average, note, created_at").eq("player_id", playerId).order("created_at", { ascending: false }),
         supabase.from("development_plans").select("plan, created_at").eq("player_id", playerId).order("created_at", { ascending: false }).limit(1),
         supabase.from("training_attendance").select("session_id, recorded_at, training_sessions(title, venue)").eq("player_id", playerId),
         p.club_id
           ? supabase.from("training_sessions").select("id, title, starts_at, venue").eq("club_id", p.club_id).order("starts_at")
           : Promise.resolve({ data: [], error: null }),
-        supabase.from("match_checkins").select("checked_in_at, matches(tournament_name, home_team, away_team, venue)").eq("player_id", playerId),
+        supabase.from("match_checkins").select("checked_in_at, matches(tournament_name, home_team, away_team, venue, status, home_score, away_score)").eq("player_id", playerId),
+        (supabase as any).rpc("get_player_career_stats", { p_player_id: playerId }),
       ]);
-      for (const r of [assess, plans, att, sessions, checkins]) if (r.error) throw r.error;
+      for (const r of [assess, plans, att, sessions, checkins, career]) if (r.error) throw r.error;
       return {
         player: p,
         assessments: assess.data ?? [],
@@ -67,6 +68,14 @@ export function usePlayerRecord(playerId: string) {
         attendance: att.data ?? [],
         sessions: sessions.data ?? [],
         checkins: checkins.data ?? [],
+        career: (career.data?.[0] ?? { caps: 0, minutes_played: 0, goals: 0, assists: 0, yellow_cards: 0, red_cards: 0 }) as {
+          caps: number;
+          minutes_played: number;
+          goals: number;
+          assists: number;
+          yellow_cards: number;
+          red_cards: number;
+        },
       };
     },
   });
@@ -114,12 +123,11 @@ export function PassportFromRecord({ rec }: { rec: PlayerRecord }) {
 }
 
 export function RecordStats({ rec }: { rec: PlayerRecord }) {
-  const rate = attendanceRate(rec.sessions, new Set(rec.attendance.map((a) => a.session_id)));
   const items: [string, string | number][] = [
-    ["Laga", rec.checkins.length],
-    ["Latihan", rec.attendance.length],
-    ["Raport", rec.assessments.length],
-    ["Hadir", rate === null ? "—" : `${rate}%`],
+    ["Caps", rec.career.caps],
+    ["Gol", rec.career.goals],
+    ["Assist", rec.career.assists],
+    ["Kartu", rec.career.yellow_cards + rec.career.red_cards],
   ];
   return (
     <div className="grid grid-cols-4 gap-2">
@@ -239,7 +247,9 @@ export function journeyFromRecord(rec: PlayerRecord): JourneyEvent[] {
       at: c.checked_in_at,
       kind: "match" as const,
       title: c.matches ? `${c.matches.home_team} vs ${c.matches.away_team}` : "Pertandingan",
-      detail: `Check-in laga${c.matches ? ` · ${c.matches.tournament_name}` : ""}`,
+      detail: c.matches
+        ? `Check-in laga · ${c.matches.tournament_name}${c.matches.status === "completed" ? ` · ${c.matches.home_score}-${c.matches.away_score}` : ""}`
+        : "Check-in laga",
     })),
     ...rec.assessments.map((a) => ({
       at: a.created_at,

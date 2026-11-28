@@ -84,6 +84,9 @@ function CheckinPage() {
 type RosterRow = {
   team: string;
   shirt_number: number | null;
+  lineup_type: "starter" | "substitute";
+  is_captain: boolean;
+  checked_in_at: string | null;
   player: { id: string; full_name: string; football_id: string };
 };
 const EMPTY_ROSTER: RosterRow[] = [];
@@ -109,17 +112,24 @@ function OrganizerCheckin() {
   const match = matchesQ.data?.find((m) => m.id === selectedId);
 
   const rosterQ = useQuery({
-    queryKey: ["roster", selectedId],
+    queryKey: ["lineup", selectedId],
     enabled: !!selectedId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("match_roster")
-        .select("team, shirt_number, player:players(id, full_name, football_id)")
+      const { data, error } = await (supabase as any)
+        .from("match_lineups")
+        .select("jersey_number, lineup_type, is_captain, checked_in_at, registration:tournament_registrations(club:clubs(name)), player:players(id, full_name, football_id)")
         .eq("match_id", selectedId!)
-        .order("team")
-        .order("shirt_number");
+        .order("lineup_type")
+        .order("jersey_number");
       if (error) throw error;
-      const roster = data as unknown as RosterRow[];
+      const roster = (data ?? []).map((row: any) => ({
+        team: row.registration?.club?.name ?? "Tim tidak diketahui",
+        shirt_number: row.jersey_number,
+        lineup_type: row.lineup_type,
+        is_captain: row.is_captain,
+        checked_in_at: row.checked_in_at,
+        player: row.player,
+      })) as RosterRow[];
       await Promise.allSettled(
         roster.map(({ player }) =>
           db.rpc("log_consent_audit", {
@@ -172,7 +182,10 @@ function OrganizerCheckin() {
     },
     onSuccess: (r) => {
       setLast(r);
-      if (r.status === "ok") qc.invalidateQueries({ queryKey: ["checkins", selectedId] });
+      if (r.status === "ok" || r.status === "duplicate") {
+        qc.invalidateQueries({ queryKey: ["checkins", selectedId] });
+        qc.invalidateQueries({ queryKey: ["lineup", selectedId] });
+      }
     },
     onError: () => setLast({ status: "invalid_method" }),
   });
@@ -180,7 +193,9 @@ function OrganizerCheckin() {
   const roster = rosterQ.data ?? EMPTY_ROSTER;
   const checkins = checkinsQ.data ?? new Map();
   const teams = useMemo(() => [...new Set(roster.map((r) => r.team))], [roster]);
-  const present = roster.filter((r) => checkins.has(r.player.id)).length;
+  const present = roster.filter((r) => checkins.has(r.player.id) || r.checked_in_at).length;
+  const starters = roster.filter((r) => r.lineup_type === "starter");
+  const startersPresent = starters.filter((r) => checkins.has(r.player.id) || r.checked_in_at).length;
   const msg = last ? checkinMessage(last) : null;
 
   function submitManual(e: FormEvent) {
@@ -221,8 +236,8 @@ function OrganizerCheckin() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Stat label="Hadir" value={`${present}/${roster.length}`} sub="pemain roster" />
-        <Stat label="Belum hadir" value={roster.length - present} sub="menunggu check-in" />
+        <Stat label="Starter hadir" value={`${startersPresent}/${starters.length}`} sub="kesiapan starter" />
+        <Stat label="Hadir" value={`${present}/${roster.length}`} sub="pemain DSP" />
         <Stat label="Laga" value={match?.category ?? "-"} sub={match?.venue ?? ""} />
       </div>
 
@@ -279,7 +294,7 @@ function OrganizerCheckin() {
                     const c = checkins.get(r.player.id);
                     return (
                       <li key={r.player.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                        {c ? (
+                        {c || r.checked_in_at ? (
                           <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
                         ) : (
                           <Circle className="h-5 w-5 shrink-0 text-muted-foreground" />
@@ -290,7 +305,7 @@ function OrganizerCheckin() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold">{r.player.full_name}</p>
                           <p className="font-mono text-[11px] text-muted-foreground">
-                            {r.player.football_id}
+                            {r.player.football_id} · {r.lineup_type === "starter" ? "Starter" : "Cadangan"}{r.is_captain ? " · Kapten" : ""}
                           </p>
                         </div>
                         {c ? (
