@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      clubs: {
+        Row: {
+          city: string
+          created_at: string
+          id: string
+          name: string
+          verified: boolean
+        }
+        Insert: {
+          city?: string
+          created_at?: string
+          id?: string
+          name: string
+          verified?: boolean
+        }
+        Update: {
+          city?: string
+          created_at?: string
+          id?: string
+          name?: string
+          verified?: boolean
+        }
+        Relationships: []
+      }
       development_plans: {
         Row: {
           assessment_id: string | null
@@ -214,10 +238,43 @@ export type Database = {
           },
         ]
       }
+      player_links: {
+        Row: {
+          created_at: string
+          id: string
+          player_id: string
+          relation: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          player_id: string
+          relation?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          player_id?: string
+          relation?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_links_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       players: {
         Row: {
           birth_year: number | null
           category: string
+          club_id: string | null
           created_at: string
           football_id: string
           full_name: string
@@ -229,6 +286,7 @@ export type Database = {
         Insert: {
           birth_year?: number | null
           category: string
+          club_id?: string | null
           created_at?: string
           football_id: string
           full_name: string
@@ -240,6 +298,7 @@ export type Database = {
         Update: {
           birth_year?: number | null
           category?: string
+          club_id?: string | null
           created_at?: string
           football_id?: string
           full_name?: string
@@ -248,7 +307,15 @@ export type Database = {
           position?: string
           team?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "players_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -315,6 +382,7 @@ export type Database = {
       }
       training_sessions: {
         Row: {
+          club_id: string | null
           created_at: string
           id: string
           starts_at: string
@@ -323,6 +391,7 @@ export type Database = {
           venue: string
         }
         Insert: {
+          club_id?: string | null
           created_at?: string
           id?: string
           starts_at: string
@@ -331,6 +400,7 @@ export type Database = {
           venue?: string
         }
         Update: {
+          club_id?: string | null
           created_at?: string
           id?: string
           starts_at?: string
@@ -338,7 +408,15 @@ export type Database = {
           title?: string
           venue?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "training_sessions_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -378,6 +456,18 @@ export type Database = {
         Returns: boolean
       }
       is_coach: { Args: { _user_id: string }; Returns: boolean }
+      is_linked_to_club: {
+        Args: { _club_id: string; _user_id: string }
+        Returns: boolean
+      }
+      is_linked_to_match: {
+        Args: { _match_id: string; _user_id: string }
+        Returns: boolean
+      }
+      is_linked_to_player: {
+        Args: { _player_id: string; _user_id: string }
+        Returns: boolean
+      }
       record_training_attendance: {
         Args: { _code: string; _method?: string; _session_id: string }
         Returns: Json

@@ -29,6 +29,13 @@
       "when": 1794995581067,
       "tag": "0003_coach_assessments_and_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795884928794,
+      "tag": "0004_clubs_and_player_links",
+      "breakpoints": true
     }
   ]
 }

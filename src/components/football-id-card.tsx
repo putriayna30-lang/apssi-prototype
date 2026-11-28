@@ -1,5 +1,5 @@
 import { BadgeCheck } from "lucide-react";
-import { player } from "@/lib/mock-data";
+import { player as fixture } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
 import { passportQrPayload } from "@/lib/passport";
@@ -19,7 +19,21 @@ function PassportQr({ token }: { token: string }) {
   );
 }
 
-export function FootballIdCard({ className }: { className?: string }) {
+export type PassportData = {
+  name: string;
+  organization: string;
+  initials: string;
+  footballId: string;
+  passportToken: string;
+  verified: boolean;
+  birthYear: number | string;
+  position: string;
+  foot: string;
+  category: string;
+};
+
+export function FootballIdCard({ className, data }: { className?: string; data?: PassportData }) {
+  const player: PassportData = data ?? fixture;
   const fields = [
     ["Tahun lahir", String(player.birthYear)],
     ["Posisi", player.position],
