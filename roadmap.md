@@ -21,3 +21,9 @@
 - [x] AI development plan from assessments + attendance (no names/IDs sent to AI), saved per player.
 - [x] Verify saves, reload, AI generation and access denial with a temporary coach account.
 - [ ] Assign the first coach account (waiting for the user's account email).
+
+## Fase 1 — Fondasi entitas
+- [x] SSB (clubs) table; players and training sessions linked to their SSB.
+- [x] Parent (/parent) and player (/player) portals show real raport, attendance, check-ins and journey for linked accounts.
+- [ ] Link real parent/player accounts to players (waiting for the account emails).
+- [ ] Restrict coaches/organizers to their own SSB's players (needs staff-to-SSB assignment).

@@ -38,3 +38,5 @@ use the editor.
 - Coach access comes only from `public.user_roles` role `coach`, checked via `is_coach` (text comparison, so it works in the same migration that added the enum value); assessments and AI plans are readable and writable only by coaches.
 - AI development plans are generated in `src/lib/coach.functions.ts` from `buildPlanInput`, which sends only scores, name-redacted notes, category, age, position and attendance counts; player names, Football IDs, teams and passport tokens never leave the app.
 - New players are created only through the `register_player` security-definer function, which validates input and generates the Football ID from a sequence.
+- SSBs live in `public.clubs`; `players.club_id` and `training_sessions.club_id` are filled from `team` by a trigger, so existing writers that only set `team` stay correct.
+- Parent and player portals read real data only through `public.player_links` (relation `parent`/`self`, assigned by admins, no client writes) via `is_linked_to_*` security-definer helpers; unlinked or signed-out visitors see the labelled demo fixtures.
