@@ -16,6 +16,16 @@ import {
   type JourneyStep,
 } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import {
+  DemoNotice,
+  JourneyPanel,
+  PassportFromRecord,
+  RaportPanel,
+  RecordStats,
+  useLinkedPlayers,
+  usePlayerRecord,
+  useSessionUserId,
+} from "@/components/player-record";
 
 export const Route = createFileRoute("/player")({
   head: () => ({
@@ -54,6 +64,42 @@ const kindIcon: Record<JourneyStep["kind"], typeof Shield> = {
 };
 
 function PlayerPage() {
+  const uid = useSessionUserId();
+  const links = useLinkedPlayers(uid, "self");
+  const mine = links.data?.[0];
+  if (mine) return <RealPlayer playerId={mine.id} />;
+  return (
+    <div>
+      {uid !== undefined && !links.isLoading && <DemoNotice signedIn={!!uid} who="pemain" />}
+      <DemoPlayerPage />
+    </div>
+  );
+}
+
+function RealPlayer({ playerId }: { playerId: string }) {
+  const [tab, setTab] = useState<"journey" | "dev">("journey");
+  const rec = usePlayerRecord(playerId);
+  if (rec.isLoading) return <p className="text-sm text-muted-foreground">Memuat passport…</p>;
+  if (!rec.data) return <p className="text-sm text-destructive">Data pemain tidak dapat dimuat.</p>;
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[400px_1fr] lg:items-start lg:gap-8">
+      <div className="space-y-4 lg:sticky lg:top-10">
+        <PassportFromRecord rec={rec.data} />
+        <RecordStats rec={rec.data} />
+      </div>
+      <div className="space-y-4">
+        <Segmented
+          options={[{ value: "journey", label: "Journey" }, { value: "dev", label: "Raport" }] as const}
+          value={tab}
+          onChange={setTab}
+        />
+        {tab === "journey" ? <JourneyPanel rec={rec.data} /> : <RaportPanel rec={rec.data} />}
+      </div>
+    </div>
+  );
+}
+
+function DemoPlayerPage() {
   const [tab, setTab] = useState<Tab>("journey");
   const s = player.stats;
 

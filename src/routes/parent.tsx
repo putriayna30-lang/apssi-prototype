@@ -24,6 +24,17 @@ import {
 } from "@/components/kit";
 import { auditTrail, children, parentMessages, rupiah } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { initials } from "@/lib/player-record";
+import {
+  DemoNotice,
+  JourneyPanel,
+  RaportPanel,
+  RecordStats,
+  UpcomingSessions,
+  useLinkedPlayers,
+  usePlayerRecord,
+  useSessionUserId,
+} from "@/components/player-record";
 
 export const Route = createFileRoute("/parent")({
   head: () => ({
@@ -65,6 +76,60 @@ const consentItems = [
 ] as const;
 
 function ParentPage() {
+  const uid = useSessionUserId();
+  const links = useLinkedPlayers(uid, "parent");
+  const kids = links.data ?? [];
+  if (kids.length > 0) return <RealParent kids={kids} />;
+  return (
+    <div>
+      {uid !== undefined && !links.isLoading && <DemoNotice signedIn={!!uid} who="anak" />}
+      <DemoParentPage />
+    </div>
+  );
+}
+
+function RealParent({ kids }: { kids: { id: string; full_name: string; category: string; team: string }[] }) {
+  const [selected, setSelected] = useState(kids[0]!.id);
+  const rec = usePlayerRecord(selected);
+  return (
+    <div>
+      <PageHeader eyebrow="Portal orang tua" title="Perkembangan anak" />
+      <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        {kids.map((c) => (
+          <button
+            key={c.id}
+            onClick={() => setSelected(c.id)}
+            className={cn(
+              "flex shrink-0 items-center gap-2.5 rounded-full border py-1.5 pl-1.5 pr-4 transition-colors",
+              c.id === selected ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
+            )}
+          >
+            <Avatar initials={initials(c.full_name)} tone={c.id === selected ? "signal" : "muted"} className="h-8 w-8 text-xs" />
+            <span className="text-left">
+              <span className="block text-sm font-bold leading-tight">{c.full_name}</span>
+              <span className="block text-[11px] leading-tight opacity-70">{c.category} · {c.team}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {rec.isLoading && <p className="text-sm text-muted-foreground">Memuat data anak…</p>}
+      {rec.data && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
+          <div className="space-y-4">
+            <RecordStats rec={rec.data} />
+            <RaportPanel rec={rec.data} />
+          </div>
+          <div className="space-y-4">
+            <UpcomingSessions rec={rec.data} />
+            <JourneyPanel rec={rec.data} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DemoParentPage() {
   const [childId, setChildId] = useState<string>("rizky");
   const [paid, setPaid] = useState<Record<string, boolean>>({});
   const [consent, setConsent] = useState({ scouting: false, tournament: true, photo: false });

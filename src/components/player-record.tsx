@@ -84,7 +84,7 @@ export function DemoNotice({ signedIn, who }: { signedIn: boolean; who: "anak" |
           <>Akun Anda belum ditautkan ke data {who}. Minta pengelola SSB menautkan akun ini.</>
         ) : (
           <>
-            <Link to="/auth" className="font-semibold underline">Masuk</Link> untuk melihat data {who} yang asli.
+            <Link to="/auth" search={{ redirect: who === "anak" ? "/parent" : "/player" }} className="font-semibold underline">Masuk</Link> untuk melihat data {who} yang asli.
           </>
         )}
       </p>
