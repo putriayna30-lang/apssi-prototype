@@ -2,11 +2,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, Circle, Keyboard, ShieldAlert } from "lucide-react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
 import { QrScanner } from "@/components/qr-scanner";
 import { supabase } from "@/integrations/supabase/client";
 import { checkinMessage, parsePassportCode, type CheckinResult } from "@/lib/passport";
 import { cn } from "@/lib/utils";
+
+const db = supabase as unknown as SupabaseClient;
 
 export const Route = createFileRoute("/_authenticated/organizer_/checkin")({
   head: () => ({
@@ -14,7 +17,8 @@ export const Route = createFileRoute("/_authenticated/organizer_/checkin")({
       { title: "Check-in Pertandingan · BolaID" },
       {
         name: "description",
-        content: "Panitia memindai QR Football Passport untuk mencatat kehadiran pemain di setiap laga.",
+        content:
+          "Panitia memindai QR Football Passport untuk mencatat kehadiran pemain di setiap laga.",
       },
       { property: "og:title", content: "Check-in Pertandingan · BolaID" },
       { property: "og:description", content: "Check-in pemain dengan QR Football Passport." },
@@ -43,7 +47,10 @@ function CheckinPage() {
   const roleQuery = useQuery({
     queryKey: ["my-roles", user.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id);
       if (error) throw error;
       return data.map((r) => r.role);
     },
@@ -59,8 +66,9 @@ function CheckinPage() {
             <ShieldAlert className="h-6 w-6 shrink-0 text-warning" />
             <div className="text-sm">
               <p>
-                Akun <span className="font-semibold">{user.email}</span> belum ditetapkan sebagai panitia.
-                Hanya akun yang ditunjuk pemilik turnamen yang dapat memindai dan melihat catatan check-in.
+                Akun <span className="font-semibold">{user.email}</span> belum ditetapkan sebagai
+                panitia. Hanya akun yang ditunjuk pemilik turnamen yang dapat memindai dan melihat
+                catatan check-in.
               </p>
               <p className="mt-2 text-muted-foreground">
                 Kirim email ini ke pengelola BolaID untuk diaktifkan.
@@ -79,6 +87,7 @@ type RosterRow = {
   shirt_number: number | null;
   player: { id: string; full_name: string; football_id: string };
 };
+const EMPTY_ROSTER: RosterRow[] = [];
 
 function OrganizerCheckin() {
   const qc = useQueryClient();
@@ -111,7 +120,17 @@ function OrganizerCheckin() {
         .order("team")
         .order("shirt_number");
       if (error) throw error;
-      return data as unknown as RosterRow[];
+      const roster = data as unknown as RosterRow[];
+      await Promise.allSettled(
+        roster.map(({ player }) =>
+          db.rpc("log_consent_audit", {
+            p_player_id: player.id,
+            p_action: "player.profile_viewed",
+            p_details: { source: "organizer_checkin", match_id: selectedId },
+          }),
+        ),
+      );
+      return roster;
     },
   });
 
@@ -159,7 +178,7 @@ function OrganizerCheckin() {
     onError: () => setLast({ status: "invalid_method" }),
   });
 
-  const roster = rosterQ.data ?? [];
+  const roster = rosterQ.data ?? EMPTY_ROSTER;
   const checkins = checkinsQ.data ?? new Map();
   const teams = useMemo(() => [...new Set(roster.map((r) => r.team))], [roster]);
   const present = roster.filter((r) => checkins.has(r.player.id)).length;
@@ -174,7 +193,10 @@ function OrganizerCheckin() {
 
   return (
     <div>
-      <PageHeader eyebrow={match?.tournament_name ?? "Check-in pertandingan"} title="Check-in pemain" />
+      <PageHeader
+        eyebrow={match?.tournament_name ?? "Check-in pertandingan"}
+        title="Check-in pemain"
+      />
 
       <div className="no-scrollbar -mx-1 mb-4 flex gap-2 overflow-x-auto px-1">
         {matchesQ.data?.map((m) => (
@@ -268,7 +290,9 @@ function OrganizerCheckin() {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold">{r.player.full_name}</p>
-                          <p className="font-mono text-[11px] text-muted-foreground">{r.player.football_id}</p>
+                          <p className="font-mono text-[11px] text-muted-foreground">
+                            {r.player.football_id}
+                          </p>
                         </div>
                         {c ? (
                           <div className="text-right">
@@ -294,7 +318,10 @@ function OrganizerCheckin() {
         </Panel>
       </div>
       <p className="mt-4 text-xs text-muted-foreground">
-        Data laga dan pemain saat ini adalah contoh. <Link to="/organizer" className="underline">Kembali ke dashboard</Link>
+        Data laga dan pemain saat ini adalah contoh.{" "}
+        <Link to="/organizer" className="underline">
+          Kembali ke dashboard
+        </Link>
       </p>
     </div>
   );

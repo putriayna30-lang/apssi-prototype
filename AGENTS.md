@@ -15,8 +15,11 @@ Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
 connected, `send_message` asks Lovable to do it; otherwise ask the user to
 use the editor.
 
-- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
-  Ask Lovable to change the schema.
+- ## Database & Migrations
+- Database backend menggunakan Supabase PostgreSQL pribadi (eksternal).
+- GitHub Copilot / Developer DIPERBOLEHKAN dan DIANJURKAN membuat script migrasi SQL langsung di `supabase/migrations/` atau script SQL mandiri.
+- Semua tabel baru harus menerapkan Row Level Security (RLS) ketat dengan policy berbasis `auth.uid()`, relasi keanggotaan klub (`club_members`), atau relasi wali (`player_links`).
+- Fungsi-fungsi sensitif harus menggunakan `SECURITY DEFINER` dengan `SET search_path = public`.
 - **Generated files.** Do not edit a file whose header says it is automatically
   generated.
 - **AI gateway.** Keep model calls on Lovable's gateway, and keep
@@ -28,6 +31,21 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+
+<!-- PROJECT ARCHITECTURE & COPILOT GUIDELINES -->
+## Database & Migrations
+- Database backend menggunakan Supabase PostgreSQL pribadi (eksternal).
+- GitHub Copilot / Developer DIPERBOLEHKAN dan DIANJURKAN membuat script migrasi SQL langsung di `supabase/migrations/` atau script SQL mandiri.
+- Semua tabel baru harus menerapkan Row Level Security (RLS) ketat dengan policy berbasis `auth.uid()`, relasi keanggotaan klub (`club_members`), atau relasi wali (`player_links`).
+- Fungsi-fungsi sensitif harus menggunakan `SECURITY DEFINER` dengan `SET search_path = public`.
+
+## Migrated Application Structure
+- Framework: TanStack Start v1 (file-based routing di `src/routes/`, server functions di `createServerFn` atau direct Supabase client).
+- Role & Permission: Otorisasi dilakukan via tabel `public.user_roles` dan `public.club_members` (bukan dari switcher role UI demo).
+- Privasi Pemain: QR Passport hanya memuat token acak `BOLAID:P:<token>`, tidak boleh memuat NIK/data pribadi.
+- Multi-tenancy: Pemain dan sesi latihan terikat pada `club_id` milik klub (`public.clubs`).
+
 
 ## Migrated application structure
 

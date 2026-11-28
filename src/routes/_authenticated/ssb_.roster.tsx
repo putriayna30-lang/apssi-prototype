@@ -1,20 +1,30 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
-import { ClipboardCheck, Search, UserPlus } from "lucide-react";
+import { ClipboardCheck, Search, ShieldAlert, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { Btn, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
-import { AccessPending, useMyRoles } from "@/components/staff-access";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+
+const db = supabase as unknown as SupabaseClient;
+const EMPTY_PLAYERS: never[] = [];
 
 export const Route = createFileRoute("/_authenticated/ssb_/roster")({
   head: () => ({
     meta: [
       { title: "Roster Pemain SSB · BolaID" },
-      { name: "description", content: "Roster pemain SSB tersimpan: tim, kategori usia, Football ID, dan status penilaian." },
+      {
+        name: "description",
+        content:
+          "Roster pemain SSB tersimpan: tim, kategori usia, Football ID, dan status penilaian.",
+      },
       { property: "og:title", content: "Roster Pemain SSB · BolaID" },
-      { property: "og:description", content: "Kelola roster pemain SSB dan pendaftaran Football ID." },
+      {
+        property: "og:description",
+        content: "Kelola roster pemain SSB dan pendaftaran Football ID.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -26,41 +36,98 @@ const CATEGORIES = ["U6", "U8", "U10", "U12", "U13", "U14", "U15", "U16", "U17"]
 
 function RosterPage() {
   const { user } = Route.useRouteContext();
-  const roles = useMyRoles(user.id);
-  if (roles.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses…</p>;
-  const r = roles.data ?? [];
-  if (!r.includes("coach") && !r.includes("organizer")) {
-    return <AccessPending eyebrow="SSB · Roster" email={user.email} roleLabel="pelatih atau panitia" />;
+  const membershipsQ = useQuery({
+    queryKey: ["club-memberships", user.id],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("club_members")
+        .select("club_id, role, clubs(id, name)")
+        .eq("user_id", user.id)
+        .order("created_at");
+      if (error) throw error;
+      return data as {
+        club_id: string;
+        role: "admin" | "coach" | "staff";
+        clubs: { id: string; name: string } | null;
+      }[];
+    },
+  });
+  if (membershipsQ.isLoading)
+    return <p className="text-sm text-muted-foreground">Memuat akses SSB…</p>;
+  if (membershipsQ.isError)
+    return <p className="text-sm text-destructive">Akses SSB gagal dimuat.</p>;
+  const memberships = membershipsQ.data ?? [];
+  if (!memberships.length) {
+    return (
+      <div className="mx-auto max-w-lg">
+        <PageHeader eyebrow="SSB · Roster" title="Belum Terhubung ke SSB" />
+        <Panel>
+          <div className="flex gap-3 text-sm">
+            <ShieldAlert className="h-6 w-6 shrink-0 text-warning" />
+            <p>
+              Akun ini belum memiliki keanggotaan SSB. Hubungi admin SSB atau admin asosiasi APSSI
+              untuk menghubungkan akun Anda ke klub yang tepat.
+            </p>
+          </div>
+        </Panel>
+      </div>
+    );
   }
-  return <Roster isCoach={r.includes("coach")} />;
+  return <Roster memberships={memberships} />;
 }
 
-function Roster({ isCoach }: { isCoach: boolean }) {
+type ClubMembership = {
+  club_id: string;
+  role: "admin" | "coach" | "staff";
+  clubs: { id: string; name: string } | null;
+};
+
+function Roster({ memberships }: { memberships: ClubMembership[] }) {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [team, setTeam] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [selectedClubId, setSelectedClubId] = useState(memberships[0]?.club_id ?? "");
+  const membership = memberships.find((item) => item.club_id === selectedClubId) ?? memberships[0];
+  const clubId = membership?.club_id ?? "";
+  const clubName = membership?.clubs?.name ?? "SSB";
+  const isCoach = membership?.role === "coach";
+  const canManagePlayers = membership?.role === "admin" || membership?.role === "coach";
 
   const playersQ = useQuery({
-    queryKey: ["roster-players"],
+    queryKey: ["roster-players", clubId],
+    enabled: !!clubId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from("players")
-        .select("id, football_id, full_name, team, category, position, birth_year")
+        .select("id, football_id, full_name, team, category, position, birth_year, club_id")
+        .eq("club_id", clubId)
         .order("team")
         .order("full_name");
       if (error) throw error;
+      await Promise.allSettled(
+        data.map((player) =>
+          db.rpc("log_consent_audit", {
+            p_player_id: player.id,
+            p_action: "player.profile_viewed",
+            p_details: { source: "ssb_roster", club_id: clubId },
+          }),
+        ),
+      );
       return data;
     },
   });
 
   const assessQ = useQuery({
-    queryKey: ["roster-assessments"],
-    enabled: isCoach,
+    queryKey: ["roster-assessments", clubId],
+    enabled: isCoach && !!playersQ.data?.length,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const playerIds = (playersQ.data ?? []).map((player) => player.id);
+      if (!playerIds.length) return new Map<string, { average: number; created_at: string }>();
+      const { data, error } = await db
         .from("player_assessments")
         .select("player_id, average, created_at")
+        .in("player_id", playerIds)
         .order("created_at", { ascending: false });
       if (error) throw error;
       const latest = new Map<string, { average: number; created_at: string }>();
@@ -69,7 +136,7 @@ function Roster({ isCoach }: { isCoach: boolean }) {
     },
   });
 
-  const players = playersQ.data ?? [];
+  const players = playersQ.data ?? EMPTY_PLAYERS;
   const teams = useMemo(() => [...new Set(players.map((p) => p.team))], [players]);
   const filtered = players.filter(
     (p) =>
@@ -85,9 +152,21 @@ function Roster({ isCoach }: { isCoach: boolean }) {
     <div>
       <PageHeader eyebrow="SSB · Roster tersimpan" title="Roster pemain">
         <p className="mt-2 text-sm text-muted-foreground">
-          Data tersimpan untuk pelatih dan panitia yang ditetapkan.
+          Data {clubName} hanya tersedia bagi anggota klub yang ditetapkan.
         </p>
       </PageHeader>
+
+      {memberships.length > 1 && (
+        <Segmented
+          className="mb-4 max-w-md"
+          value={clubId}
+          onChange={setSelectedClubId}
+          options={memberships.map((item) => ({
+            value: item.club_id,
+            label: item.clubs?.name ?? "SSB",
+          }))}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Pemain" value={players.length} />
@@ -107,17 +186,20 @@ function Roster({ isCoach }: { isCoach: boolean }) {
             className="h-10 w-full rounded-full border bg-background pl-9 pr-4 text-sm"
           />
         </div>
-        <Btn variant="outline" onClick={() => setShowForm((s) => !s)}>
-          <UserPlus className="h-4 w-4" /> Tambah pemain
-        </Btn>
+        {canManagePlayers && (
+          <Btn variant="outline" onClick={() => setShowForm((s) => !s)}>
+            <UserPlus className="h-4 w-4" /> Tambah pemain
+          </Btn>
+        )}
       </div>
 
-      {showForm && (
+      {showForm && canManagePlayers && (
         <AddPlayerForm
-          teams={teams}
+          clubId={clubId}
+          clubName={clubName}
           onDone={() => {
             setShowForm(false);
-            qc.invalidateQueries({ queryKey: ["roster-players"] });
+            void qc.invalidateQueries({ queryKey: ["roster-players", clubId] });
           }}
         />
       )}
@@ -153,7 +235,11 @@ function Roster({ isCoach }: { isCoach: boolean }) {
                 {p.position && <Pill tone="pitch">{p.position}</Pill>}
                 {isCoach && (
                   <>
-                    {a ? <Pill tone="success">Nilai {Number(a.average).toFixed(1)}</Pill> : <Pill tone="warning">Belum dinilai</Pill>}
+                    {a ? (
+                      <Pill tone="success">Nilai {Number(a.average).toFixed(1)}</Pill>
+                    ) : (
+                      <Pill tone="warning">Belum dinilai</Pill>
+                    )}
                     <Link
                       to="/coach/assessment"
                       search={{ player: p.id }}
@@ -166,26 +252,39 @@ function Roster({ isCoach }: { isCoach: boolean }) {
               </li>
             );
           })}
-          {playersQ.isLoading && <li className="p-5 text-sm text-muted-foreground">Memuat pemain…</li>}
-          {!playersQ.isLoading && !filtered.length && (
+          {playersQ.isLoading && (
+            <li className="p-5 text-sm text-muted-foreground">Memuat pemain…</li>
+          )}
+          {playersQ.isError && (
+            <li className="p-5 text-sm text-destructive">Roster gagal dimuat.</li>
+          )}
+          {!playersQ.isLoading && !playersQ.isError && !filtered.length && (
             <li className="p-5 text-sm text-muted-foreground">Tidak ada pemain yang cocok.</li>
           )}
         </ul>
       </Panel>
-      <p className="mt-4 text-xs text-muted-foreground">Pemain awal adalah data contoh.</p>
     </div>
   );
 }
 
-function AddPlayerForm({ teams, onDone }: { teams: string[]; onDone: () => void }) {
-  const [form, setForm] = useState({ name: "", team: teams[0] ?? "", category: "U10", birthYear: "2016", position: "" });
-  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+function AddPlayerForm({
+  clubId,
+  clubName,
+  onDone,
+}: {
+  clubId: string;
+  clubName: string;
+  onDone: () => void;
+}) {
+  const [form, setForm] = useState({ name: "", category: "U10", birthYear: "2016", position: "" });
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const add = useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.rpc("register_player", {
+      const { data, error } = await db.rpc("register_player", {
+        _club_id: clubId,
         _full_name: form.name,
-        _team: form.team,
         _category: form.category,
         _birth_year: Number(form.birthYear),
         _position: form.position,
@@ -197,7 +296,8 @@ function AddPlayerForm({ teams, onDone }: { teams: string[]; onDone: () => void 
       if (r.status === "ok") {
         toast.success(`${form.name} terdaftar`, { description: `Football ID ${r.football_id}` });
         onDone();
-      } else if (r.status === "forbidden") toast.error("Akun ini tidak punya akses menambah pemain.");
+      } else if (r.status === "forbidden")
+        toast.error("Akun ini tidak punya akses menambah pemain.");
       else toast.error("Data belum valid. Periksa nama, tim, kategori, dan tahun lahir.");
     },
     onError: () => toast.error("Pemain gagal disimpan."),
@@ -215,28 +315,48 @@ function AddPlayerForm({ teams, onDone }: { teams: string[]; onDone: () => void 
       <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className="text-xs font-semibold lg:col-span-2">
           Nama lengkap
-          <input required minLength={2} maxLength={80} value={form.name} onChange={set("name")} className={cn(input, "mt-1")} />
+          <input
+            required
+            minLength={2}
+            maxLength={80}
+            value={form.name}
+            onChange={set("name")}
+            className={cn(input, "mt-1")}
+          />
         </label>
         <label className="text-xs font-semibold">
-          Tim / SSB
-          <input required list="team-options" minLength={2} maxLength={80} value={form.team} onChange={set("team")} className={cn(input, "mt-1")} />
-          <datalist id="team-options">
-            {teams.map((t) => <option key={t} value={t} />)}
-          </datalist>
+          SSB aktif
+          <input readOnly value={clubName} className={cn(input, "mt-1")} />
         </label>
         <label className="text-xs font-semibold">
           Kategori
           <select value={form.category} onChange={set("category")} className={cn(input, "mt-1")}>
-            {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+            {CATEGORIES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
           </select>
         </label>
         <label className="text-xs font-semibold">
           Tahun lahir
-          <input required type="number" min={2005} max={2024} value={form.birthYear} onChange={set("birthYear")} className={cn(input, "mt-1")} />
+          <input
+            required
+            type="number"
+            min={2005}
+            max={2024}
+            value={form.birthYear}
+            onChange={set("birthYear")}
+            className={cn(input, "mt-1")}
+          />
         </label>
         <label className="text-xs font-semibold">
           Posisi (opsional)
-          <input maxLength={10} placeholder="CM, GK…" value={form.position} onChange={set("position")} className={cn(input, "mt-1")} />
+          <input
+            maxLength={10}
+            placeholder="CM, GK…"
+            value={form.position}
+            onChange={set("position")}
+            className={cn(input, "mt-1")}
+          />
         </label>
         <div className="flex items-end sm:col-span-2 lg:col-span-4">
           <Btn type="submit" disabled={add.isPending}>

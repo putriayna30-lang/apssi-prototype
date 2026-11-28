@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Avatar, Btn, PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
 import { AccessPending, useMyRoles } from "@/components/staff-access";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,6 +21,8 @@ import {
 import { generateDevelopmentPlan, saveAssessment } from "@/lib/coach.functions";
 import { cn } from "@/lib/utils";
 
+const db = supabase as unknown as SupabaseClient;
+
 export const Route = createFileRoute("/_authenticated/coach_/assessment")({
   validateSearch: z.object({ player: z.string().optional() }),
   head: () => ({
@@ -27,10 +30,14 @@ export const Route = createFileRoute("/_authenticated/coach_/assessment")({
       { title: "Penilaian Pemain & Rencana AI · BolaID" },
       {
         name: "description",
-        content: "Pelatih menilai teknik, taktik, fisik, mental, dan sosial pemain, lalu membuat rencana pengembangan dengan AI.",
+        content:
+          "Pelatih menilai teknik, taktik, fisik, mental, dan sosial pemain, lalu membuat rencana pengembangan dengan AI.",
       },
       { property: "og:title", content: "Penilaian Pemain & Rencana AI · BolaID" },
-      { property: "og:description", content: "Penilaian pelatih tersimpan dan rencana pengembangan individu berbasis AI." },
+      {
+        property: "og:description",
+        content: "Penilaian pelatih tersimpan dan rencana pengembangan individu berbasis AI.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -40,7 +47,13 @@ export const Route = createFileRoute("/_authenticated/coach_/assessment")({
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
-const initials = (n: string) => n.split(" ").map((w) => w[0]).join("").slice(0, 2);
+const initials = (n: string) =>
+  n
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2);
+const EMPTY_PLAYERS: never[] = [];
 
 function AssessmentPage() {
   const { user } = Route.useRouteContext();
@@ -65,10 +78,19 @@ function Assessment() {
         .order("team")
         .order("full_name");
       if (error) throw error;
+      await Promise.allSettled(
+        data.map((player) =>
+          db.rpc("log_consent_audit", {
+            p_player_id: player.id,
+            p_action: "player.profile_viewed",
+            p_details: { source: "coach_assessment" },
+          }),
+        ),
+      );
       return data;
     },
   });
-  const players = playersQ.data ?? [];
+  const players = playersQ.data ?? EMPTY_PLAYERS;
   const selected = players.find((p) => p.id === search.player);
   const teams = useMemo(() => [...new Set(players.map((p) => p.team))], [players]);
   const [teamPick, setTeamPick] = useState<string | null>(null);
@@ -80,7 +102,10 @@ function Assessment() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader eyebrow={`${team ?? "Tim"} · Periode ${currentPeriod()}`} title="Penilaian pemain" />
+      <PageHeader
+        eyebrow={`${team ?? "Tim"} · Periode ${currentPeriod()}`}
+        title="Penilaian pemain"
+      />
 
       <div className="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {teams.map((t) => (
@@ -110,8 +135,14 @@ function Assessment() {
               p.id === player?.id ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
             )}
           >
-            <Avatar initials={initials(p.full_name)} tone={p.id === player?.id ? "signal" : "muted"} className="h-9 w-9 text-xs" />
-            <span className="max-w-16 truncate text-[11px] font-bold">{p.full_name.split(" ")[0]}</span>
+            <Avatar
+              initials={initials(p.full_name)}
+              tone={p.id === player?.id ? "signal" : "muted"}
+              className="h-9 w-9 text-xs"
+            />
+            <span className="max-w-16 truncate text-[11px] font-bold">
+              {p.full_name.split(" ")[0]}
+            </span>
           </button>
         ))}
       </div>
@@ -121,7 +152,11 @@ function Assessment() {
       ) : (
         <Panel>
           <p className="text-sm text-muted-foreground">
-            Belum ada pemain. <Link to="/ssb/roster" className="underline">Tambah pemain di roster</Link>.
+            Belum ada pemain.{" "}
+            <Link to="/ssb/roster" className="underline">
+              Tambah pemain di roster
+            </Link>
+            .
           </p>
         </Panel>
       )}
@@ -129,7 +164,14 @@ function Assessment() {
   );
 }
 
-type Player = { id: string; football_id: string; full_name: string; team: string; category: string; position: string };
+type Player = {
+  id: string;
+  football_id: string;
+  full_name: string;
+  team: string;
+  category: string;
+  position: string;
+};
 
 function PlayerAssessment({ player }: { player: Player }) {
   const qc = useQueryClient();
@@ -198,7 +240,8 @@ function PlayerAssessment({ player }: { player: Player }) {
   });
 
   const history = historyQ.data ?? [];
-  const groupAvg = (items: string[]) => items.reduce((s, i) => s + (scores[i] ?? 0), 0) / items.length;
+  const groupAvg = (items: string[]) =>
+    items.reduce((s, i) => s + (scores[i] ?? 0), 0) / items.length;
 
   return (
     <>
@@ -211,7 +254,9 @@ function PlayerAssessment({ player }: { player: Player }) {
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Rata-rata</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Rata-rata
+          </p>
           <p className="font-display text-3xl font-extrabold tabular">{avg.toFixed(1)}</p>
         </div>
       </Panel>
@@ -229,7 +274,9 @@ function PlayerAssessment({ player }: { player: Player }) {
                 <span className="font-display text-base font-bold">{g.group}</span>
                 <span className="flex items-center gap-2">
                   <Pill tone="neutral">{groupAvg(g.items).toFixed(1)}</Pill>
-                  <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+                  <ChevronDown
+                    className={cn("h-4 w-4 transition-transform", open && "rotate-180")}
+                  />
                 </span>
               </button>
               {open && (
@@ -237,8 +284,12 @@ function PlayerAssessment({ player }: { player: Player }) {
                   {g.items.map((item) => (
                     <li key={item}>
                       <div className="mb-1.5 flex justify-between text-sm">
-                        <label htmlFor={item} className="font-semibold">{item}</label>
-                        <span className="font-mono font-bold">{(scores[item] ?? 0).toFixed(1)}</span>
+                        <label htmlFor={item} className="font-semibold">
+                          {item}
+                        </label>
+                        <span className="font-mono font-bold">
+                          {(scores[item] ?? 0).toFixed(1)}
+                        </span>
                       </div>
                       <input
                         id={item}
@@ -247,7 +298,9 @@ function PlayerAssessment({ player }: { player: Player }) {
                         max={10}
                         step={0.5}
                         value={scores[item]}
-                        onChange={(e) => setScores((s) => ({ ...s, [item]: Number(e.target.value) }))}
+                        onChange={(e) =>
+                          setScores((s) => ({ ...s, [item]: Number(e.target.value) }))
+                        }
                         className="h-2 w-full cursor-pointer accent-primary"
                       />
                     </li>
@@ -269,7 +322,9 @@ function PlayerAssessment({ player }: { player: Player }) {
             className="mt-2 h-10 w-full rounded-xl border bg-background px-3 text-sm font-normal"
           />
         </label>
-        <label htmlFor="note" className="block text-sm font-bold">Catatan pelatih</label>
+        <label htmlFor="note" className="block text-sm font-bold">
+          Catatan pelatih
+        </label>
         <textarea
           id="note"
           value={note}
@@ -281,7 +336,12 @@ function PlayerAssessment({ player }: { player: Player }) {
         />
       </Panel>
 
-      <Btn size="lg" className="mt-4 w-full" disabled={saveM.isPending || period.trim().length < 2} onClick={() => saveM.mutate()}>
+      <Btn
+        size="lg"
+        className="mt-4 w-full"
+        disabled={saveM.isPending || period.trim().length < 2}
+        onClick={() => saveM.mutate()}
+      >
         {saveM.isPending ? "Menyimpan…" : "Simpan penilaian"}
       </Btn>
 
@@ -292,12 +352,16 @@ function PlayerAssessment({ player }: { player: Player }) {
             {history.map((h) => (
               <li key={h.id} className="py-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold">{h.period} · {fmtDate(h.created_at)}</p>
+                  <p className="text-sm font-semibold">
+                    {h.period} · {fmtDate(h.created_at)}
+                  </p>
                   <Pill tone="success">{Number(h.average).toFixed(1)}</Pill>
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {groupAverages(h.scores as Scores).map((g) => (
-                    <Pill key={g.group}>{g.group} {g.average.toFixed(1)}</Pill>
+                    <Pill key={g.group}>
+                      {g.group} {g.average.toFixed(1)}
+                    </Pill>
                   ))}
                 </div>
                 {h.note && <p className="mt-1.5 text-xs text-muted-foreground">{h.note}</p>}
@@ -305,7 +369,9 @@ function PlayerAssessment({ player }: { player: Player }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">{historyQ.isLoading ? "Memuat…" : "Belum ada penilaian untuk pemain ini."}</p>
+          <p className="text-sm text-muted-foreground">
+            {historyQ.isLoading ? "Memuat…" : "Belum ada penilaian untuk pemain ini."}
+          </p>
         )}
       </Panel>
 
@@ -314,22 +380,34 @@ function PlayerAssessment({ player }: { player: Player }) {
           eyebrow="Lovable AI"
           title="Rencana pengembangan individu"
           action={
-            <Btn variant="signal" size="sm" disabled={!history.length || planM.isPending} onClick={() => planM.mutate()}>
+            <Btn
+              variant="signal"
+              size="sm"
+              disabled={!history.length || planM.isPending}
+              onClick={() => planM.mutate()}
+            >
               <Sparkles className="h-4 w-4" />
               {planM.isPending ? "Menyusun…" : planQ.data ? "Buat ulang" : "Buat rencana"}
             </Btn>
           }
         />
         <p className="mb-3 text-xs text-muted-foreground">
-          AI hanya menerima skor, catatan (tanpa nama), kategori usia, posisi, dan kehadiran latihan — tanpa nama atau Football ID.
+          AI hanya menerima skor, catatan (tanpa nama), kategori usia, posisi, dan kehadiran latihan
+          — tanpa nama atau Football ID.
         </p>
-        {planM.isPending && <p className="text-sm text-muted-foreground">AI sedang menyusun rencana, biasanya kurang dari satu menit…</p>}
+        {planM.isPending && (
+          <p className="text-sm text-muted-foreground">
+            AI sedang menyusun rencana, biasanya kurang dari satu menit…
+          </p>
+        )}
         {!planM.isPending && planQ.data && (
           <PlanView plan={planQ.data.plan as DevelopmentPlan} createdAt={planQ.data.created_at} />
         )}
         {!planM.isPending && !planQ.data && (
           <p className="text-sm text-muted-foreground">
-            {history.length ? "Belum ada rencana. Tekan “Buat rencana”." : "Simpan penilaian terlebih dahulu."}
+            {history.length
+              ? "Belum ada rencana. Tekan “Buat rencana”."
+              : "Simpan penilaian terlebih dahulu."}
           </p>
         )}
       </Panel>
@@ -340,13 +418,17 @@ function PlayerAssessment({ player }: { player: Player }) {
 function PlanView({ plan, createdAt }: { plan: DevelopmentPlan; createdAt: string }) {
   return (
     <div className="space-y-4 text-sm">
-      <p className="text-xs text-muted-foreground">Dibuat {fmtDate(createdAt)} · periksa sebelum dibagikan</p>
+      <p className="text-xs text-muted-foreground">
+        Dibuat {fmtDate(createdAt)} · periksa sebelum dibagikan
+      </p>
       <p>{plan.summary}</p>
       {plan.strengths.length > 0 && (
         <div>
           <p className="mb-1.5 font-bold">Kekuatan</p>
           <ul className="list-disc space-y-1 pl-5">
-            {plan.strengths.map((s) => <li key={s}>{s}</li>)}
+            {plan.strengths.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
           </ul>
         </div>
       )}
@@ -357,7 +439,9 @@ function PlanView({ plan, createdAt }: { plan: DevelopmentPlan; createdAt: strin
             <p className="font-semibold">{f.area}</p>
             <p className="mt-0.5 text-muted-foreground">{f.reason}</p>
             <ul className="mt-2 list-disc space-y-1 pl-5">
-              {f.drills.map((d) => <li key={d}>{d}</li>)}
+              {f.drills.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
             </ul>
           </div>
         ))}
@@ -367,10 +451,14 @@ function PlanView({ plan, createdAt }: { plan: DevelopmentPlan; createdAt: strin
         <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {plan.weekly_plan.map((w) => (
             <li key={w.week} className="rounded-xl bg-muted p-3">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{w.week}</p>
+              <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                {w.week}
+              </p>
               <p className="font-semibold">{w.focus}</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
-                {w.activities.map((a) => <li key={a}>{a}</li>)}
+                {w.activities.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
               </ul>
             </li>
           ))}
