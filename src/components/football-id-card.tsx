@@ -73,7 +73,7 @@ export function FootballIdCard({ className, data }: { className?: string; data?:
           </p>
           {player.verified && (
             <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-pitch-foreground/10 px-2 py-0.5 text-[11px] font-semibold">
-              <BadgeCheck className="h-3.5 w-3.5 text-signal" /> Wali terverifikasi
+              <BadgeCheck className="h-3.5 w-3.5 text-signal" /> SSB Terverifikasi Asosiasi
             </p>
           )}
         </div>

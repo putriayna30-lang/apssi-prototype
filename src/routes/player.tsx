@@ -4,7 +4,7 @@ import { Award, Share2, TrendingUp, Flag, GraduationCap, Shield, Trophy } from "
 import { toast } from "sonner";
 import { FootballIdCard } from "@/components/football-id-card";
 import { RadarChart } from "@/components/radar-chart";
-import { Btn, Meter, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
+import { Btn, Meter, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import {
   assessmentDetail,
   certificates,
@@ -67,11 +67,26 @@ function PlayerPage() {
   const uid = useSessionUserId();
   const links = useLinkedPlayers(uid, "self");
   const mine = links.data?.[0];
+  if (uid === undefined) return <p className="text-sm text-muted-foreground">Memuat passport…</p>;
+  if (uid && links.isLoading) return <p className="text-sm text-muted-foreground">Memuat passport…</p>;
+  if (uid && links.isError) return <p className="text-sm text-destructive">Tautan pemain gagal dimuat.</p>;
   if (mine) return <RealPlayer playerId={mine.id} />;
+  if (!uid) {
+    return (
+      <div>
+        <DemoNotice signedIn={false} who="pemain" />
+        <DemoPlayerPage />
+      </div>
+    );
+  }
   return (
     <div>
-      {uid !== undefined && !links.isLoading && <DemoNotice signedIn={!!uid} who="pemain" />}
-      <DemoPlayerPage />
+      <PageHeader eyebrow="Football Passport" title="Belum ada profil pemain tertaut" />
+      <Panel>
+        <p className="text-sm text-muted-foreground">
+          Hubungi admin SSB untuk menautkan akun ini ke profil pemain. Data contoh tidak ditampilkan untuk akun yang sudah masuk.
+        </p>
+      </Panel>
     </div>
   );
 }

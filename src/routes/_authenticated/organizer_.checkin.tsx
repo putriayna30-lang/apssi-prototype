@@ -2,14 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, Circle, Keyboard, ShieldAlert } from "lucide-react";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
 import { QrScanner } from "@/components/qr-scanner";
 import { supabase } from "@/integrations/supabase/client";
 import { checkinMessage, parsePassportCode, type CheckinResult } from "@/lib/passport";
 import { cn } from "@/lib/utils";
 
-const db = supabase as unknown as SupabaseClient;
+const db = supabase;
 
 export const Route = createFileRoute("/_authenticated/organizer_/checkin")({
   head: () => ({

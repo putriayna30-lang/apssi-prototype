@@ -1,21 +1,21 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { CheckCheck, MapPin } from "lucide-react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { CalendarDays, MapPin, Plus, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Btn,
-  Meter,
-  PageHeader,
-  Panel,
-  Pill,
-  SectionTitle,
-  Segmented,
-  Stat,
-} from "@/components/kit";
-import { roster, sessions } from "@/lib/mock-data";
+import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
+import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
+const db = supabase;
+
 export const Route = createFileRoute("/ssb_/training")({
+  ssr: false,
+  beforeLoad: async ({ location }) => {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) throw redirect({ to: "/auth", search: { redirect: location.pathname } });
+    return { user: data.user };
+  },
   head: () => ({
     meta: [
       { title: "Latihan & Absensi · BolaID" },
@@ -32,170 +32,205 @@ export const Route = createFileRoute("/ssb_/training")({
   component: TrainingPage,
 });
 
-type Mark = "H" | "I" | "A";
-const marks: { v: Mark; label: string; on: string }[] = [
-  { v: "H", label: "Hadir", on: "bg-success text-primary-foreground" },
-  { v: "I", label: "Izin", on: "bg-warning text-primary-foreground" },
-  { v: "A", label: "Absen", on: "bg-destructive text-destructive-foreground" },
-];
+type Membership = {
+  club_id: string;
+  role: string;
+  clubs: { id: string; name: string } | null;
+};
 
-const recap = [
-  { team: "U8", pct: 95 },
-  { team: "U10", pct: 94 },
-  { team: "U12", pct: 88 },
-  { team: "U14", pct: 86 },
-];
+type TrainingSession = {
+  id: string;
+  club_id: string;
+  team: string;
+  title: string;
+  starts_at: string;
+  venue: string;
+};
+
+type Player = { id: string; full_name: string; football_id: string; category: string };
+type Attendance = { player_id: string; recorded_at: string; method: string };
 
 function TrainingPage() {
-  const [team, setTeam] = useState(sessions[0]?.team ?? "U10");
-  const [att, setAtt] = useState<Record<string, Mark>>({});
-  const [saved, setSaved] = useState(false);
-  const session = sessions.find((x) => x.team === team) ?? sessions[0];
-  if (!session) return null;
-  // Demo roster only exists for U10; other groups reuse it with a label swap.
-  const players = roster.map((p) => ({ ...p, key: `${team}-${p.id}` }));
+  const { user } = Route.useRouteContext();
+  const membershipsQ = useQuery({
+    queryKey: ["club-memberships", user.id],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("club_members")
+        .select("club_id, role, clubs(id, name)")
+        .eq("user_id", user.id)
+        .order("created_at");
+      if (error) throw error;
+      return data;
+    },
+  });
 
-  const set = (key: string, m: Mark) => {
-    setSaved(false);
-    setAtt((a) => ({ ...a, [key]: m }));
-  };
-  const marked = players.filter((p) => att[p.key]).length;
-  const present = players.filter((p) => att[p.key] === "H").length;
+  if (membershipsQ.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses SSB…</p>;
+  if (membershipsQ.isError) return <p className="text-sm text-destructive">Akses SSB gagal dimuat.</p>;
+  const memberships = membershipsQ.data ?? [];
+  if (!memberships.length) {
+    return (
+      <Panel className="mx-auto max-w-lg">
+        <div className="flex gap-3 text-sm">
+          <ShieldAlert className="h-6 w-6 shrink-0 text-warning" />
+          <p>Akun ini belum memiliki keanggotaan SSB. Hubungi admin klub untuk mendapatkan akses.</p>
+        </div>
+      </Panel>
+    );
+  }
+  return <ClubTraining memberships={memberships} />;
+}
+
+function ClubTraining({ memberships }: { memberships: Membership[] }) {
+  const [selectedClubId, setSelectedClubId] = useState(memberships[0]!.club_id);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const membership = memberships.find((item) => item.club_id === selectedClubId) ?? memberships[0]!;
+  const clubId = membership.club_id;
+  const clubName = membership.clubs?.name ?? "SSB";
+  const canManage = membership.role === "admin" || membership.role === "coach";
+
+  const sessionsQ = useQuery({
+    queryKey: ["training-sessions", clubId],
+    enabled: !!clubId,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("training_sessions")
+        .select("id, club_id, team, title, starts_at, venue")
+        .eq("club_id", clubId)
+        .order("starts_at");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const playersQ = useQuery({
+    queryKey: ["club-training-players", clubId],
+    enabled: !!clubId,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("players")
+        .select("id, full_name, football_id, category")
+        .eq("club_id", clubId)
+        .order("full_name");
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const sessions = sessionsQ.data ?? [];
+  const session = sessions.find((item) => item.id === selectedSessionId) ?? sessions[0];
+  const attendanceQ = useQuery({
+    queryKey: ["training-attendance", session?.id],
+    enabled: !!session,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("training_attendance")
+        .select("player_id, recorded_at, method")
+        .eq("session_id", session!.id);
+      if (error) throw error;
+      return data;
+    },
+  });
+  const attendance = new Map((attendanceQ.data ?? []).map((item) => [item.player_id, item]));
+  const players = playersQ.data ?? [];
+  const present = players.filter((player) => attendance.has(player.id)).length;
+  const upcoming = sessions.filter((item) => Date.parse(item.starts_at) >= Date.now()).length;
 
   return (
     <div>
-      <PageHeader eyebrow="SSB Garuda Muda · Hari ini" title="Latihan & Absensi" />
+      <PageHeader eyebrow={`${clubName} · ${membership.role}`} title="Latihan & Absensi">
+        {canManage && (
+          <Btn variant="outline" onClick={() => setShowForm((value) => !value)}>
+            <Plus className="h-4 w-4" /> Tambah sesi
+          </Btn>
+        )}
+      </PageHeader>
+
+      {memberships.length > 1 && (
+        <Segmented
+          className="mb-4 max-w-md"
+          value={clubId}
+          onChange={setSelectedClubId}
+          options={memberships.map((item) => ({
+            value: item.club_id,
+            label: item.clubs?.name ?? "SSB",
+          }))}
+        />
+      )}
+
+      {showForm && canManage && (
+        <TrainingSessionForm
+          clubId={clubId}
+          clubName={clubName}
+          onDone={() => setShowForm(false)}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Sesi hari ini" value={sessions.length} />
-        <Stat label="Kehadiran minggu" value="91%" />
-        <Stat label="Lapangan" value="2" />
-        <Stat label="Pelatih aktif" value="6" />
+        <Stat label="Sesi mendatang" value={upcoming} />
+        <Stat label="Pemain klub" value={players.length} />
+        <Stat label="Hadir di sesi" value={session ? `${present}/${players.length}` : "—"} />
+        <Stat label="Sesi terpilih" value={session ? new Date(session.starts_at).toLocaleDateString("id-ID") : "—"} />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
         <Panel>
-          <SectionTitle eyebrow="Absensi sesi" title={`${session.team} · ${session.time}`} />
-          <Segmented
-            className="mb-3"
-            value={team}
-            onChange={(v) => {
-              setTeam(v);
-              setSaved(false);
-            }}
-            options={sessions.map((x) => ({ value: x.team, label: x.team }))}
-          />
-          <p className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <MapPin className="h-3.5 w-3.5" /> {session.place} · {session.coach} · {session.plan}
-          </p>
-
-          <div className="mb-3 flex items-center gap-3">
-            <div className="flex-1">
-              <div className="mb-1 flex justify-between text-xs">
-                <span className="font-semibold">
-                  {marked}/{players.length} ditandai
-                </span>
-                <span className="font-mono text-muted-foreground">{present} hadir</span>
-              </div>
-              <Meter value={marked} max={players.length} className="h-1.5" />
-            </div>
-            <Btn
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setSaved(false);
-                setAtt((a) => ({
-                  ...a,
-                  ...Object.fromEntries(players.map((p) => [p.key, "H" as Mark])),
-                }));
-              }}
-            >
-              <CheckCheck className="h-3.5 w-3.5" /> Semua hadir
-            </Btn>
-          </div>
-
-          <ul className="divide-y">
-            {players.map((p) => (
-              <li key={p.key} className="flex items-center gap-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{p.name}</p>
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    {p.pos} · ID {p.id}
-                  </p>
-                </div>
-                <div className="flex gap-1" role="radiogroup" aria-label={`Absensi ${p.name}`}>
-                  {marks.map((m) => (
-                    <button
-                      key={m.v}
-                      role="radio"
-                      aria-checked={att[p.key] === m.v}
-                      aria-label={m.label}
-                      title={m.label}
-                      onClick={() => set(p.key, m.v)}
-                      className={cn(
-                        "h-8 w-8 rounded-full text-xs font-bold transition-colors",
-                        att[p.key] === m.v
-                          ? m.on
-                          : "bg-muted text-muted-foreground hover:bg-secondary",
-                      )}
-                    >
-                      {m.v}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          <Btn
-            className="mt-4 w-full"
-            disabled={marked < players.length || saved}
-            onClick={() => {
-              setSaved(true);
-              toast.success(`Absensi ${session.team} disimpan`, {
-                description: `${present} hadir dari ${players.length}. Wali pemain yang absen diberi kabar.`,
-              });
-            }}
-          >
-            {saved
-              ? "Tersimpan"
-              : marked < players.length
-                ? `Tandai ${players.length - marked} pemain lagi`
-                : "Simpan absensi"}
-          </Btn>
+          <SectionTitle eyebrow="Absensi sesi" title={session?.title ?? "Pilih sesi latihan"} />
+          {session && (
+            <p className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <MapPin className="h-3.5 w-3.5" /> {session.venue || "Lokasi belum ditentukan"} · {new Date(session.starts_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
+            </p>
+          )}
+          {!session && <p className="text-sm text-muted-foreground">Belum ada sesi latihan untuk klub ini.</p>}
+          {session && playersQ.isError && <p className="text-sm text-destructive">Roster gagal dimuat.</p>}
+          {session && attendanceQ.isError && <p className="text-sm text-destructive">Absensi gagal dimuat.</p>}
+          {session && (
+            <ul className="divide-y">
+              {players.map((player) => {
+                const record = attendance.get(player.id);
+                return (
+                  <li key={player.id} className="flex items-center gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{player.full_name}</p>
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {player.football_id} · {player.category}
+                      </p>
+                    </div>
+                    {record ? (
+                      <Pill tone="success">Hadir · {record.method === "qr" ? "QR" : "Manual"}</Pill>
+                    ) : <Pill>Belum hadir</Pill>}
+                  </li>
+                );
+              })}
+              {playersQ.isLoading && <li className="py-4 text-sm text-muted-foreground">Memuat roster…</li>}
+              {!playersQ.isLoading && !players.length && <li className="py-4 text-sm text-muted-foreground">Belum ada pemain di klub ini.</li>}
+            </ul>
+          )}
         </Panel>
 
         <div className="space-y-4">
           <Panel>
-            <SectionTitle eyebrow="Hari ini" title="Jadwal sesi" />
+            <SectionTitle eyebrow={clubName} title="Jadwal sesi" />
+            {sessionsQ.isError && <p className="text-sm text-destructive">Jadwal gagal dimuat.</p>}
+            {sessionsQ.isLoading && <p className="text-sm text-muted-foreground">Memuat sesi…</p>}
+            {!sessionsQ.isLoading && !sessionsQ.isError && !sessions.length && (
+              <p className="text-sm text-muted-foreground">Belum ada sesi latihan.</p>
+            )}
             <ul className="divide-y">
-              {sessions.map((x) => (
-                <li key={x.team} className="flex items-center gap-3 py-2.5">
-                  <Pill tone={x.team === team ? "signal" : "pitch"}>{x.team}</Pill>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{x.plan}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {x.time} · {x.place}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-          <Panel>
-            <SectionTitle eyebrow="4 minggu" title="Rekap absensi" />
-            <ul className="space-y-3">
-              {recap.map((r) => (
-                <li key={r.team}>
-                  <div className="mb-1 flex justify-between text-sm">
-                    <span className="font-semibold">{r.team}</span>
-                    <span className="font-mono text-xs">{r.pct}%</span>
-                  </div>
-                  <Meter
-                    value={r.pct}
-                    className="h-1.5"
-                    tone={r.pct < 90 ? "warning" : "primary"}
-                  />
+              {sessions.map((item) => (
+                <li key={item.id}>
+                  <button
+                    onClick={() => setSelectedSessionId(item.id)}
+                    className={cn("flex w-full items-center gap-3 py-2.5 text-left", item.id === session?.id && "text-primary")}
+                  >
+                    <CalendarDays className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{item.title}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {new Date(item.starts_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })} · {item.venue || "Lokasi belum ditentukan"}
+                      </span>
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -203,5 +238,72 @@ function TrainingPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function TrainingSessionForm({
+  clubId,
+  clubName,
+  onDone,
+}: {
+  clubId: string;
+  clubName: string;
+  onDone: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [title, setTitle] = useState("");
+  const [startsAt, setStartsAt] = useState("");
+  const [venue, setVenue] = useState("");
+  const addSession = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await db
+        .from("training_sessions")
+        .insert({
+          club_id: clubId,
+          team: clubName,
+          title: title.trim(),
+          starts_at: new Date(startsAt).toISOString(),
+          venue: venue.trim(),
+        })
+        .select("id")
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      toast.success("Sesi latihan ditambahkan");
+      void queryClient.invalidateQueries({ queryKey: ["training-sessions", clubId] });
+      onDone();
+    },
+    onError: () => toast.error("Sesi gagal disimpan. Periksa akses klub dan data sesi."),
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    addSession.mutate();
+  }
+
+  return (
+    <Panel className="mb-4">
+      <SectionTitle eyebrow="Jadwal klub" title="Sesi latihan baru" />
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-semibold">
+          Nama sesi
+          <input required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm" />
+        </label>
+        <label className="text-xs font-semibold">
+          Waktu mulai
+          <input required type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm" />
+        </label>
+        <label className="text-xs font-semibold sm:col-span-2">
+          Lokasi
+          <input maxLength={120} value={venue} onChange={(event) => setVenue(event.target.value)} className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm" />
+        </label>
+        <div className="flex gap-2 sm:col-span-2">
+          <Btn type="submit" disabled={addSession.isPending}>{addSession.isPending ? "Menyimpan…" : "Simpan sesi"}</Btn>
+          <Btn type="button" variant="outline" onClick={onDone}>Batal</Btn>
+        </div>
+      </form>
+    </Panel>
   );
 }

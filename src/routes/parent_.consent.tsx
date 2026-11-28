@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { History } from "lucide-react";
 import { toast } from "sonner";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { PageHeader, Panel, Pill, SectionTitle, Segmented, Stat, Switch } from "@/components/kit";
 import { useLinkedPlayers, useSessionUserId } from "@/components/player-record";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,14 +30,7 @@ export const Route = createFileRoute("/parent_/consent")({
 
 type ConsentField = "scouting_allowed" | "media_allowed" | "medical_share_allowed";
 type Consent = Record<ConsentField, boolean>;
-type AuditEntry = {
-  id: string;
-  actor_id: string | null;
-  action: string;
-  details: Record<string, unknown> | null;
-  created_at: string;
-};
-const db = supabase as unknown as SupabaseClient;
+const db = supabase;
 const purposes: { field: ConsentField; label: string; sub: string }[] = [
   {
     field: "scouting_allowed",
@@ -56,10 +48,11 @@ const purposes: { field: ConsentField; label: string; sub: string }[] = [
     sub: "Dibagikan hanya kepada pihak berwenang saat diperlukan",
   },
 ];
-const defaultConsent: Consent = {
+const defaultConsent: Consent & { updated_at: string | null } = {
   scouting_allowed: false,
   media_allowed: true,
   medical_share_allowed: true,
+  updated_at: null,
 };
 
 function ConsentPage() {
@@ -76,11 +69,11 @@ function ConsentPage() {
     queryFn: async () => {
       const { data, error } = await db
         .from("player_consents")
-        .select("scouting_allowed, media_allowed, medical_share_allowed")
+        .select("scouting_allowed, media_allowed, medical_share_allowed, updated_at")
         .eq("player_id", child!.id)
         .maybeSingle();
       if (error) throw error;
-      return (data as Consent | null) ?? defaultConsent;
+      return data ?? defaultConsent;
     },
   });
 
@@ -95,7 +88,7 @@ function ConsentPage() {
         .order("created_at", { ascending: false })
         .limit(30);
       if (error) throw error;
-      return data as AuditEntry[];
+      return data;
     },
   });
 
@@ -168,6 +161,7 @@ function ConsentPage() {
 
   const consent = consentQ.data ?? defaultConsent;
   const audit = auditQ.data ?? [];
+  const latestAuditAt = audit[0]?.created_at ?? consent.updated_at;
   const activeCount = purposes.filter((purpose) => consent[purpose.field]).length;
   const eventLabel = (entry: AuditEntry) =>
     entry.action === "consent.updated" ? "Izin privasi diperbarui" : "Profil pemain diakses";
@@ -194,28 +188,43 @@ function ConsentPage() {
         <Stat label="Izin aktif" value={`${activeCount}/${purposes.length}`} />
         <Stat label="Scouting" value={consent.scouting_allowed ? "Ya" : "Tidak"} />
         <Stat label="Media" value={consent.media_allowed ? "Ya" : "Tidak"} />
-        <Stat label="Riwayat" value={audit.length} sub="peristiwa tercatat" />
+        <Stat
+          label="Riwayat"
+          value={audit.length}
+          sub={
+            latestAuditAt
+              ? `Terakhir ${new Date(latestAuditAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}`
+              : "Belum ada audit"
+          }
+        />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel>
           <SectionTitle eyebrow={child.full_name} title="Siapa boleh melihat" />
-          <ul className="divide-y">
-            {purposes.map((purpose) => (
-              <li key={purpose.field} className="flex items-center gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold">{purpose.label}</p>
-                  <p className="text-xs text-muted-foreground">{purpose.sub}</p>
-                </div>
-                <Switch
-                  label={purpose.label}
-                  checked={consent[purpose.field]}
-                  onChange={(value) => saveConsent.mutate({ field: purpose.field, value })}
-                />
-              </li>
-            ))}
-          </ul>
-          {consentQ.isError && <p className="mt-3 text-xs text-destructive">Izin gagal dimuat.</p>}
+          {consentQ.isLoading && <p className="py-3 text-sm text-muted-foreground">Memuat izin…</p>}
+          {consentQ.isError && <p className="py-3 text-sm text-destructive">Izin gagal dimuat.</p>}
+          {consentQ.data && (
+            <ul className="divide-y">
+              {purposes.map((purpose) => (
+                <li key={purpose.field} className="flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{purpose.label}</p>
+                    <p className="text-xs text-muted-foreground">{purpose.sub}</p>
+                    {saveConsent.isPending && saveConsent.variables?.field === purpose.field && (
+                      <p role="status" className="mt-1 text-xs text-primary">Menyimpan…</p>
+                    )}
+                  </div>
+                  <Switch
+                    label={purpose.label}
+                    checked={consent[purpose.field]}
+                    disabled={saveConsent.isPending}
+                    onChange={(value) => saveConsent.mutate({ field: purpose.field, value })}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
 
         <Panel>

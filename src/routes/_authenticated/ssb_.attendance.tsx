@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { CheckCircle2, Circle, Keyboard, ShieldAlert } from "lucide-react";
@@ -7,6 +7,8 @@ import { QrScanner } from "@/components/qr-scanner";
 import { supabase } from "@/integrations/supabase/client";
 import { checkinMessage, parsePassportCode, type CheckinResult } from "@/lib/passport";
 import { cn } from "@/lib/utils";
+
+const db = supabase;
 
 export const Route = createFileRoute("/_authenticated/ssb_/attendance")({
   head: () => ({
@@ -27,46 +29,53 @@ const fmtTime = (iso: string) =>
 
 function AttendancePage() {
   const { user } = Route.useRouteContext();
-  const roleQuery = useQuery({
-    queryKey: ["my-roles", user.id],
+  const membershipsQ = useQuery({
+    queryKey: ["training-operator-memberships", user.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+      const { data, error } = await db
+        .from("club_members")
+        .select("club_id, role")
+        .eq("user_id", user.id);
       if (error) throw error;
-      return data.map((r) => r.role);
+      return data as { club_id: string; role: "admin" | "coach" | "staff" }[];
     },
   });
-  if (roleQuery.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses…</p>;
-  if (!roleQuery.data?.includes("organizer")) {
+  if (membershipsQ.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses…</p>;
+  if (membershipsQ.isError) return <p className="text-sm text-destructive">Akses klub gagal dimuat.</p>;
+  const clubIds = (membershipsQ.data ?? [])
+    .filter((membership) => membership.role === "admin" || membership.role === "coach")
+    .map((membership) => membership.club_id);
+  if (!clubIds.length) {
     return (
       <div className="mx-auto max-w-lg">
-        <PageHeader eyebrow="Absen QR latihan" title="Akses belum aktif" />
+        <PageHeader eyebrow="Absen QR latihan" title="Akses pelatih belum aktif" />
         <Panel>
           <div className="flex gap-3 text-sm">
             <ShieldAlert className="h-6 w-6 shrink-0 text-warning" />
             <p>
-              Akun <span className="font-semibold">{user.email}</span> belum ditetapkan sebagai panitia/pelatih.
-              Kirim email ini ke pengelola BolaID untuk diaktifkan.
+              Akun <span className="font-semibold">{user.email}</span> belum memiliki role coach atau admin pada klub.
             </p>
           </div>
         </Panel>
       </div>
     );
   }
-  return <Attendance />;
+  return <Attendance clubIds={clubIds} />;
 }
 
-function Attendance() {
+function Attendance({ clubIds }: { clubIds: string[] }) {
   const qc = useQueryClient();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [last, setLast] = useState<CheckinResult | null>(null);
   const [manual, setManual] = useState("");
 
   const sessionsQ = useQuery({
-    queryKey: ["training-sessions"],
+    queryKey: ["training-sessions", clubIds],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("training_sessions")
-        .select("id, team, title, starts_at, venue")
+        .select("id, club_id, team, title, starts_at, venue")
+        .in("club_id", clubIds)
         .order("starts_at");
       if (error) throw error;
       return data;
@@ -82,7 +91,7 @@ function Attendance() {
       const { data, error } = await supabase
         .from("players")
         .select("id, full_name, football_id")
-        .eq("team", session!.team)
+        .eq("club_id", session!.club_id)
         .order("full_name");
       if (error) throw error;
       return data;
@@ -220,9 +229,6 @@ function Attendance() {
           </ul>
         </Panel>
       </div>
-      <p className="mt-4 text-xs text-muted-foreground">
-        Sesi dan pemain saat ini adalah contoh. <Link to="/organizer/checkin" className="underline">Check-in pertandingan</Link>
-      </p>
     </div>
   );
 }

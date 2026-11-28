@@ -10,10 +10,42 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
+      club_members: {
+        Row: {
+          club_id: string
+          created_at: string
+          id: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          club_id: string
+          created_at?: string
+          id?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          club_id?: string
+          created_at?: string
+          id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_members_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clubs: {
         Row: {
           city: string
@@ -238,6 +270,79 @@ export type Database = {
           },
         ]
       }
+      player_consent_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          player_id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          player_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_consent_audit_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      player_consents: {
+        Row: {
+          id: string
+          media_allowed: boolean
+          medical_share_allowed: boolean
+          parent_id: string
+          player_id: string
+          scouting_allowed: boolean
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          media_allowed?: boolean
+          medical_share_allowed?: boolean
+          parent_id: string
+          player_id: string
+          scouting_allowed?: boolean
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          media_allowed?: boolean
+          medical_share_allowed?: boolean
+          parent_id?: string
+          player_id?: string
+          scouting_allowed?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_consents_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       player_links: {
         Row: {
           created_at: string
@@ -274,7 +379,7 @@ export type Database = {
         Row: {
           birth_year: number | null
           category: string
-          club_id: string | null
+          club_id: string
           created_at: string
           football_id: string
           full_name: string
@@ -286,7 +391,7 @@ export type Database = {
         Insert: {
           birth_year?: number | null
           category: string
-          club_id?: string | null
+          club_id: string
           created_at?: string
           football_id: string
           full_name: string
@@ -298,7 +403,7 @@ export type Database = {
         Update: {
           birth_year?: number | null
           category?: string
-          club_id?: string | null
+          club_id?: string
           created_at?: string
           football_id?: string
           full_name?: string
@@ -382,7 +487,7 @@ export type Database = {
       }
       training_sessions: {
         Row: {
-          club_id: string | null
+          club_id: string
           created_at: string
           id: string
           starts_at: string
@@ -391,7 +496,7 @@ export type Database = {
           venue: string
         }
         Insert: {
-          club_id?: string | null
+          club_id: string
           created_at?: string
           id?: string
           starts_at: string
@@ -400,7 +505,7 @@ export type Database = {
           venue?: string
         }
         Update: {
-          club_id?: string | null
+          club_id?: string
           created_at?: string
           id?: string
           starts_at?: string
@@ -455,6 +560,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_club_member: {
+        Args: { p_club_id: string; p_role?: string }
+        Returns: boolean
+      }
       is_coach: { Args: { _user_id: string }; Returns: boolean }
       is_linked_to_club: {
         Args: { _club_id: string; _user_id: string }
@@ -468,6 +577,10 @@ export type Database = {
         Args: { _player_id: string; _user_id: string }
         Returns: boolean
       }
+      log_consent_audit: {
+        Args: { p_action: string; p_details: Json; p_player_id: string }
+        Returns: undefined
+      }
       record_training_attendance: {
         Args: { _code: string; _method?: string; _session_id: string }
         Returns: Json
@@ -476,9 +589,9 @@ export type Database = {
         Args: {
           _birth_year: number
           _category: string
+          _club_id: string
           _full_name: string
           _position: string
-          _team: string
         }
         Returns: Json
       }

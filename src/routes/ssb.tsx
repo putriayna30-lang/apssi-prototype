@@ -2,12 +2,11 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { CalendarDays, MapPin, Search, ShieldAlert } from "lucide-react";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
-const db = supabase as unknown as SupabaseClient;
+const db = supabase;
 const EMPTY_PLAYERS: never[] = [];
 
 export const Route = createFileRoute("/ssb")({

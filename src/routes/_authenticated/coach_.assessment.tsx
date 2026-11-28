@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { Avatar, Btn, PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
 import { AccessPending, useMyRoles } from "@/components/staff-access";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,7 +20,7 @@ import {
 import { generateDevelopmentPlan, saveAssessment } from "@/lib/coach.functions";
 import { cn } from "@/lib/utils";
 
-const db = supabase as unknown as SupabaseClient;
+const db = supabase;
 
 export const Route = createFileRoute("/_authenticated/coach_/assessment")({
   validateSearch: z.object({ player: z.string().optional() }),

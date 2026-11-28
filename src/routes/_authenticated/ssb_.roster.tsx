@@ -3,12 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { ClipboardCheck, Search, ShieldAlert, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
-const db = supabase as unknown as SupabaseClient;
+const db = supabase;
 const EMPTY_PLAYERS: never[] = [];
 
 export const Route = createFileRoute("/_authenticated/ssb_/roster")({
@@ -258,8 +257,11 @@ function Roster({ memberships }: { memberships: ClubMembership[] }) {
           {playersQ.isError && (
             <li className="p-5 text-sm text-destructive">Roster gagal dimuat.</li>
           )}
-          {!playersQ.isLoading && !playersQ.isError && !filtered.length && (
-            <li className="p-5 text-sm text-muted-foreground">Tidak ada pemain yang cocok.</li>
+          {!playersQ.isLoading && !playersQ.isError && !players.length && (
+            <li className="p-5 text-sm text-muted-foreground">Belum ada pemain terdaftar di klub ini.</li>
+          )}
+          {!playersQ.isLoading && !playersQ.isError && players.length > 0 && !filtered.length && (
+            <li className="p-5 text-sm text-muted-foreground">Tidak ada pemain yang cocok dengan filter ini.</li>
           )}
         </ul>
       </Panel>

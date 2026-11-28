@@ -1,12 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  BadgeCheck,
   CalendarDays,
   Clock,
   MapPin,
   TrendingUp,
   Wallet,
-  Eye,
   Lock,
   ChevronRight,
   CheckCircle2,
@@ -22,8 +23,9 @@ import {
   SectionTitle,
   Switch,
 } from "@/components/kit";
-import { auditTrail, children, parentMessages, rupiah } from "@/lib/mock-data";
+import { children, parentMessages, rupiah } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
 import { initials } from "@/lib/player-record";
 import {
   DemoNotice,
@@ -35,6 +37,8 @@ import {
   usePlayerRecord,
   useSessionUserId,
 } from "@/components/player-record";
+
+const db = supabase;
 
 export const Route = createFileRoute("/parent")({
   head: () => ({
@@ -59,38 +63,105 @@ export const Route = createFileRoute("/parent")({
 
 const consentItems = [
   {
-    key: "scouting",
+    field: "scouting_allowed",
     title: "Izinkan scouting",
     desc: "Akademi & scout terverifikasi dapat menemukan profil anak.",
   },
   {
-    key: "tournament",
-    title: "Bagikan ke panitia turnamen",
-    desc: "Data identitas & roster untuk pendaftaran otomatis.",
+    field: "media_allowed",
+    title: "Foto & media",
+    desc: "Foto dan video dapat dibagikan untuk kegiatan sepak bola.",
   },
   {
-    key: "photo",
-    title: "Tampilkan foto publik",
-    desc: "Foto muncul di halaman hasil pertandingan.",
+    field: "medical_share_allowed",
+    title: "Data medis",
+    desc: "Dibagikan hanya kepada pihak berwenang saat diperlukan.",
   },
 ] as const;
+
+type ConsentField = (typeof consentItems)[number]["field"];
+type Consent = Record<ConsentField, boolean>;
+const defaultConsent: Consent = {
+  scouting_allowed: false,
+  media_allowed: true,
+  medical_share_allowed: true,
+};
 
 function ParentPage() {
   const uid = useSessionUserId();
   const links = useLinkedPlayers(uid, "parent");
   const kids = links.data ?? [];
-  if (kids.length > 0) return <RealParent kids={kids} />;
+  if (uid === undefined || links.isLoading) {
+    return <p className="text-sm text-muted-foreground">Memuat data anak…</p>;
+  }
+  if (links.isError) {
+    return <p className="text-sm text-destructive">Data anak gagal dimuat. Coba muat ulang halaman.</p>;
+  }
+  if (kids.length > 0 && uid) return <RealParent kids={kids} parentId={uid} />;
+  if (!uid) {
+    return (
+      <div>
+        <DemoNotice signedIn={false} who="anak" />
+        <DemoParentPage />
+      </div>
+    );
+  }
   return (
     <div>
-      {uid !== undefined && !links.isLoading && <DemoNotice signedIn={!!uid} who="anak" />}
-      <DemoParentPage />
+      <PageHeader eyebrow="Portal orang tua" title="Belum ada anak tertaut" />
+      <Panel>
+        <p className="text-sm text-muted-foreground">
+          Hubungi admin SSB untuk menautkan akun wali ke profil anak. Data contoh tidak ditampilkan untuk akun yang sudah masuk.
+        </p>
+      </Panel>
     </div>
   );
 }
 
-function RealParent({ kids }: { kids: { id: string; full_name: string; category: string; team: string }[] }) {
+function RealParent({
+  kids,
+  parentId,
+}: {
+  kids: { id: string; full_name: string; category: string; team: string }[];
+  parentId: string;
+}) {
+  const queryClient = useQueryClient();
   const [selected, setSelected] = useState(kids[0]!.id);
-  const rec = usePlayerRecord(selected);
+  const child = kids.find((item) => item.id === selected) ?? kids[0]!;
+  const rec = usePlayerRecord(child.id);
+  const consentQ = useQuery({
+    queryKey: ["player-consent", child.id],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("player_consents")
+        .select("scouting_allowed, media_allowed, medical_share_allowed")
+        .eq("player_id", child.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ?? defaultConsent;
+    },
+  });
+  const saveConsent = useMutation({
+    mutationFn: async ({ field, value }: { field: ConsentField; value: boolean }) => {
+      const { error } = await db.from("player_consents").upsert(
+        {
+          player_id: child.id,
+          parent_id: parentId,
+          [field]: value,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "player_id" },
+      );
+      if (error) throw error;
+      return { field, value };
+    },
+    onSuccess: ({ field, value }) => {
+      const label = consentItems.find((item) => item.field === field)?.title ?? "Izin";
+      toast.success(`${label} ${value ? "diizinkan" : "dimatikan"}`);
+      void queryClient.invalidateQueries({ queryKey: ["player-consent", child.id] });
+    },
+    onError: () => toast.error("Izin gagal disimpan. Coba lagi."),
+  });
   return (
     <div>
       <PageHeader eyebrow="Portal orang tua" title="Perkembangan anak" />
@@ -112,7 +183,43 @@ function RealParent({ kids }: { kids: { id: string; full_name: string; category:
           </button>
         ))}
       </div>
+      {rec.data?.player.clubs?.verified && (
+        <Pill tone="success" className="mb-4">
+          <BadgeCheck className="h-3.5 w-3.5" /> SSB Terverifikasi Asosiasi
+        </Pill>
+      )}
+      <Panel className="mb-4">
+        <SectionTitle
+          eyebrow="Privasi & persetujuan"
+          title={`Kendali data ${child.full_name}`}
+          action={<Lock className="h-4 w-4 text-muted-foreground" />}
+        />
+        {consentQ.isLoading && <p className="text-sm text-muted-foreground">Memuat izin…</p>}
+        {consentQ.isError && <p className="text-sm text-destructive">Status izin gagal dimuat.</p>}
+        {consentQ.data && (
+          <ul className="divide-y">
+            {consentItems.map((item) => (
+              <li key={item.field} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{item.title}</p>
+                  <p className="text-xs leading-snug text-muted-foreground">{item.desc}</p>
+                  {saveConsent.isPending && saveConsent.variables?.field === item.field && (
+                    <p role="status" className="mt-1 text-xs text-primary">Menyimpan…</p>
+                  )}
+                </div>
+                <Switch
+                  label={item.title}
+                  checked={consentQ.data[item.field]}
+                  disabled={saveConsent.isPending}
+                  onChange={(value) => saveConsent.mutate({ field: item.field, value })}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
       {rec.isLoading && <p className="text-sm text-muted-foreground">Memuat data anak…</p>}
+      {rec.isError && <p className="text-sm text-destructive">Data perkembangan anak gagal dimuat.</p>}
       {rec.data && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
           <div className="space-y-4">
@@ -132,7 +239,6 @@ function RealParent({ kids }: { kids: { id: string; full_name: string; category:
 function DemoParentPage() {
   const [childId, setChildId] = useState<string>("rizky");
   const [paid, setPaid] = useState<Record<string, boolean>>({});
-  const [consent, setConsent] = useState({ scouting: false, tournament: true, photo: false });
   const child = children.find((c) => c.id === childId) ?? children[0];
   if (!child) return null;
   const isPaid = child.invoice.status === "paid" || paid[child.id];
@@ -305,49 +411,14 @@ function DemoParentPage() {
             </ul>
           </Panel>
 
-          {/* Consent */}
           <Panel>
-            <SectionTitle
-              eyebrow="Privasi & persetujuan"
-              title="Kendali data anak"
-              action={<Lock className="h-4 w-4 text-muted-foreground" />}
-            />
-            <ul className="divide-y">
-              {consentItems.map((c) => (
-                <li key={c.key} className="flex items-center gap-3 py-3 first:pt-0">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{c.title}</p>
-                    <p className="text-xs leading-snug text-muted-foreground">{c.desc}</p>
-                  </div>
-                  <Switch
-                    label={c.title}
-                    checked={consent[c.key]}
-                    onChange={(v) => {
-                      setConsent((s) => ({ ...s, [c.key]: v }));
-                      toast(v ? `${c.title}: AKTIF` : `${c.title}: NONAKTIF`, {
-                        description: "Tercatat di jejak audit.",
-                      });
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 rounded-xl bg-muted p-3">
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-bold">
-                <Eye className="h-3.5 w-3.5" /> Siapa yang mengakses data
-              </p>
-              <ul className="space-y-1.5">
-                {auditTrail.map((a) => (
-                  <li key={a.what} className="flex justify-between gap-2 text-xs">
-                    <span>
-                      <span className="font-semibold">{a.who}</span>{" "}
-                      <span className="text-muted-foreground">{a.what}</span>
-                    </span>
-                    <span className="shrink-0 text-muted-foreground">{a.when}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <SectionTitle eyebrow="Privasi & persetujuan" title="Kelola izin anak" />
+            <p className="text-sm text-muted-foreground">
+              Mode contoh tidak menyimpan izin. Tautkan anak ke akun ini untuk mengelola persetujuan nyata.
+            </p>
+            <Link to="/parent/consent" className="mt-3 inline-block text-sm font-semibold underline">
+              Buka pengaturan izin
+            </Link>
           </Panel>
 
           <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
