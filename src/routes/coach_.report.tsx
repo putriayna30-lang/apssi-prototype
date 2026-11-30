@@ -81,7 +81,7 @@ function PCoachreport() {
   const players = useMemo(() => (lineupQ.data ?? []) as any[], [lineupQ.data]);
 
   useEffect(() => {
-    const existing = new Map((evaluationQ.data ?? []).map((row: any) => [row.player_id, row]));
+    const existing = new Map<string, any>((evaluationQ.data ?? []).map((row: any) => [row.player_id, row]));
     setDrafts(Object.fromEntries(players.map((row: any) => {
       const saved = existing.get(row.player_id);
       return [row.player_id, {
@@ -114,7 +114,7 @@ function PCoachreport() {
   });
 
   function updateDraft(playerId: string, patch: Partial<EvaluationDraft>) {
-    setDrafts((current) => ({ ...current, [playerId]: { ...current[playerId], ...patch } }));
+    setDrafts((current) => ({ ...current, [playerId]: { ...current[playerId], ...patch } as EvaluationDraft }));
   }
 
   const selectedMatch = matchesQ.data?.find((match) => match.id === selectedMatchId);

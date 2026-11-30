@@ -182,7 +182,7 @@ function RealParent({
           parent_id: parentId,
           [field]: value,
           updated_at: new Date().toISOString(),
-        },
+        } as { player_id: string; parent_id: string; updated_at: string } & Partial<Record<ConsentField, boolean>>,
         { onConflict: "player_id" },
       );
       if (error) throw error;

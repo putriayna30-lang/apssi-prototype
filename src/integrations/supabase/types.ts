@@ -14,6 +14,38 @@ export type Database = {
   }
   public: {
     Tables: {
+      club_members: {
+        Row: {
+          club_id: string
+          created_at: string
+          id: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          club_id: string
+          created_at?: string
+          id?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          club_id?: string
+          created_at?: string
+          id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_members_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clubs: {
         Row: {
           city: string
@@ -83,6 +115,107 @@ export type Database = {
           },
         ]
       }
+      invoice_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          invoice_id: string
+          notes: string | null
+          payment_date: string
+          payment_method: string
+          proof_url: string | null
+          verified_by: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          invoice_id: string
+          notes?: string | null
+          payment_date?: string
+          payment_method?: string
+          proof_url?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          invoice_id?: string
+          notes?: string | null
+          payment_date?: string
+          payment_method?: string
+          proof_url?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_payments_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          amount: number
+          category: string
+          club_id: string
+          created_at: string
+          due_date: string
+          id: string
+          notes: string | null
+          player_id: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          category: string
+          club_id: string
+          created_at?: string
+          due_date: string
+          id?: string
+          notes?: string | null
+          player_id: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          club_id?: string
+          created_at?: string
+          due_date?: string
+          id?: string
+          notes?: string | null
+          player_id?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       match_checkins: {
         Row: {
           checked_in_at: string
@@ -121,6 +254,211 @@ export type Database = {
             columns: ["player_id"]
             isOneToOne: false
             referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_evaluations: {
+        Row: {
+          coach_id: string
+          coach_notes: string | null
+          created_at: string
+          id: string
+          improvements: string[]
+          match_id: string
+          mental_rating: number | null
+          physical_rating: number | null
+          player_id: string
+          strengths: string[]
+          tactics_rating: number | null
+          technique_rating: number | null
+          updated_at: string
+        }
+        Insert: {
+          coach_id: string
+          coach_notes?: string | null
+          created_at?: string
+          id?: string
+          improvements?: string[]
+          match_id: string
+          mental_rating?: number | null
+          physical_rating?: number | null
+          player_id: string
+          strengths?: string[]
+          tactics_rating?: number | null
+          technique_rating?: number | null
+          updated_at?: string
+        }
+        Update: {
+          coach_id?: string
+          coach_notes?: string | null
+          created_at?: string
+          id?: string
+          improvements?: string[]
+          match_id?: string
+          mental_rating?: number | null
+          physical_rating?: number | null
+          player_id?: string
+          strengths?: string[]
+          tactics_rating?: number | null
+          technique_rating?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_evaluations_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_evaluations_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_events: {
+        Row: {
+          assisted_by_player_id: string | null
+          created_at: string
+          event_type: string
+          id: string
+          match_id: string
+          minute: number
+          notes: string | null
+          player_id: string | null
+          sub_in_player_id: string | null
+          team_id: string
+        }
+        Insert: {
+          assisted_by_player_id?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          match_id: string
+          minute: number
+          notes?: string | null
+          player_id?: string | null
+          sub_in_player_id?: string | null
+          team_id: string
+        }
+        Update: {
+          assisted_by_player_id?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          match_id?: string
+          minute?: number
+          notes?: string | null
+          player_id?: string | null
+          sub_in_player_id?: string | null
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_events_assisted_by_player_id_fkey"
+            columns: ["assisted_by_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_events_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_events_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_events_sub_in_player_id_fkey"
+            columns: ["sub_in_player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_events_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_lineups: {
+        Row: {
+          checked_in_at: string | null
+          checked_in_by: string | null
+          created_at: string
+          id: string
+          is_captain: boolean
+          jersey_number: number
+          lineup_type: string
+          match_id: string
+          player_id: string
+          position: string
+          registration_id: string
+          updated_at: string
+        }
+        Insert: {
+          checked_in_at?: string | null
+          checked_in_by?: string | null
+          created_at?: string
+          id?: string
+          is_captain?: boolean
+          jersey_number: number
+          lineup_type: string
+          match_id: string
+          player_id: string
+          position: string
+          registration_id: string
+          updated_at?: string
+        }
+        Update: {
+          checked_in_at?: string | null
+          checked_in_by?: string | null
+          created_at?: string
+          id?: string
+          is_captain?: boolean
+          jersey_number?: number
+          lineup_type?: string
+          match_id?: string
+          player_id?: string
+          position?: string
+          registration_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_lineups_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_lineups_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_lineups_registration_id_fkey"
+            columns: ["registration_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_registrations"
             referencedColumns: ["id"]
           },
         ]
@@ -166,32 +504,44 @@ export type Database = {
       }
       matches: {
         Row: {
+          away_score: number
           away_team: string
           category: string
           created_at: string
+          home_score: number
           home_team: string
           id: string
           kickoff_at: string
+          referee_id: string | null
+          status: string
           tournament_name: string
           venue: string
         }
         Insert: {
+          away_score?: number
           away_team: string
           category: string
           created_at?: string
+          home_score?: number
           home_team: string
           id?: string
           kickoff_at: string
+          referee_id?: string | null
+          status?: string
           tournament_name: string
           venue?: string
         }
         Update: {
+          away_score?: number
           away_team?: string
           category?: string
           created_at?: string
+          home_score?: number
           home_team?: string
           id?: string
           kickoff_at?: string
+          referee_id?: string | null
+          status?: string
           tournament_name?: string
           venue?: string
         }
@@ -238,6 +588,137 @@ export type Database = {
           },
         ]
       }
+      player_certificates: {
+        Row: {
+          award_title: string
+          certificate_no: string
+          created_at: string
+          id: string
+          issue_date: string
+          metadata: Json
+          player_id: string
+          registration_id: string
+          tournament_id: string
+        }
+        Insert: {
+          award_title: string
+          certificate_no: string
+          created_at?: string
+          id?: string
+          issue_date?: string
+          metadata?: Json
+          player_id: string
+          registration_id: string
+          tournament_id: string
+        }
+        Update: {
+          award_title?: string
+          certificate_no?: string
+          created_at?: string
+          id?: string
+          issue_date?: string
+          metadata?: Json
+          player_id?: string
+          registration_id?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_certificates_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_certificates_registration_id_fkey"
+            columns: ["registration_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_registrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "player_certificates_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      player_consent_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          player_id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          player_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          player_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_consent_audit_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      player_consents: {
+        Row: {
+          id: string
+          media_allowed: boolean
+          medical_share_allowed: boolean
+          parent_id: string
+          player_id: string
+          scouting_allowed: boolean
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          media_allowed?: boolean
+          medical_share_allowed?: boolean
+          parent_id: string
+          player_id: string
+          scouting_allowed?: boolean
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          media_allowed?: boolean
+          medical_share_allowed?: boolean
+          parent_id?: string
+          player_id?: string
+          scouting_allowed?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_consents_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       player_links: {
         Row: {
           created_at: string
@@ -274,7 +755,7 @@ export type Database = {
         Row: {
           birth_year: number | null
           category: string
-          club_id: string | null
+          club_id: string
           created_at: string
           football_id: string
           full_name: string
@@ -286,7 +767,7 @@ export type Database = {
         Insert: {
           birth_year?: number | null
           category: string
-          club_id?: string | null
+          club_id: string
           created_at?: string
           football_id: string
           full_name: string
@@ -298,7 +779,7 @@ export type Database = {
         Update: {
           birth_year?: number | null
           category?: string
-          club_id?: string | null
+          club_id?: string
           created_at?: string
           football_id?: string
           full_name?: string
@@ -335,6 +816,227 @@ export type Database = {
           display_name?: string
           id?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      tournament_awards: {
+        Row: {
+          award_type: string
+          category_id: string
+          created_at: string
+          id: string
+          notes: string | null
+          player_id: string | null
+          registration_id: string | null
+          tournament_id: string
+        }
+        Insert: {
+          award_type: string
+          category_id: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          player_id?: string | null
+          registration_id?: string | null
+          tournament_id: string
+        }
+        Update: {
+          award_type?: string
+          category_id?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          player_id?: string | null
+          registration_id?: string | null
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tournament_awards_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_awards_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_awards_registration_id_fkey"
+            columns: ["registration_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_registrations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_awards_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tournament_categories: {
+        Row: {
+          code: string
+          id: string
+          max_birth_year: number
+          max_squad_size: number
+          min_birth_year: number
+          tournament_id: string
+        }
+        Insert: {
+          code: string
+          id?: string
+          max_birth_year: number
+          max_squad_size?: number
+          min_birth_year: number
+          tournament_id: string
+        }
+        Update: {
+          code?: string
+          id?: string
+          max_birth_year?: number
+          max_squad_size?: number
+          min_birth_year?: number
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tournament_categories_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tournament_registrations: {
+        Row: {
+          category_id: string
+          club_id: string
+          created_at: string
+          id: string
+          registered_by: string
+          status: string
+          tournament_id: string
+        }
+        Insert: {
+          category_id: string
+          club_id: string
+          created_at?: string
+          id?: string
+          registered_by: string
+          status?: string
+          tournament_id: string
+        }
+        Update: {
+          category_id?: string
+          club_id?: string
+          created_at?: string
+          id?: string
+          registered_by?: string
+          status?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tournament_registrations_category_id_tournament_id_fkey"
+            columns: ["category_id", "tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_categories"
+            referencedColumns: ["id", "tournament_id"]
+          },
+          {
+            foreignKeyName: "tournament_registrations_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_registrations_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tournament_squad: {
+        Row: {
+          id: string
+          jersey_number: number | null
+          player_id: string
+          registration_id: string
+          screening_status: string
+        }
+        Insert: {
+          id?: string
+          jersey_number?: number | null
+          player_id: string
+          registration_id: string
+          screening_status?: string
+        }
+        Update: {
+          id?: string
+          jersey_number?: number | null
+          player_id?: string
+          registration_id?: string
+          screening_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tournament_squad_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_squad_registration_id_fkey"
+            columns: ["registration_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_registrations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tournaments: {
+        Row: {
+          created_at: string
+          description: string | null
+          end_date: string
+          id: string
+          name: string
+          slug: string
+          start_date: string
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          end_date: string
+          id?: string
+          name: string
+          slug: string
+          start_date: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          end_date?: string
+          id?: string
+          name?: string
+          slug?: string
+          start_date?: string
+          status?: string
         }
         Relationships: []
       }
@@ -382,7 +1084,7 @@ export type Database = {
       }
       training_sessions: {
         Row: {
-          club_id: string | null
+          club_id: string
           created_at: string
           id: string
           starts_at: string
@@ -391,7 +1093,7 @@ export type Database = {
           venue: string
         }
         Insert: {
-          club_id?: string | null
+          club_id: string
           created_at?: string
           id?: string
           starts_at: string
@@ -400,7 +1102,7 @@ export type Database = {
           venue?: string
         }
         Update: {
-          club_id?: string | null
+          club_id?: string
           created_at?: string
           id?: string
           starts_at?: string
@@ -448,11 +1150,56 @@ export type Database = {
         Args: { _code: string; _match_id: string; _method?: string }
         Returns: Json
       }
+      get_player_career_stats: {
+        Args: { p_player_id: string }
+        Returns: {
+          assists: number
+          caps: number
+          goals: number
+          minutes_played: number
+          red_cards: number
+          yellow_cards: number
+        }[]
+      }
+      get_player_suspension_status: {
+        Args: { p_match_id: string; p_player_id: string }
+        Returns: Json
+      }
+      get_tournament_standings: {
+        Args: { p_category?: string; p_tournament_id: string }
+        Returns: {
+          club_id: string
+          club_name: string
+          drawn: number
+          goal_difference: number
+          goals_against: number
+          goals_for: number
+          lost: number
+          played: number
+          points: number
+          registration_id: string
+          won: number
+        }[]
+      }
+      get_tournament_top_scorers: {
+        Args: { p_tournament_id: string }
+        Returns: {
+          club_name: string
+          football_id: string
+          goals: number
+          player_id: string
+          player_name: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      is_club_member: {
+        Args: { p_club_id: string; p_role?: string }
         Returns: boolean
       }
       is_coach: { Args: { _user_id: string }; Returns: boolean }
@@ -468,6 +1215,29 @@ export type Database = {
         Args: { _player_id: string; _user_id: string }
         Returns: boolean
       }
+      issue_participation_certificates: {
+        Args: { p_tournament_id: string }
+        Returns: number
+      }
+      log_consent_audit: {
+        Args: { p_action: string; p_details: Json; p_player_id: string }
+        Returns: undefined
+      }
+      recalculate_match_score: {
+        Args: { p_match_id: string }
+        Returns: undefined
+      }
+      record_invoice_payment: {
+        Args: {
+          p_amount: number
+          p_invoice_id: string
+          p_notes?: string
+          p_payment_date?: string
+          p_payment_method?: string
+          p_proof_url?: string
+        }
+        Returns: string
+      }
       record_training_attendance: {
         Args: { _code: string; _method?: string; _session_id: string }
         Returns: Json
@@ -476,11 +1246,24 @@ export type Database = {
         Args: {
           _birth_year: number
           _category: string
+          _club_id: string
           _full_name: string
           _position: string
-          _team: string
         }
         Returns: Json
+      }
+      register_tournament_squad: {
+        Args: {
+          _category_id: string
+          _club_id: string
+          _player_ids: string[]
+          _tournament_id: string
+        }
+        Returns: Json
+      }
+      upsert_match_evaluations: {
+        Args: { p_evaluations: Json }
+        Returns: number
       }
     }
     Enums: {

@@ -36,6 +36,69 @@
       "when": 1795884928794,
       "tag": "0004_clubs_and_player_links",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796027074169,
+      "tag": "0005_phase1_club_members_consents",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796027106803,
+      "tag": "0006_phase1_training_attendance_tenant_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796027175885,
+      "tag": "0007_phase2_tournament_registration",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796027214324,
+      "tag": "0008_phase2_lineup_and_checkin",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796027258723,
+      "tag": "0009_phase2_match_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796027298286,
+      "tag": "0010_phase2_standings_and_player_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796027342043,
+      "tag": "0011_phase3_finance_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796027385200,
+      "tag": "0012_phase3_match_evaluations",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796027426988,
+      "tag": "0013_phase3_discipline_and_certificates",
+      "breakpoints": true
     }
   ]
 }

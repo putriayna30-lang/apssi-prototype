@@ -101,7 +101,7 @@ function ConsentPage() {
           parent_id: userId,
           [field]: value,
           updated_at: new Date().toISOString(),
-        },
+        } as { player_id: string; parent_id: string; updated_at: string } & Partial<Record<ConsentField, boolean>>,
         { onConflict: "player_id" },
       );
       if (error) throw error;
@@ -163,7 +163,7 @@ function ConsentPage() {
   const audit = auditQ.data ?? [];
   const latestAuditAt = audit[0]?.created_at ?? consent.updated_at;
   const activeCount = purposes.filter((purpose) => consent[purpose.field]).length;
-  const eventLabel = (entry: AuditEntry) =>
+  const eventLabel = (entry: { action: string }) =>
     entry.action === "consent.updated" ? "Izin privasi diperbarui" : "Profil pemain diakses";
 
   return (
@@ -259,8 +259,8 @@ function ConsentPage() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{eventLabel(entry)}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {typeof entry.details?.actor_name === "string"
-                      ? entry.details.actor_name
+                    {typeof (entry.details as { actor_name?: unknown } | null)?.actor_name === "string"
+                      ? String((entry.details as { actor_name: string }).actor_name)
                       : entry.actor_id
                         ? `Akun ${entry.actor_id.slice(0, 8)}`
                         : "Sistem"}

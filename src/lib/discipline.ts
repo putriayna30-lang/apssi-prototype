@@ -26,7 +26,7 @@ export function isPlayerSuspended(history: MatchCardHistory[], currentMatchIndex
       continue;
     }
 
-    const cards = history[index].cards;
+    const cards = history[index]?.cards ?? [];
     if (cards.includes("red_card")) {
       yellow = 0;
       suspendedMatches = 1;

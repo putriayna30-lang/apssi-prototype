@@ -103,7 +103,7 @@ function MatchLineupPage() {
   useEffect(() => {
     if (!selectedMatch) return;
     const registrationId = squadQ.data?.[0]?.registrationId;
-    const existing = new Map((existingQ.data ?? []).map((row: any) => [row.player_id, row]));
+    const existing = new Map<string, any>((existingQ.data ?? []).map((row: any) => [row.player_id, row]));
     setDraft((squadQ.data ?? []).map((player: any) => {
       const saved = existing.get(player.id);
       return {

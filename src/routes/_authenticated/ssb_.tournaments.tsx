@@ -119,7 +119,7 @@ function SsbTournamentsPage() {
     onSuccess: (result) => {
       const status =
         typeof result === "object" && result !== null && !Array.isArray(result)
-          ? result.status
+          ? result["status"]
           : undefined;
       if (status === "ok") {
         toast.success("Pendaftaran tim dikirim", { description: `${clubName} · ${category?.code}` });

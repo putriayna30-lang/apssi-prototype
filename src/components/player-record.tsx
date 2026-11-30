@@ -284,7 +284,7 @@ export function MatchEvaluationPanel({ rec }: { rec: PlayerRecord }) {
     );
   }
 
-  const latest = evaluations[0];
+  const latest = evaluations[0]!;
   const scores = [
     ["Teknik", latest.technique_rating],
     ["Taktik", latest.tactics_rating],
