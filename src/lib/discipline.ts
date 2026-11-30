@@ -49,6 +49,22 @@ export type SanctionInput = {
   endDate?: string | null;
 };
 
+export function buildSanctionInput(values: Omit<SanctionInput, "issuerOrg">): SanctionInput {
+  if (!values.targetId || !values.targetName) throw new Error("Pilih target sanksi.");
+  if (!values.skDecisionNumber.trim()) throw new Error("Nomor SK Keputusan wajib diisi.");
+  if (!values.reason.trim()) throw new Error("Alasan putusan wajib diisi.");
+  if (values.sanctionType === "banned_permanen" && values.endDate) {
+    throw new Error("Banned permanen tidak menggunakan tanggal berakhir.");
+  }
+  return {
+    ...values,
+    issuerOrg: "apssi_provinsi",
+    skDecisionNumber: values.skDecisionNumber.trim(),
+    reason: values.reason.trim(),
+    endDate: values.endDate || null,
+  };
+}
+
 export function isDisciplinarySanctionActive(
   sanction: { status: string; end_date: string | null },
   today = new Date().toISOString().slice(0, 10),
@@ -236,8 +252,7 @@ export function calculatePlayerSuspensionStatus(
   const pendingFines = cardFines.filter((fine) => fine.status === "pending");
   const hasUnpaidFines = pendingFines.length > 0;
   const unpaidFineAmount = pendingFines.reduce((total, fine) => total + fine.amount, 0);
-  const evaluationDate =
-    options?.evaluationDate ?? options?.targetMatchKickoff?.slice(0, 10);
+  const evaluationDate = options?.evaluationDate ?? options?.targetMatchKickoff?.slice(0, 10);
   const overdueFines = pendingFines.filter((fine) => {
     if (typeof fine.isOverdue === "boolean") return fine.isOverdue;
     if (fine.dueDate && evaluationDate) return fine.dueDate <= evaluationDate;

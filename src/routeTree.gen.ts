@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as ApssiRouteImport } from './routes/apssi'
 import { Route as AssociationRouteImport } from './routes/association'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CoachRouteImport } from './routes/coach'
@@ -58,6 +59,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApssiRoute = ApssiRouteImport.update({
+  id: '/apssi',
+  path: '/apssi',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AssociationRoute = AssociationRouteImport.update({
@@ -233,6 +239,7 @@ const RefereeMatchMatchIdRoute = RefereeMatchMatchIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/apssi': typeof ApssiRoute
   '/association': typeof AssociationRoute
   '/auth': typeof AuthRoute
   '/coach': typeof CoachRoute
@@ -270,6 +277,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/apssi': typeof ApssiRoute
   '/association': typeof AssociationRoute
   '/auth': typeof AuthRoute
   '/coach': typeof CoachRoute
@@ -309,6 +317,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/account': typeof AccountRoute
+  '/apssi': typeof ApssiRoute
   '/association': typeof AssociationRoute
   '/auth': typeof AuthRoute
   '/coach': typeof CoachRoute
@@ -348,6 +357,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/apssi'
     | '/association'
     | '/auth'
     | '/coach'
@@ -385,6 +395,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/apssi'
     | '/association'
     | '/auth'
     | '/coach'
@@ -423,6 +434,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/account'
+    | '/apssi'
     | '/association'
     | '/auth'
     | '/coach'
@@ -462,6 +474,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AccountRoute: typeof AccountRoute
+  ApssiRoute: typeof ApssiRoute
   AssociationRoute: typeof AssociationRoute
   AuthRoute: typeof AuthRoute
   CoachRoute: typeof CoachRoute
@@ -513,6 +526,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apssi': {
+      id: '/apssi'
+      path: '/apssi'
+      fullPath: '/apssi'
+      preLoaderRoute: typeof ApssiRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/association': {
@@ -772,6 +792,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AccountRoute: AccountRoute,
+  ApssiRoute: ApssiRoute,
   AssociationRoute: AssociationRoute,
   AuthRoute: AuthRoute,
   CoachRoute: CoachRoute,

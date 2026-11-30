@@ -43,6 +43,7 @@ export type AppPath =
   | "/scout"
   | "/organizer"
   | "/association"
+  | "/apssi"
   | "/tournament"
   | "/parent/consent"
   | "/ssb/roster"
@@ -120,7 +121,14 @@ export const roles: Role[] = [
     icon: Shield,
     desc: "Roster, absensi, dan keuangan klub.",
     product: "Football OS",
-    owns: ["/ssb", "/ssb/finance", "/ssb/roster", "/ssb/training", "/ssb/attendance", "/ssb/tournaments"],
+    owns: [
+      "/ssb",
+      "/ssb/finance",
+      "/ssb/roster",
+      "/ssb/training",
+      "/ssb/attendance",
+      "/ssb/tournaments",
+    ],
     tabs: [
       { to: "/ssb", label: "Dashboard", icon: LayoutDashboard },
       { to: "/ssb/roster", label: "Roster", icon: Users },
@@ -204,10 +212,11 @@ export const roles: Role[] = [
     icon: Landmark,
     desc: "Data agregat wilayah & kompetisi.",
     product: "Intelligence",
-    owns: ["/association", "/association/verification"],
+    owns: ["/association", "/association/verification", "/apssi"],
     tabs: [
       { to: "/association", label: "Dashboard", icon: Landmark },
       { to: "/association/verification", label: "Verifikasi", icon: BadgeCheck },
+      { to: "/apssi", label: "APSSI Sulsel", icon: Network },
       { to: "/tournament", label: "Kompetisi", icon: Trophy },
     ],
   },
