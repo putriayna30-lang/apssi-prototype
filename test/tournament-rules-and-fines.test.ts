@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { calculatePlayerSuspensionStatus } from "../src/lib/discipline";
-import { calculateCardFine, type TournamentRules } from "../src/lib/tournament-rules";
+import {
+  buildTournamentRulesPayload,
+  calculateCardFine,
+  createDefaultTournamentRules,
+  type TournamentRules,
+} from "../src/lib/tournament-rules";
 
 const rules: TournamentRules = {
   id: "rules-1",
@@ -18,6 +23,48 @@ const rules: TournamentRules = {
   half_duration_minutes: 20,
   extra_rules: {},
 };
+
+describe("tournament rules form helpers", () => {
+  it("menyediakan nilai default form regulasi", () => {
+    expect(createDefaultTournamentRules("tournament-1")).toMatchObject({
+      tournament_id: "tournament-1",
+      yellow_card_fine: 25_000,
+      red_card_fine: 50_000,
+      two_yellow_fine: 50_000,
+      enforce_fine_suspension: true,
+      payment_deadline_type: "before_next_match",
+      half_duration_minutes: 20,
+      extra_rules: {},
+    });
+  });
+
+  it("menolak nominal denda negatif", () => {
+    expect(() =>
+      buildTournamentRulesPayload({ tournament_id: "tournament-1", yellow_card_fine: -1 }),
+    ).toThrow("Nominal denda tidak boleh negatif");
+  });
+
+  it("membangun payload upsert per turnamen tanpa id baris", () => {
+    expect(
+      buildTournamentRulesPayload({
+        id: "old-row-id",
+        tournament_id: "tournament-1",
+        yellow_card_fine: 40_000,
+        bank_name: "BCA",
+      }),
+    ).toMatchObject({
+      tournament_id: "tournament-1",
+      yellow_card_fine: 40_000,
+      bank_name: "BCA",
+    });
+    expect(
+      buildTournamentRulesPayload({
+        id: "old-row-id",
+        tournament_id: "tournament-1",
+      }),
+    ).not.toHaveProperty("id");
+  });
+});
 
 describe("calculateCardFine", () => {
   it("menggunakan nominal sesuai jenis kartu dan aturan turnamen", () => {

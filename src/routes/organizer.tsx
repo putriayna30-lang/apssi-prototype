@@ -5,6 +5,7 @@ import { CheckCircle2, ScanLine, ShieldAlert, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
+import { TournamentFinesManager, TournamentRulesForm } from "@/components/organizer-tournament-finance";
 
 export const Route = createFileRoute("/organizer")({
   ssr: false,
@@ -97,6 +98,7 @@ function OrganizerTournamentDashboard() {
 function TournamentRegistrations({ tournaments }: { tournaments: TournamentSummary[] }) {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState(tournaments[0]!.id);
+  const [activeTab, setActiveTab] = useState<"registration" | "rules" | "fines">("registration");
   const tournament = tournaments.find((item) => item.id === selectedId) ?? tournaments[0]!;
   const registrationsQ = useQuery({
     queryKey: ["tournament-registrations", tournament.id],
@@ -169,68 +171,84 @@ function TournamentRegistrations({ tournaments }: { tournaments: TournamentSumma
           options={tournaments.map((item) => ({ value: item.id, label: item.name }))}
         />
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Tim terdaftar" value={registrations.length} />
-        <Stat label="Pemain terscreening" value={squads.length} />
-        <Stat label="Menunggu approval" value={pending} />
-        <Stat label="Disetujui" value={approved} />
-      </div>
-      <Panel className="mt-4">
-        <SectionTitle eyebrow="Screening skuad" title="Status pemain" />
-        {squadsQ.isError && <p className="text-sm text-destructive">Data screening gagal dimuat.</p>}
-        <div className="grid grid-cols-3 gap-3">
-          <Stat label="Memenuhi syarat" value={screeningCounts.eligible} />
-          <Stat label="Lewat umur" value={screeningCounts.overage} />
-          <Stat label="Perlu verifikasi" value={screeningCounts.unverified} />
-        </div>
-      </Panel>
-      <Panel className="mt-4 p-0 sm:p-0">
-        <div className="p-4 pb-3 sm:p-5">
-          <SectionTitle eyebrow="Pendaftaran masuk" title="Tim peserta" />
-        </div>
-        {registrationsQ.isLoading && <p className="px-5 pb-4 text-sm text-muted-foreground">Memuat pendaftaran…</p>}
-        {registrationsQ.isError && <p className="px-5 pb-4 text-sm text-destructive">Pendaftaran gagal dimuat.</p>}
-        {!registrationsQ.isLoading && !registrationsQ.isError && !registrations.length && (
-          <p className="border-t px-5 py-5 text-sm text-muted-foreground">Belum ada tim yang mendaftar.</p>
-        )}
-        {!!registrations.length && (
-          <ul className="divide-y border-t">
-            {registrations.map((registration) => (
-              <li key={registration.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
-                <Pill tone="pitch">{registration.tournament_categories?.code ?? "Kategori"}</Pill>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{registration.clubs?.name ?? "Klub"}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {squadCounts.get(registration.id) ?? 0} pemain · {new Date(registration.created_at).toLocaleDateString("id-ID")}
-                  </p>
-                </div>
-                <Pill tone={registration.status === "approved" ? "success" : registration.status === "rejected" ? "danger" : "warning"}>
-                  {registration.status === "approved" ? "Disetujui" : registration.status === "rejected" ? "Ditolak" : "Menunggu"}
-                </Pill>
-                {registration.status === "pending" && (
-                  <div className="flex gap-2">
-                    <Btn
-                      size="sm"
-                      disabled={updateStatus.isPending}
-                      onClick={() => updateStatus.mutate({ registrationId: registration.id, status: "approved" })}
-                    >
-                      <CheckCircle2 className="h-4 w-4" /> Setujui
-                    </Btn>
-                    <Btn
-                      size="sm"
-                      variant="outline"
-                      disabled={updateStatus.isPending}
-                      onClick={() => updateStatus.mutate({ registrationId: registration.id, status: "rejected" })}
-                    >
-                      <XCircle className="h-4 w-4" /> Tolak
-                    </Btn>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      <Segmented
+        className="mb-4 max-w-3xl"
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: "registration", label: "Pendaftaran & Skuad" },
+          { value: "rules", label: "Regulasi & Denda Kartu" },
+          { value: "fines", label: "Monitoring Denda Kartu" },
+        ]}
+      />
+      {activeTab === "registration" && (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Stat label="Tim terdaftar" value={registrations.length} />
+            <Stat label="Pemain terscreening" value={squads.length} />
+            <Stat label="Menunggu approval" value={pending} />
+            <Stat label="Disetujui" value={approved} />
+          </div>
+          <Panel className="mt-4">
+            <SectionTitle eyebrow="Screening skuad" title="Status pemain" />
+            {squadsQ.isError && <p className="text-sm text-destructive">Data screening gagal dimuat.</p>}
+            <div className="grid grid-cols-3 gap-3">
+              <Stat label="Memenuhi syarat" value={screeningCounts.eligible} />
+              <Stat label="Lewat umur" value={screeningCounts.overage} />
+              <Stat label="Perlu verifikasi" value={screeningCounts.unverified} />
+            </div>
+          </Panel>
+          <Panel className="mt-4 p-0 sm:p-0">
+            <div className="p-4 pb-3 sm:p-5">
+              <SectionTitle eyebrow="Pendaftaran masuk" title="Tim peserta" />
+            </div>
+            {registrationsQ.isLoading && <p className="px-5 pb-4 text-sm text-muted-foreground">Memuat pendaftaran…</p>}
+            {registrationsQ.isError && <p className="px-5 pb-4 text-sm text-destructive">Pendaftaran gagal dimuat.</p>}
+            {!registrationsQ.isLoading && !registrationsQ.isError && !registrations.length && (
+              <p className="border-t px-5 py-5 text-sm text-muted-foreground">Belum ada tim yang mendaftar.</p>
+            )}
+            {!!registrations.length && (
+              <ul className="divide-y border-t">
+                {registrations.map((registration) => (
+                  <li key={registration.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+                    <Pill tone="pitch">{registration.tournament_categories?.code ?? "Kategori"}</Pill>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{registration.clubs?.name ?? "Klub"}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {squadCounts.get(registration.id) ?? 0} pemain · {new Date(registration.created_at).toLocaleDateString("id-ID")}
+                      </p>
+                    </div>
+                    <Pill tone={registration.status === "approved" ? "success" : registration.status === "rejected" ? "danger" : "warning"}>
+                      {registration.status === "approved" ? "Disetujui" : registration.status === "rejected" ? "Ditolak" : "Menunggu"}
+                    </Pill>
+                    {registration.status === "pending" && (
+                      <div className="flex gap-2">
+                        <Btn
+                          size="sm"
+                          disabled={updateStatus.isPending}
+                          onClick={() => updateStatus.mutate({ registrationId: registration.id, status: "approved" })}
+                        >
+                          <CheckCircle2 className="h-4 w-4" /> Setujui
+                        </Btn>
+                        <Btn
+                          size="sm"
+                          variant="outline"
+                          disabled={updateStatus.isPending}
+                          onClick={() => updateStatus.mutate({ registrationId: registration.id, status: "rejected" })}
+                        >
+                          <XCircle className="h-4 w-4" /> Tolak
+                        </Btn>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </>
+      )}
+      {activeTab === "rules" && <TournamentRulesForm tournamentId={tournament.id} />}
+      {activeTab === "fines" && <TournamentFinesManager tournamentId={tournament.id} />}
     </div>
   );
 }

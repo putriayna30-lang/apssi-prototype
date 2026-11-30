@@ -21,7 +21,7 @@ export type TournamentRules = {
 
 export type CardEventType = "yellow_card" | "red_card";
 
-const defaultRules = (tournamentId: string): TournamentRules => ({
+export const createDefaultTournamentRules = (tournamentId: string): TournamentRules => ({
   id: "",
   tournament_id: tournamentId,
   yellow_card_fine: 25_000,
@@ -47,7 +47,7 @@ export async function fetchTournamentRules(tournamentId: string): Promise<Tourna
     .eq("tournament_id", tournamentId)
     .maybeSingle();
   if (error) throw error;
-  if (!data) return defaultRules(tournamentId);
+  if (!data) return createDefaultTournamentRules(tournamentId);
 
   return {
     ...data,
@@ -60,9 +60,12 @@ export async function fetchTournamentRules(tournamentId: string): Promise<Tourna
   };
 }
 
-export async function upsertTournamentRules(
-  rules: Partial<TournamentRules> & { tournament_id: string },
-) {
+export type TournamentRulesInput = Partial<Omit<TournamentRules, "id">> & {
+  id?: string;
+  tournament_id: string;
+};
+
+export function buildTournamentRulesPayload(rules: TournamentRulesInput) {
   if (!rules.tournament_id.trim()) throw new Error("ID turnamen wajib diisi.");
   for (const amount of [rules.yellow_card_fine, rules.red_card_fine, rules.two_yellow_fine]) {
     if (amount !== undefined && (!Number.isFinite(amount) || amount < 0)) {
@@ -70,8 +73,12 @@ export async function upsertTournamentRules(
     }
   }
 
-  const payload = { ...rules, tournament_id: rules.tournament_id };
-  delete payload.id;
+  const { id: _id, ...payload } = rules;
+  return { ...payload, updated_at: new Date().toISOString() };
+}
+
+export async function upsertTournamentRules(rules: TournamentRulesInput) {
+  const payload = buildTournamentRulesPayload(rules);
 
   const { data, error } = await disciplineSupabase
     .from("tournament_rules")

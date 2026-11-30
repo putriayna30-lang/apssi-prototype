@@ -10,6 +10,56 @@ type Table<Row, Insert, Update> = {
 };
 
 type AddedTables = {
+  invoices: Table<
+    {
+      id: string;
+      invoice_no: string | null;
+      tournament_id: string | null;
+      match_id: string | null;
+      club_id: string;
+      player_id: string;
+      title: string;
+      category: string;
+      amount: number;
+      due_date: string;
+      status: string;
+      notes: string | null;
+      created_at: string;
+      updated_at: string;
+    },
+    {
+      id?: string;
+      invoice_no?: string | null;
+      tournament_id?: string | null;
+      match_id?: string | null;
+      club_id: string;
+      player_id: string;
+      title: string;
+      category: string;
+      amount: number;
+      due_date: string;
+      status?: string;
+      notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    },
+    {
+      id?: string;
+      invoice_no?: string | null;
+      tournament_id?: string | null;
+      match_id?: string | null;
+      club_id?: string;
+      player_id?: string;
+      title?: string;
+      category?: string;
+      amount?: number;
+      due_date?: string;
+      status?: string;
+      notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    }
+  >;
   tournament_rules: Table<
     {
       id: string;
@@ -189,6 +239,10 @@ type AddedTables = {
 };
 
 type AddedFunctions = {
+  record_tournament_fine_cash_payment: {
+    Args: { p_invoice_id: string };
+    Returns: string;
+  };
   issue_disciplinary_sanction: {
     Args: {
       p_target_type: string;
@@ -222,7 +276,7 @@ type AddedFunctions = {
 type ExistingPublic = Database["public"];
 type SupplementalDatabase = Omit<Database, "public"> & {
   public: Omit<ExistingPublic, "Tables" | "Functions"> & {
-    Tables: ExistingPublic["Tables"] & AddedTables;
+    Tables: Omit<ExistingPublic["Tables"], keyof AddedTables> & AddedTables;
     Functions: ExistingPublic["Functions"] & AddedFunctions;
   };
 };
