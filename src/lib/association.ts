@@ -2,9 +2,11 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const clubLegalStatuses = ["unverified", "pending", "verified", "rejected"] as const;
 export const coachLicenseStatuses = ["pending", "verified", "rejected"] as const;
+export const refereeLicenseStatuses = ["pending", "verified", "rejected"] as const;
 
 export type ClubLegalStatus = (typeof clubLegalStatuses)[number];
 export type CoachLicenseStatus = (typeof coachLicenseStatuses)[number];
+export type RefereeLicenseStatus = (typeof refereeLicenseStatuses)[number];
 
 export function isClubLegalStatus(status: string): status is ClubLegalStatus {
   return clubLegalStatuses.includes(status as ClubLegalStatus);
@@ -12,6 +14,22 @@ export function isClubLegalStatus(status: string): status is ClubLegalStatus {
 
 export function isCoachLicenseStatus(status: string): status is CoachLicenseStatus {
   return coachLicenseStatuses.includes(status as CoachLicenseStatus);
+}
+
+export function isRefereeLicenseStatus(status: string): status is RefereeLicenseStatus {
+  return refereeLicenseStatuses.includes(status as RefereeLicenseStatus);
+}
+
+export function assertSanctionNumber(sanctionNumber: string) {
+  if (!sanctionNumber.trim()) throw new Error("Nomor SK perizinan wajib diisi.");
+}
+
+export function assertRejectionReason(reason: string) {
+  if (!reason.trim()) throw new Error("Alasan penolakan wajib diisi.");
+}
+
+export function isRefereeIdCodeValid(code: string) {
+  return /^[A-Z0-9]+(?:-[A-Z0-9]+){1,4}$/.test(code.trim());
 }
 
 export function assertAssociationAdmin(isAdmin: boolean): asserts isAdmin {
@@ -52,8 +70,31 @@ export async function fetchVerificationQueue() {
   return { clubs: clubs.data, licenses: licenses.data };
 }
 
+export async function fetchTournamentSanctionQueue() {
+  await requireAssociationAdmin();
+  const { data, error } = await supabase
+    .from("tournaments")
+    .select("id, name, slug, start_date, end_date, status, sanction_status, sanction_number, created_at, tournament_categories(code, min_birth_year, max_birth_year)")
+    .eq("sanction_status", "submitted")
+    .order("created_at");
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchRefereeLicenseQueue() {
+  await requireAssociationAdmin();
+  const { data, error } = await supabase
+    .from("referee_licenses")
+    .select("id, referee_user_id, referee_name, referee_id_code, license_level, region, issued_year, expiry_date, status, created_at")
+    .eq("status", "pending")
+    .order("created_at");
+  if (error) throw error;
+  return data;
+}
+
 async function reviewClub(clubId: string, status: "verified" | "rejected", reason?: string) {
   await requireAssociationAdmin();
+  if (status === "rejected") assertRejectionReason(reason ?? "");
   const { error } = await supabase.rpc("review_club_verification", {
     p_club_id: clubId,
     p_status: status,
@@ -64,6 +105,7 @@ async function reviewClub(clubId: string, status: "verified" | "rejected", reaso
 
 async function reviewCoachLicense(licenseId: string, status: "verified" | "rejected", reason?: string) {
   await requireAssociationAdmin();
+  if (status === "rejected") assertRejectionReason(reason ?? "");
   const { error } = await supabase.rpc("review_coach_license", {
     p_license_id: licenseId,
     p_status: status,
@@ -78,3 +120,45 @@ export const rejectClubVerification = (clubId: string, reason: string) =>
 export const approveCoachLicense = (licenseId: string) => reviewCoachLicense(licenseId, "verified");
 export const rejectCoachLicense = (licenseId: string, reason: string) =>
   reviewCoachLicense(licenseId, "rejected", reason);
+
+async function reviewTournamentSanction(
+  tournamentId: string,
+  status: "approved" | "rejected",
+  sanctionNumber?: string,
+  reason?: string,
+) {
+  await requireAssociationAdmin();
+  if (status === "approved") assertSanctionNumber(sanctionNumber ?? "");
+  if (status === "rejected") assertRejectionReason(reason ?? "");
+  const { error } = await supabase.rpc("review_tournament_sanction", {
+    p_tournament_id: tournamentId,
+    p_status: status,
+    p_sanction_number: sanctionNumber?.trim() ?? null,
+    p_reason: reason?.trim() ?? null,
+  });
+  if (error) throw error;
+}
+
+async function reviewRefereeLicense(
+  licenseId: string,
+  status: "verified" | "rejected",
+  reason?: string,
+) {
+  await requireAssociationAdmin();
+  if (status === "rejected") assertRejectionReason(reason ?? "");
+  const { error } = await supabase.rpc("review_referee_license", {
+    p_license_id: licenseId,
+    p_status: status,
+    p_reason: reason?.trim() ?? null,
+  });
+  if (error) throw error;
+}
+
+export const approveTournamentSanction = (tournamentId: string, sanctionNumber: string) =>
+  reviewTournamentSanction(tournamentId, "approved", sanctionNumber);
+export const rejectTournamentSanction = (tournamentId: string, reason: string) =>
+  reviewTournamentSanction(tournamentId, "rejected", undefined, reason);
+export const approveRefereeLicense = (licenseId: string) =>
+  reviewRefereeLicense(licenseId, "verified");
+export const rejectRefereeLicense = (licenseId: string, reason: string) =>
+  reviewRefereeLicense(licenseId, "rejected", reason);

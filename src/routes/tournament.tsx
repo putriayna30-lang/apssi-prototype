@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarRange, Trophy } from "lucide-react";
+import { BadgeCheck, CalendarRange, Trophy } from "lucide-react";
 import { PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
+import { isTournamentSanctioned } from "@/lib/tournament";
 
 export const Route = createFileRoute("/tournament")({
   head: () => ({
@@ -30,7 +31,7 @@ function TournamentPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tournaments")
-        .select("id, name, slug, description, start_date, end_date, status, tournament_categories(id, code, min_birth_year, max_birth_year, max_squad_size)")
+        .select("id, name, slug, description, start_date, end_date, status, sanction_status, sanction_number, tournament_categories(id, code, min_birth_year, max_birth_year, max_squad_size)")
         .in("status", ["open_registration", "ongoing"])
         .order("start_date");
       if (error) throw error;
@@ -87,6 +88,14 @@ function TournamentPage() {
               <div className="min-w-0">
                 <h2 className="font-display text-lg font-bold">{tournament.name}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{tournament.description || "Informasi turnamen belum ditambahkan."}</p>
+                {isTournamentSanctioned(tournament.sanction_status) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Pill tone="success"><BadgeCheck className="mr-1 h-3.5 w-3.5" /> Sanctioned by Asosiasi</Pill>
+                    {tournament.sanction_number && (
+                      <span className="font-mono text-xs text-muted-foreground">{tournament.sanction_number}</span>
+                    )}
+                  </div>
+                )}
               </div>
               <Pill tone={tournament.status === "ongoing" ? "success" : "signal"}>
                 {statusLabel(tournament.status)}

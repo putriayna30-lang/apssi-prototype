@@ -1088,6 +1088,12 @@ export type Database = {
           end_date: string
           id: string
           name: string
+          rejection_reason: string | null
+          sanction_letter_url: string | null
+          sanction_number: string | null
+          sanction_status: string
+          sanctioned_at: string | null
+          sanctioned_by: string | null
           slug: string
           start_date: string
           status: string
@@ -1098,6 +1104,12 @@ export type Database = {
           end_date: string
           id?: string
           name: string
+          rejection_reason?: string | null
+          sanction_letter_url?: string | null
+          sanction_number?: string | null
+          sanction_status?: string
+          sanctioned_at?: string | null
+          sanctioned_by?: string | null
           slug: string
           start_date: string
           status?: string
@@ -1108,9 +1120,63 @@ export type Database = {
           end_date?: string
           id?: string
           name?: string
+          rejection_reason?: string | null
+          sanction_letter_url?: string | null
+          sanction_number?: string | null
+          sanction_status?: string
+          sanctioned_at?: string | null
+          sanctioned_by?: string | null
           slug?: string
           start_date?: string
           status?: string
+        }
+        Relationships: []
+      }
+      referee_licenses: {
+        Row: {
+          created_at: string
+          expiry_date: string | null
+          id: string
+          issued_year: number
+          license_level: string
+          referee_id_code: string
+          referee_name: string
+          referee_user_id: string
+          region: string
+          rejection_reason: string | null
+          status: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          issued_year: number
+          license_level: string
+          referee_id_code: string
+          referee_name: string
+          referee_user_id: string
+          region: string
+          rejection_reason?: string | null
+          status?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          issued_year?: number
+          license_level?: string
+          referee_id_code?: string
+          referee_name?: string
+          referee_user_id?: string
+          region?: string
+          rejection_reason?: string | null
+          status?: string
+          verified_at?: string | null
+          verified_by?: string | null
         }
         Relationships: []
       }
@@ -1229,6 +1295,19 @@ export type Database = {
         Returns: undefined
       }
       review_coach_license: {
+        Args: { p_license_id: string; p_reason?: string | null; p_status: string }
+        Returns: undefined
+      }
+      review_tournament_sanction: {
+        Args: {
+          p_reason?: string | null
+          p_sanction_number?: string | null
+          p_status: string
+          p_tournament_id: string
+        }
+        Returns: undefined
+      }
+      review_referee_license: {
         Args: { p_license_id: string; p_reason?: string | null; p_status: string }
         Returns: undefined
       }

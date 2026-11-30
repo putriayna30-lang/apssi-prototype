@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateTournamentScreeningStatus } from "@/lib/tournament";
+import { calculateTournamentScreeningStatus, isTournamentSanctioned } from "@/lib/tournament";
 
 describe("tournament age screening", () => {
   const category = { minBirthYear: 2015, maxBirthYear: 2017 };
@@ -29,5 +29,13 @@ describe("tournament age screening", () => {
     expect(
       calculateTournamentScreeningStatus({ birthYear: 2018, clubVerified: true, ...category }),
     ).toBe("unverified");
+  });
+});
+
+describe("tournament sanction status", () => {
+  it("only treats approved sanctions as sanctioned", () => {
+    expect(isTournamentSanctioned("approved")).toBe(true);
+    expect(isTournamentSanctioned("submitted")).toBe(false);
+    expect(isTournamentSanctioned()).toBe(false);
   });
 });

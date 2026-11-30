@@ -1,5 +1,9 @@
 export type TournamentScreeningStatus = "eligible" | "overage" | "unverified";
 
+export function isTournamentSanctioned(sanctionStatus?: string): boolean {
+  return sanctionStatus === "approved";
+}
+
 export function calculateTournamentScreeningStatus({
   birthYear,
   clubVerified,

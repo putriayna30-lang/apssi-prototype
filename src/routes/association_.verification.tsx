@@ -7,9 +7,15 @@ import { Btn, PageHeader, Panel, Pill, Segmented, Stat } from "@/components/kit"
 import {
   approveClubVerification,
   approveCoachLicense,
+  approveRefereeLicense,
+  approveTournamentSanction,
+  fetchRefereeLicenseQueue,
+  fetchTournamentSanctionQueue,
   fetchVerificationQueue,
   rejectClubVerification,
   rejectCoachLicense,
+  rejectRefereeLicense,
+  rejectTournamentSanction,
 } from "@/lib/association";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -42,9 +48,13 @@ export const Route = createFileRoute("/association_/verification")({
 });
 
 type Queue = Awaited<ReturnType<typeof fetchVerificationQueue>>;
+type TournamentQueue = Awaited<ReturnType<typeof fetchTournamentSanctionQueue>>;
+type RefereeQueue = Awaited<ReturnType<typeof fetchRefereeLicenseQueue>>;
 type VerificationItem =
   | { kind: "club"; record: Queue["clubs"][number] }
-  | { kind: "license"; record: Queue["licenses"][number] };
+  | { kind: "license"; record: Queue["licenses"][number] }
+  | { kind: "tournament"; record: TournamentQueue[number] }
+  | { kind: "referee"; record: RefereeQueue[number] };
 
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
@@ -58,11 +68,32 @@ const licenseLabel: Record<string, string> = {
   GRASSROOTS: "Grassroots",
 };
 
+const refereeLicenseLabel: Record<string, string> = {
+  C1_NATIONAL: "C1 Nasional",
+  C2_PROVINCIAL: "C2 Provinsi",
+  C3_DISTRICT: "C3 Askot",
+  GRASSROOTS: "Grassroots",
+};
+
+function verificationTitle(item: VerificationItem) {
+  if (item.kind === "club") return item.record.name;
+  if (item.kind === "license") return item.record.coach_name;
+  if (item.kind === "tournament") return item.record.name;
+  return item.record.referee_name;
+}
+
 function VerificationPage() {
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<"all" | "club" | "license">("all");
+  const invalidateQueues = () => {
+    void queryClient.invalidateQueries({ queryKey: ["association-verification-queue"] });
+    void queryClient.invalidateQueries({ queryKey: ["association-tournament-sanction-queue"] });
+    void queryClient.invalidateQueries({ queryKey: ["association-referee-license-queue"] });
+  };
+  const [kind, setKind] = useState<"all" | "club" | "license" | "tournament" | "referee">("all");
   const [rejecting, setRejecting] = useState<VerificationItem | null>(null);
   const [reason, setReason] = useState("");
+  const [sanctioning, setSanctioning] = useState<TournamentQueue[number] | null>(null);
+  const [sanctionNumber, setSanctionNumber] = useState("");
   const userQ = useQuery({
     queryKey: ["association-verification-user"],
     queryFn: async () => {
@@ -88,6 +119,16 @@ function VerificationPage() {
     enabled: adminQ.data === true,
     queryFn: fetchVerificationQueue,
   });
+  const tournamentQueueQ = useQuery({
+    queryKey: ["association-tournament-sanction-queue"],
+    enabled: adminQ.data === true,
+    queryFn: fetchTournamentSanctionQueue,
+  });
+  const refereeQueueQ = useQuery({
+    queryKey: ["association-referee-license-queue"],
+    enabled: adminQ.data === true,
+    queryFn: fetchRefereeLicenseQueue,
+  });
   const review = useMutation({
     mutationFn: async ({ item, status, reason: rejectionReason }: {
       item: VerificationItem;
@@ -99,41 +140,65 @@ function VerificationPage() {
           ? approveClubVerification(item.record.id)
           : rejectClubVerification(item.record.id, rejectionReason ?? "");
       }
+      if (item.kind === "tournament") {
+        if (status !== "rejected") throw new Error("Nomor sanction diperlukan untuk menyetujui turnamen.");
+        return rejectTournamentSanction(item.record.id, rejectionReason ?? "");
+      }
+      if (item.kind === "referee") {
+        return status === "verified"
+          ? approveRefereeLicense(item.record.id)
+          : rejectRefereeLicense(item.record.id, rejectionReason ?? "");
+      }
       return status === "verified"
         ? approveCoachLicense(item.record.id)
         : rejectCoachLicense(item.record.id, rejectionReason ?? "");
     },
     onSuccess: (_data, variables) => {
-      const title = variables.item.kind === "club"
-        ? variables.item.record.name
-        : variables.item.record.coach_name;
+      const title = verificationTitle(variables.item);
       toast.success(variables.status === "verified" ? `${title} disetujui` : `${title} ditolak`);
       setRejecting(null);
       setReason("");
-      void queryClient.invalidateQueries({ queryKey: ["association-verification-queue"] });
+      invalidateQueues(queryClient);
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Verifikasi gagal disimpan."),
+  });
+  const sanction = useMutation({
+    mutationFn: ({ tournament, number }: { tournament: TournamentQueue[number]; number: string }) =>
+      approveTournamentSanction(tournament.id, number),
+    onSuccess: (_data, variables) => {
+      toast.success(`${variables.tournament.name} mendapat izin turnamen`);
+      setSanctioning(null);
+      setSanctionNumber("");
+      invalidateQueues(queryClient);
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Izin turnamen gagal disimpan."),
   });
 
   const queue = queueQ.data;
   const items: VerificationItem[] = [
     ...(queue?.clubs ?? []).map((record) => ({ kind: "club" as const, record })),
     ...(queue?.licenses ?? []).map((record) => ({ kind: "license" as const, record })),
+    ...(tournamentQueueQ.data ?? []).map((record) => ({ kind: "tournament" as const, record })),
+    ...(refereeQueueQ.data ?? []).map((record) => ({ kind: "referee" as const, record })),
   ];
   const shown = items.filter((item) => kind === "all" || item.kind === kind);
   const clubCount = queue?.clubs.length ?? 0;
   const licenseCount = queue?.licenses.length ?? 0;
+  const tournamentCount = tournamentQueueQ.data?.length ?? 0;
+  const refereeCount = refereeQueueQ.data?.length ?? 0;
+  const queuesLoading = queueQ.isLoading || tournamentQueueQ.isLoading || refereeQueueQ.isLoading;
+  const queuesError = queueQ.isError || tournamentQueueQ.isError || refereeQueueQ.isError;
   const isAdmin = adminQ.data === true;
 
   return (
     <div>
-      <PageHeader eyebrow="Askot PSSI Makassar" title="Verifikasi & Lisensi" />
+      <PageHeader eyebrow="Askot PSSI Makassar" title="Verifikasi & Perizinan" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Verifikasi SSB" value={isAdmin ? clubCount : "—"} />
         <Stat label="Lisensi pelatih" value={isAdmin ? licenseCount : "—"} />
-        <Stat label="Total antrean" value={isAdmin ? items.length : "—"} sub="perlu ditinjau" />
-        <Stat label="Akses" value={isAdmin ? "Regulator" : "Terbatas"} />
+        <Stat label="Sanction turnamen" value={isAdmin ? tournamentCount : "—"} />
+        <Stat label="Lisensi wasit" value={isAdmin ? refereeCount : "—"} />
       </div>
 
       {userQ.isLoading || (!!userQ.data && adminQ.isLoading) ? (
@@ -159,14 +224,16 @@ function VerificationPage() {
             { value: "all", label: `Semua (${items.length})` },
             { value: "club", label: `SSB (${clubCount})` },
             { value: "license", label: `Lisensi Pelatih (${licenseCount})` },
+            { value: "tournament", label: `Turnamen (${tournamentCount})` },
+            { value: "referee", label: `Wasit (${refereeCount})` },
           ]}
         />
       </div>
 
       <Panel className="mt-4 p-0 sm:p-0">
-        {queueQ.isLoading ? (
+        {queuesLoading ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Memuat antrean verifikasi…</p>
-        ) : queueQ.isError ? (
+        ) : queuesError ? (
           <p className="p-8 text-center text-sm text-destructive">Antrean gagal dimuat. Coba muat ulang halaman.</p>
         ) : shown.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted-foreground">
@@ -180,7 +247,9 @@ function VerificationPage() {
                 className="flex flex-col gap-3 px-4 py-4 sm:px-5"
               >
                 <div className="flex flex-wrap items-start gap-3">
-                  <Pill tone="pitch">{item.kind === "club" ? "SSB" : "Lisensi Pelatih"}</Pill>
+                  <Pill tone="pitch">
+                    {item.kind === "club" ? "SSB" : item.kind === "license" ? "Pelatih" : item.kind === "tournament" ? "Turnamen" : "Wasit"}
+                  </Pill>
                   <div className="min-w-0 flex-1">
                     {item.kind === "club" ? (
                       <>
@@ -196,7 +265,7 @@ function VerificationPage() {
                           </a>
                         )}
                       </>
-                    ) : (
+                    ) : item.kind === "license" ? (
                       <>
                         <p className="text-sm font-semibold">{item.record.coach_name}</p>
                         <p className="text-xs text-muted-foreground">
@@ -210,17 +279,43 @@ function VerificationPage() {
                           {item.record.expiry_date && <div><dt className="inline text-muted-foreground">Berlaku sampai: </dt><dd className="inline">{formatDate(item.record.expiry_date)}</dd></div>}
                         </dl>
                       </>
+                    ) : item.kind === "tournament" ? (
+                      <>
+                        <p className="text-sm font-semibold">{item.record.name}</p>
+                        <p className="text-xs text-muted-foreground">{item.record.slug}</p>
+                        <dl className="mt-2 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+                          <div><dt className="inline text-muted-foreground">Pelaksanaan: </dt><dd className="inline">{formatDate(item.record.start_date)} – {formatDate(item.record.end_date)}</dd></div>
+                          <div><dt className="inline text-muted-foreground">Status izin: </dt><dd className="inline">{item.record.sanction_status}</dd></div>
+                          <div className="sm:col-span-2"><dt className="inline text-muted-foreground">Kategori usia: </dt><dd className="inline">{item.record.tournament_categories.length ? item.record.tournament_categories.map((category) => `${category.code} (${category.min_birth_year}–${category.max_birth_year})`).join(", ") : "Belum ditentukan"}</dd></div>
+                        </dl>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-semibold">{item.record.referee_name}</p>
+                        <dl className="mt-2 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+                          <div><dt className="inline text-muted-foreground">ID wasit: </dt><dd className="inline font-mono">{item.record.referee_id_code}</dd></div>
+                          <div><dt className="inline text-muted-foreground">Lisensi: </dt><dd className="inline">{refereeLicenseLabel[item.record.license_level] ?? item.record.license_level}</dd></div>
+                          <div><dt className="inline text-muted-foreground">Wilayah: </dt><dd className="inline">{item.record.region}</dd></div>
+                          <div><dt className="inline text-muted-foreground">Diajukan: </dt><dd className="inline">{formatDate(item.record.created_at)}</dd></div>
+                        </dl>
+                      </>
                     )}
                   </div>
-                  <Pill tone="warning">Menunggu</Pill>
+                  <Pill tone="warning">{item.kind === "tournament" ? "Menunggu sanction" : "Menunggu"}</Pill>
                 </div>
                 <div className="flex justify-end gap-2">
-                  <Btn size="sm" variant="outline" disabled={review.isPending} onClick={() => { setReason(""); setRejecting(item); }}>
+                  <Btn size="sm" variant="outline" disabled={review.isPending || sanction.isPending} onClick={() => { setReason(""); setRejecting(item); }}>
                     <X className="h-3.5 w-3.5" /> Tolak
                   </Btn>
-                  <Btn size="sm" disabled={review.isPending} onClick={() => review.mutate({ item, status: "verified" })}>
-                    <Check className="h-3.5 w-3.5" /> Setujui
-                  </Btn>
+                  {item.kind === "tournament" ? (
+                    <Btn size="sm" disabled={sanction.isPending || review.isPending} onClick={() => { setSanctioning(item.record); setSanctionNumber(""); }}>
+                      <Check className="h-3.5 w-3.5" /> Beri Izin / Sanction
+                    </Btn>
+                  ) : (
+                    <Btn size="sm" disabled={review.isPending || sanction.isPending} onClick={() => review.mutate({ item, status: "verified" })}>
+                      <Check className="h-3.5 w-3.5" /> Setujui
+                    </Btn>
+                  )}
                 </div>
               </li>
             ))}
@@ -254,6 +349,37 @@ function VerificationPage() {
             <DialogFooter className="mt-4">
               <Btn type="button" variant="outline" onClick={() => setRejecting(null)}>Batal</Btn>
               <Btn type="submit" disabled={!reason.trim() || review.isPending}>Kirim penolakan</Btn>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!sanctioning} onOpenChange={(open) => { if (!open) setSanctioning(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Beri izin turnamen</DialogTitle>
+            <DialogDescription>
+              {sanctioning ? `Masukkan nomor SK perizinan untuk ${sanctioning.name}.` : "Masukkan nomor SK perizinan turnamen."}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (!sanctioning || !sanctionNumber.trim()) return;
+            sanction.mutate({ tournament: sanctioning, number: sanctionNumber.trim() });
+          }}>
+            <label className="block text-sm font-medium" htmlFor="sanction-number">Nomor SK perizinan</label>
+            <input
+              id="sanction-number"
+              value={sanctionNumber}
+              onChange={(event) => setSanctionNumber(event.target.value)}
+              placeholder="REK-PSSI-MKS/2026/XI/088"
+              required
+              maxLength={120}
+              className="mt-2 h-10 w-full rounded-md border bg-background px-3 text-sm"
+            />
+            <DialogFooter className="mt-4">
+              <Btn type="button" variant="outline" onClick={() => setSanctioning(null)}>Batal</Btn>
+              <Btn type="submit" disabled={!sanctionNumber.trim() || sanction.isPending || review.isPending}>Terbitkan izin</Btn>
             </DialogFooter>
           </form>
         </DialogContent>
