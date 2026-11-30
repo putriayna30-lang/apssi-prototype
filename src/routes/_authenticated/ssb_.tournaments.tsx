@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { calculateTournamentScreeningStatus } from "@/lib/tournament";
+import { checkEntityBan } from "@/lib/discipline";
 
 export const Route = createFileRoute("/_authenticated/ssb_/tournaments")({
   head: () => ({
@@ -49,46 +50,21 @@ function SsbTournamentsPage() {
       return data;
     },
   });
-
-  if (membershipsQ.isLoading || tournamentsQ.isLoading) {
-    return <p className="text-sm text-muted-foreground">Memuat akses dan turnamen…</p>;
-  }
-  if (membershipsQ.isError || tournamentsQ.isError) {
-    return <p className="text-sm text-destructive">Data pendaftaran gagal dimuat.</p>;
-  }
-
   const memberships = membershipsQ.data ?? [];
+  const membership = memberships.find((item) => item.club_id === selectedClubId) ?? memberships[0];
+  const clubId = membership?.club_id ?? "";
+  const clubSanctionsQ = useQuery({
+    queryKey: ["club-disciplinary-sanction", clubId],
+    enabled: !!clubId,
+    queryFn: () => checkEntityBan("club", clubId),
+  });
   const tournaments = tournamentsQ.data ?? [];
-  if (!memberships.length) {
-    return (
-      <Panel className="mx-auto max-w-lg">
-        <div className="flex gap-3 text-sm">
-          <ShieldAlert className="h-6 w-6 shrink-0 text-warning" />
-          <p>Akun ini belum terhubung ke klub. Hubungi admin SSB untuk mengaktifkan keanggotaan.</p>
-        </div>
-      </Panel>
-    );
-  }
-  if (!tournaments.length) {
-    return (
-      <div>
-        <PageHeader eyebrow="Kompetisi" title="Belum ada pendaftaran terbuka" />
-        <Panel>
-          <p className="text-sm text-muted-foreground">
-            Turnamen yang membuka pendaftaran akan tampil di sini.
-          </p>
-        </Panel>
-      </div>
-    );
-  }
-
-  const membership = memberships.find((item) => item.club_id === selectedClubId) ?? memberships[0]!;
-  const clubId = membership.club_id;
-  const clubName = membership.clubs?.name ?? "SSB";
-  const canRegister = membership.role === "admin" || membership.role === "coach";
-  const tournament = tournaments.find((item) => item.id === selectedTournamentId) ?? tournaments[0]!;
-  const category = tournament.tournament_categories.find((item) => item.id === selectedCategoryId)
-    ?? tournament.tournament_categories[0];
+  const activeMembership = membership;
+  const clubName = activeMembership?.clubs?.name ?? "SSB";
+  const canRegister = activeMembership?.role === "admin" || activeMembership?.role === "coach";
+  const tournament = tournaments.find((item) => item.id === selectedTournamentId) ?? tournaments[0];
+  const category = tournament?.tournament_categories.find((item) => item.id === selectedCategoryId)
+    ?? tournament?.tournament_categories[0];
 
   const playersQ = useQuery({
     queryKey: ["tournament-roster", clubId],
@@ -106,7 +82,13 @@ function SsbTournamentsPage() {
 
   const register = useMutation({
     mutationFn: async () => {
-      if (!category || !selectedPlayerIds.length) throw new Error("Pilih kategori dan pemain.");
+      if (clubSanctionsQ.isError || clubSanctionsQ.isLoading) {
+        throw new Error("Status sanksi klub belum dapat diverifikasi. Pendaftaran ditahan.");
+      }
+      if (clubSanctionsQ.data?.is_banned) {
+        throw new Error(`Klub diblokir oleh SK ${clubSanctionsQ.data.sk_decision_number ?? "tanpa nomor"}.`);
+      }
+      if (!tournament || !category || !selectedPlayerIds.length) throw new Error("Pilih kategori dan pemain.");
       const { data, error } = await supabase.rpc("register_tournament_squad", {
         _tournament_id: tournament.id,
         _category_id: category.id,
@@ -140,6 +122,35 @@ function SsbTournamentsPage() {
     },
     onError: () => toast.error("Pendaftaran gagal disimpan. Coba lagi."),
   });
+
+  if (membershipsQ.isLoading || tournamentsQ.isLoading) {
+    return <p className="text-sm text-muted-foreground">Memuat akses dan turnamen…</p>;
+  }
+  if (membershipsQ.isError || tournamentsQ.isError) {
+    return <p className="text-sm text-destructive">Data pendaftaran gagal dimuat.</p>;
+  }
+  if (!memberships.length) {
+    return (
+      <Panel className="mx-auto max-w-lg">
+        <div className="flex gap-3 text-sm">
+          <ShieldAlert className="h-6 w-6 shrink-0 text-warning" />
+          <p>Akun ini belum terhubung ke klub. Hubungi admin SSB untuk mengaktifkan keanggotaan.</p>
+        </div>
+      </Panel>
+    );
+  }
+  if (!tournaments.length) {
+    return (
+      <div>
+        <PageHeader eyebrow="Kompetisi" title="Belum ada pendaftaran terbuka" />
+        <Panel>
+          <p className="text-sm text-muted-foreground">
+            Turnamen yang membuka pendaftaran akan tampil di sini.
+          </p>
+        </Panel>
+      </div>
+    );
+  }
 
   const players = playersQ.data ?? [];
   const date = (value: string) =>
@@ -177,6 +188,26 @@ function SsbTournamentsPage() {
       {!canRegister && (
         <Panel className="mb-4">
           <p className="text-sm text-muted-foreground">Role anggota ini hanya dapat melihat roster, bukan mengirim pendaftaran.</p>
+        </Panel>
+      )}
+      {clubSanctionsQ.isLoading && (
+        <Panel className="mb-4"><p className="text-sm text-muted-foreground">Memeriksa status sanksi klub…</p></Panel>
+      )}
+      {clubSanctionsQ.isError && (
+        <Panel className="mb-4 border-danger/40 bg-danger/5">
+          <div className="flex gap-3 text-sm text-danger"><ShieldAlert className="h-5 w-5 shrink-0" /><p>Status sanksi klub tidak dapat diverifikasi. Pendaftaran dinonaktifkan sampai pemeriksaan berhasil.</p></div>
+        </Panel>
+      )}
+      {clubSanctionsQ.data?.is_banned && (
+        <Panel className="mb-4 border-danger/40 bg-danger/5">
+          <div className="flex gap-3 text-sm text-danger">
+            <ShieldAlert className="h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-semibold">Pendaftaran turnamen diblokir oleh sanksi aktif.</p>
+              <p className="mt-1">Nomor SK: <span className="font-mono font-bold">{clubSanctionsQ.data.sk_decision_number ?? "Tidak tersedia"}</span></p>
+              {clubSanctionsQ.data.end_date && <p className="mt-1">Berlaku sampai {new Date(`${clubSanctionsQ.data.end_date}T00:00:00`).toLocaleDateString("id-ID")}</p>}
+            </div>
+          </div>
         </Panel>
       )}
       <Panel className="mb-4">
@@ -222,7 +253,7 @@ function SsbTournamentsPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Pemain dipilih" value={selectedPlayerIds.length} />
         <Stat label="Batas skuad" value={category?.max_squad_size ?? "—"} />
-        <Stat label="Klub" value={membership.clubs?.verified ? "Terverifikasi" : "Perlu verifikasi"} />
+        <Stat label="Klub" value={activeMembership.clubs?.verified ? "Terverifikasi" : "Perlu verifikasi"} />
       </div>
 
       <Panel className="mt-4">
@@ -271,7 +302,7 @@ function SsbTournamentsPage() {
         </ul>
         <Btn
           className="mt-4 w-full"
-          disabled={!canRegister || !category || !selectedPlayerIds.length || selectedPlayerIds.length > (category?.max_squad_size ?? 0) || register.isPending || playersQ.isError}
+          disabled={!canRegister || !category || !selectedPlayerIds.length || selectedPlayerIds.length > (category?.max_squad_size ?? 0) || register.isPending || playersQ.isError || clubSanctionsQ.isLoading || clubSanctionsQ.isError || clubSanctionsQ.data?.is_banned === true}
           onClick={() => register.mutate()}
         >
           <Trophy className="h-4 w-4" />

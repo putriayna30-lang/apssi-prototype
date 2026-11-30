@@ -1,0 +1,174 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+
+type Table<Row, Insert, Update> = {
+  Row: Row;
+  Insert: Insert;
+  Update: Update;
+  Relationships: [];
+};
+
+type AddedTables = {
+  apssi_chapters: Table<
+    {
+      id: string;
+      code: string;
+      name: string;
+      level: string;
+      parent_id: string | null;
+      city_regency: string;
+      province: string;
+      created_at: string;
+    },
+    {
+      id?: string;
+      code: string;
+      name: string;
+      level: string;
+      parent_id?: string | null;
+      city_regency: string;
+      province?: string;
+      created_at?: string;
+    },
+    {
+      id?: string;
+      code?: string;
+      name?: string;
+      level?: string;
+      parent_id?: string | null;
+      city_regency?: string;
+      province?: string;
+      created_at?: string;
+    }
+  >;
+  coach_apssi_profiles: Table<
+    {
+      id: string;
+      coach_user_id: string;
+      chapter_id: string;
+      kta_number: string | null;
+      full_name: string;
+      registration_status: string;
+      created_at: string;
+      updated_at: string;
+    },
+    {
+      id?: string;
+      coach_user_id: string;
+      chapter_id: string;
+      kta_number?: string | null;
+      full_name: string;
+      registration_status?: string;
+      created_at?: string;
+      updated_at?: string;
+    },
+    {
+      id?: string;
+      coach_user_id?: string;
+      chapter_id?: string;
+      kta_number?: string | null;
+      full_name?: string;
+      registration_status?: string;
+      created_at?: string;
+      updated_at?: string;
+    }
+  >;
+  disciplinary_sanctions: Table<
+    {
+      id: string;
+      target_type: string;
+      target_id: string;
+      target_name: string;
+      issuer_org: string;
+      violation_category: string;
+      sanction_type: string;
+      sk_decision_number: string;
+      start_date: string;
+      end_date: string | null;
+      status: string;
+      reason: string;
+      revoke_reason: string | null;
+      created_by: string;
+      created_at: string;
+      updated_at: string;
+    },
+    {
+      id?: string;
+      target_type: string;
+      target_id: string;
+      target_name: string;
+      issuer_org: string;
+      violation_category: string;
+      sanction_type: string;
+      sk_decision_number: string;
+      start_date?: string;
+      end_date?: string | null;
+      status?: string;
+      reason: string;
+      revoke_reason?: string | null;
+      created_by: string;
+      created_at?: string;
+      updated_at?: string;
+    },
+    {
+      id?: string;
+      target_type?: string;
+      target_id?: string;
+      target_name?: string;
+      issuer_org?: string;
+      violation_category?: string;
+      sanction_type?: string;
+      sk_decision_number?: string;
+      start_date?: string;
+      end_date?: string | null;
+      status?: string;
+      reason?: string;
+      revoke_reason?: string | null;
+      created_by?: string;
+      created_at?: string;
+      updated_at?: string;
+    }
+  >;
+};
+
+type AddedFunctions = {
+  issue_disciplinary_sanction: {
+    Args: {
+      p_target_type: string;
+      p_target_id: string;
+      p_target_name: string;
+      p_issuer_org: string;
+      p_violation_category: string;
+      p_sanction_type: string;
+      p_sk_decision_number: string;
+      p_reason: string;
+      p_end_date?: string | null;
+    };
+    Returns: string;
+  };
+  revoke_disciplinary_sanction: {
+    Args: { p_sanction_id: string; p_revoke_reason: string };
+    Returns: undefined;
+  };
+  check_entity_ban_status: {
+    Args: { p_target_type: string; p_target_id: string };
+    Returns: {
+      is_banned: boolean;
+      sanction_type: string | null;
+      sk_decision_number: string | null;
+      violation_category: string | null;
+      end_date: string | null;
+    }[];
+  };
+};
+
+type ExistingPublic = Database["public"];
+type SupplementalDatabase = Omit<Database, "public"> & {
+  public: Omit<ExistingPublic, "Tables" | "Functions"> & {
+    Tables: ExistingPublic["Tables"] & AddedTables;
+    Functions: ExistingPublic["Functions"] & AddedFunctions;
+  };
+};
+
+export const disciplineSupabase = supabase as unknown as SupabaseClient<SupplementalDatabase>;

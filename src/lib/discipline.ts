@@ -1,3 +1,149 @@
+import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
+
+export type SanctionTargetType = "coach" | "club";
+export type SanctionType = "teguran" | "denda" | "skorsing_sementara" | "banned_permanen";
+
+export type ActiveSanction = {
+  id: string;
+  target_type: SanctionTargetType;
+  target_id: string;
+  target_name: string;
+  issuer_org: string;
+  violation_category: string;
+  sanction_type: SanctionType;
+  sk_decision_number: string;
+  start_date: string;
+  end_date: string | null;
+  status: string;
+  reason: string;
+  revoke_reason: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EntityBanStatus = {
+  is_banned: boolean;
+  sanction_type: SanctionType | null;
+  sk_decision_number: string | null;
+  violation_category: string | null;
+  end_date: string | null;
+};
+
+export type SanctionInput = {
+  targetType: SanctionTargetType;
+  targetId: string;
+  targetName: string;
+  issuerOrg: "apssi_provinsi" | "apssi_kab_kota" | "association_komdis";
+  violationCategory:
+    | "pencurian_umur"
+    | "pemalsuan_dokumen"
+    | "pelanggaran_lisensi"
+    | "kekerasan_etika"
+    | "manipulasi_pertandingan"
+    | "pemain_ilegal"
+    | "indisipliner_lainnya";
+  sanctionType: SanctionType;
+  skDecisionNumber: string;
+  reason: string;
+  endDate?: string | null;
+};
+
+export function isDisciplinarySanctionActive(
+  sanction: { status: string; end_date: string | null },
+  today = new Date().toISOString().slice(0, 10),
+) {
+  return sanction.status === "active" && (sanction.end_date === null || sanction.end_date >= today);
+}
+
+export function isBlockingSanction(
+  sanction: {
+    status: string;
+    sanction_type: SanctionType;
+    end_date: string | null;
+    target_type?: SanctionTargetType;
+    violation_category?: string;
+  },
+  today?: string,
+) {
+  return (
+    isDisciplinarySanctionActive(sanction, today) &&
+    (
+      sanction.sanction_type === "skorsing_sementara" ||
+      sanction.sanction_type === "banned_permanen" ||
+      (sanction.target_type === "club" &&
+        (sanction.violation_category === "pencurian_umur" ||
+          sanction.violation_category === "pemalsuan_dokumen"))
+    )
+  );
+}
+
+export function canRestoreSanctionedEntity(
+  remainingSanctions: Array<{ status: string; end_date: string | null }>,
+  today?: string,
+) {
+  return !remainingSanctions.some((sanction) => isDisciplinarySanctionActive(sanction, today));
+}
+
+export async function fetchActiveSanctions(filter?: {
+  targetType?: SanctionTargetType;
+  status?: string;
+}) {
+  let query = supabase
+    .from("disciplinary_sanctions")
+    .select("id, target_type, target_id, target_name, issuer_org, violation_category, sanction_type, sk_decision_number, start_date, end_date, status, reason, revoke_reason, created_by, created_at, updated_at")
+    .eq("status", filter?.status ?? "active")
+    .order("created_at", { ascending: false });
+  if (filter?.targetType) query = query.eq("target_type", filter.targetType);
+  if ((filter?.status ?? "active") === "active") {
+    query = query.or(`end_date.is.null,end_date.gte.${new Date().toISOString().slice(0, 10)}`);
+  }
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+
+export async function checkEntityBan(targetType: SanctionTargetType, targetId: string): Promise<EntityBanStatus> {
+  const { data, error } = await supabase.rpc("check_entity_ban_status", {
+    p_target_type: targetType,
+    p_target_id: targetId,
+  });
+  if (error) throw error;
+  const status = data?.[0];
+  return status ?? {
+    is_banned: false,
+    sanction_type: null,
+    sk_decision_number: null,
+    violation_category: null,
+    end_date: null,
+  };
+}
+
+export async function issueSanction(input: SanctionInput) {
+  const { data, error } = await supabase.rpc("issue_disciplinary_sanction", {
+    p_target_type: input.targetType,
+    p_target_id: input.targetId,
+    p_target_name: input.targetName,
+    p_issuer_org: input.issuerOrg,
+    p_violation_category: input.violationCategory,
+    p_sanction_type: input.sanctionType,
+    p_sk_decision_number: input.skDecisionNumber,
+    p_reason: input.reason,
+    p_end_date: input.endDate ?? null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function revokeSanction(sanctionId: string, reason: string) {
+  if (!reason.trim()) throw new Error("Alasan pencabutan sanksi wajib diisi.");
+  const { error } = await supabase.rpc("revoke_disciplinary_sanction", {
+    p_sanction_id: sanctionId,
+    p_revoke_reason: reason.trim(),
+  });
+  if (error) throw error;
+}
+
 export type MatchCardEvent = {
   matchId: string;
   eventType: "yellow_card" | "red_card";

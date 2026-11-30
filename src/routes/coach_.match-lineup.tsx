@@ -5,6 +5,7 @@ import { ShieldAlert } from "lucide-react";
 import { Btn, PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { validateLineup, type LineupEntry } from "@/lib/lineup";
+import { checkEntityBan } from "@/lib/discipline";
 
 export const Route = createFileRoute("/coach_/match-lineup")({
   head: () => ({ meta: [{ title: "DSP Pertandingan · BolaID" }] }),
@@ -27,6 +28,17 @@ function MatchLineupPage() {
       const { data, error } = await supabase.from("club_members").select("club_id, role, club:clubs(id, name)").eq("user_id", user.id);
       if (error) throw error;
       return (data ?? []).filter((row) => row.role === "coach" || row.role === "admin");
+    },
+  });
+
+  const coachSanctionsQ = useQuery({
+    queryKey: ["lineup-coach-disciplinary-sanction"],
+    enabled: membershipsQ.isSuccess && !!membershipsQ.data?.length,
+    queryFn: async () => {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error) throw error;
+      if (!user) throw new Error("Sesi pelatih tidak ditemukan");
+      return checkEntityBan("coach", user.id);
     },
   });
 
@@ -120,6 +132,12 @@ function MatchLineupPage() {
   const save = useMutation({
     mutationFn: async () => {
       if (!selectedMatch || !selectedTeam) throw new Error("Pilih pertandingan dan tim");
+      if (coachSanctionsQ.isLoading || coachSanctionsQ.isError) {
+        throw new Error("Status sanksi pelatih belum dapat diverifikasi. Penyimpanan lineup ditahan.");
+      }
+      if (coachSanctionsQ.data?.is_banned) {
+        throw new Error(`Pelatih diblokir oleh SK ${coachSanctionsQ.data.sk_decision_number ?? "tanpa nomor"}.`);
+      }
       const suspendedPlayer = draft.find((row) => row.lineupType !== "substitute" && suspensionQ.data?.get(row.playerId)?.suspended);
       if (suspendedPlayer) throw new Error(`${suspendedPlayer.playerName} tersuspensi dan tidak boleh dipilih dalam DSP`);
       const active = draft.filter((row) => row.lineupType === "starter" || row.jerseyNumber > 0);
@@ -159,6 +177,20 @@ function MatchLineupPage() {
 
   return <div>
     <PageHeader eyebrow="Coach" title="Daftar Susunan Pemain" />
+    {coachSanctionsQ.isLoading && <Panel className="mb-4"><p className="text-sm text-muted-foreground">Memeriksa status sanksi pelatih…</p></Panel>}
+    {coachSanctionsQ.isError && <Panel className="mb-4 border-danger/40 bg-danger/5"><div className="flex gap-3 text-sm text-danger"><ShieldAlert className="h-5 w-5 shrink-0" /><p>Status sanksi tidak dapat diverifikasi. Penyimpanan lineup dinonaktifkan sampai pemeriksaan berhasil.</p></div></Panel>}
+    {coachSanctionsQ.data?.is_banned && (
+      <Panel className="mb-4 border-danger/40 bg-danger/5">
+        <div className="flex gap-3 text-sm text-danger">
+          <ShieldAlert className="h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-semibold">Akun pelatih sedang terkena sanksi. Lineup tidak dapat disimpan.</p>
+            <p className="mt-1">Nomor SK: <span className="font-mono font-bold">{coachSanctionsQ.data.sk_decision_number ?? "Tidak tersedia"}</span></p>
+            {coachSanctionsQ.data.end_date && <p className="mt-1">Berlaku sampai {new Date(`${coachSanctionsQ.data.end_date}T00:00:00`).toLocaleDateString("id-ID")}</p>}
+          </div>
+        </div>
+      </Panel>
+    )}
     <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto">
       {matchesQ.data?.map((match) => <button key={match.id} onClick={() => setMatchId(match.id)} className={`shrink-0 rounded-xl border px-4 py-2 text-left ${match.id === (matchId || selectedMatch?.id) ? "bg-secondary" : "bg-card"}`}><b>{match.home_team} vs {match.away_team}</b><small className="block text-muted-foreground">{match.category} · {new Date(match.kickoff_at).toLocaleString("id-ID")}</small></button>)}
     </div>
@@ -174,7 +206,7 @@ function MatchLineupPage() {
         {!draft.length && <p className="text-sm text-muted-foreground">Tidak ada pemain eligible untuk pertandingan ini.</p>}
       </div>
       {message && <Pill className="mt-3">{message}</Pill>}
-      <Btn className="mt-4" disabled={save.isPending || !draft.length} onClick={() => save.mutate()}>{save.isPending ? "Menyimpan…" : "Simpan DSP"}</Btn>
+      <Btn className="mt-4" disabled={save.isPending || !draft.length || coachSanctionsQ.isLoading || coachSanctionsQ.isError || coachSanctionsQ.data?.is_banned === true} onClick={() => save.mutate()}>{save.isPending ? "Menyimpan…" : "Simpan DSP"}</Btn>
     </Panel>
   </div>;
 }
