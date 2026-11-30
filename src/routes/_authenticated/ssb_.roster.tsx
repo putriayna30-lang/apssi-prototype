@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
-import { ClipboardCheck, Search, ShieldAlert, UserPlus } from "lucide-react";
+import { BadgeCheck, ClipboardCheck, Search, ShieldAlert, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,14 +40,14 @@ function RosterPage() {
     queryFn: async () => {
       const { data, error } = await db
         .from("club_members")
-        .select("club_id, role, clubs(id, name)")
+        .select("club_id, role, clubs(id, name, verified, legal_status)")
         .eq("user_id", user.id)
         .order("created_at");
       if (error) throw error;
       return data as {
         club_id: string;
         role: "admin" | "coach" | "staff";
-        clubs: { id: string; name: string } | null;
+        clubs: { id: string; name: string; verified: boolean; legal_status: string } | null;
       }[];
     },
   });
@@ -78,7 +78,7 @@ function RosterPage() {
 type ClubMembership = {
   club_id: string;
   role: "admin" | "coach" | "staff";
-  clubs: { id: string; name: string } | null;
+  clubs: { id: string; name: string; verified: boolean; legal_status: string } | null;
 };
 
 function Roster({ memberships }: { memberships: ClubMembership[] }) {
@@ -150,9 +150,14 @@ function Roster({ memberships }: { memberships: ClubMembership[] }) {
   return (
     <div>
       <PageHeader eyebrow="SSB · Roster tersimpan" title="Roster pemain">
-        <p className="mt-2 text-sm text-muted-foreground">
-          Data {clubName} hanya tersedia bagi anggota klub yang ditetapkan.
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <p className="text-sm text-muted-foreground">Data {clubName} hanya tersedia bagi anggota klub yang ditetapkan.</p>
+          {membership?.clubs?.verified === true && membership.clubs.legal_status === "verified" ? (
+            <Pill tone="success"><BadgeCheck className="mr-1 h-3.5 w-3.5" /> SSB Terverifikasi Asosiasi</Pill>
+          ) : (
+            <Pill tone="warning">Verifikasi asosiasi belum selesai</Pill>
+          )}
+        </div>
       </PageHeader>
 
       {memberships.length > 1 && (

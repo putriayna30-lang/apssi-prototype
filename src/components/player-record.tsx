@@ -46,7 +46,7 @@ export function usePlayerRecord(playerId: string) {
     queryFn: async () => {
       const { data: p, error } = await supabase
         .from("players")
-        .select("id, full_name, football_id, passport_token, team, category, position, birth_year, created_at, club_id, clubs(name, city, verified)")
+        .select("id, full_name, football_id, passport_token, team, category, position, birth_year, created_at, club_id, clubs(name, city, verified, legal_status)")
         .eq("id", playerId)
         .single();
       if (error) throw error;
@@ -126,6 +126,7 @@ export function PassportFromRecord({ rec }: { rec: PlayerRecord }) {
         footballId: p.football_id,
         passportToken: p.passport_token,
         verified: !!p.clubs?.verified,
+        legalStatus: p.clubs?.legal_status ?? "unverified",
         birthYear: p.birth_year ?? "—",
         position: p.position || "—",
         foot: "—",

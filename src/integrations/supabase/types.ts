@@ -50,25 +50,99 @@ export type Database = {
         Row: {
           city: string
           created_at: string
+          document_url: string | null
           id: string
+          legal_status: string
           name: string
+          registration_number: string | null
+          rejection_reason: string | null
           verified: boolean
+          verified_at: string | null
+          verified_by: string | null
         }
         Insert: {
           city?: string
           created_at?: string
+          document_url?: string | null
           id?: string
+          legal_status?: string
           name: string
+          registration_number?: string | null
+          rejection_reason?: string | null
           verified?: boolean
+          verified_at?: string | null
+          verified_by?: string | null
         }
         Update: {
           city?: string
           created_at?: string
+          document_url?: string | null
           id?: string
+          legal_status?: string
           name?: string
+          registration_number?: string | null
+          rejection_reason?: string | null
           verified?: boolean
+          verified_at?: string | null
+          verified_by?: string | null
         }
         Relationships: []
+      }
+      coach_licenses: {
+        Row: {
+          coach_name: string
+          coach_user_id: string
+          club_id: string | null
+          created_at: string
+          expiry_date: string | null
+          id: string
+          issued_year: number
+          license_level: string
+          license_number: string
+          rejection_reason: string | null
+          status: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        Insert: {
+          coach_name: string
+          coach_user_id: string
+          club_id?: string | null
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          issued_year: number
+          license_level: string
+          license_number: string
+          rejection_reason?: string | null
+          status?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          coach_name?: string
+          coach_user_id?: string
+          club_id?: string | null
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          issued_year?: number
+          license_level?: string
+          license_number?: string
+          rejection_reason?: string | null
+          status?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_licenses_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       development_plans: {
         Row: {
@@ -1149,6 +1223,14 @@ export type Database = {
       check_in_player: {
         Args: { _code: string; _match_id: string; _method?: string }
         Returns: Json
+      }
+      review_club_verification: {
+        Args: { p_club_id: string; p_reason?: string | null; p_status: string }
+        Returns: undefined
+      }
+      review_coach_license: {
+        Args: { p_license_id: string; p_reason?: string | null; p_status: string }
+        Returns: undefined
       }
       get_player_career_stats: {
         Args: { p_player_id: string }

@@ -13,6 +13,7 @@ export const player = {
   organization: "SSB Garuda Muda",
   city: "Makassar, Sulawesi Selatan",
   verified: true,
+  legalStatus: "verified",
   guardian: "Sari Wulandari",
   stats: { matches: 34, minutes: 1840, goals: 9, assists: 14, attendance: 94 },
 };
