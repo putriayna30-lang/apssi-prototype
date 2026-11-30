@@ -99,6 +99,13 @@
       "when": 1796027426988,
       "tag": "0013_phase3_discipline_and_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796028296787,
+      "tag": "0014_restrict_player_certificates_read",
+      "breakpoints": true
     }
   ]
 }
