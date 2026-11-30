@@ -10,6 +10,62 @@ type Table<Row, Insert, Update> = {
 };
 
 type AddedTables = {
+  tournament_rules: Table<
+    {
+      id: string;
+      tournament_id: string;
+      yellow_card_fine: number;
+      red_card_fine: number;
+      two_yellow_fine: number;
+      enforce_fine_suspension: boolean;
+      payment_deadline_type: string;
+      bank_name: string | null;
+      bank_account_number: string | null;
+      bank_account_holder: string | null;
+      qris_image_url: string | null;
+      contact_whatsapp: string | null;
+      half_duration_minutes: number;
+      extra_rules: Record<string, unknown> | null;
+      created_at: string;
+      updated_at: string;
+    },
+    {
+      id?: string;
+      tournament_id: string;
+      yellow_card_fine?: number;
+      red_card_fine?: number;
+      two_yellow_fine?: number;
+      enforce_fine_suspension?: boolean;
+      payment_deadline_type?: string;
+      bank_name?: string | null;
+      bank_account_number?: string | null;
+      bank_account_holder?: string | null;
+      qris_image_url?: string | null;
+      contact_whatsapp?: string | null;
+      half_duration_minutes?: number;
+      extra_rules?: Record<string, unknown> | null;
+      created_at?: string;
+      updated_at?: string;
+    },
+    {
+      id?: string;
+      tournament_id?: string;
+      yellow_card_fine?: number;
+      red_card_fine?: number;
+      two_yellow_fine?: number;
+      enforce_fine_suspension?: boolean;
+      payment_deadline_type?: string;
+      bank_name?: string | null;
+      bank_account_number?: string | null;
+      bank_account_holder?: string | null;
+      qris_image_url?: string | null;
+      contact_whatsapp?: string | null;
+      half_duration_minutes?: number;
+      extra_rules?: Record<string, unknown> | null;
+      created_at?: string;
+      updated_at?: string;
+    }
+  >;
   apssi_chapters: Table<
     {
       id: string;

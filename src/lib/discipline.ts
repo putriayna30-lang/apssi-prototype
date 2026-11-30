@@ -68,13 +68,11 @@ export function isBlockingSanction(
 ) {
   return (
     isDisciplinarySanctionActive(sanction, today) &&
-    (
-      sanction.sanction_type === "skorsing_sementara" ||
+    (sanction.sanction_type === "skorsing_sementara" ||
       sanction.sanction_type === "banned_permanen" ||
       (sanction.target_type === "club" &&
         (sanction.violation_category === "pencurian_umur" ||
-          sanction.violation_category === "pemalsuan_dokumen"))
-    )
+          sanction.violation_category === "pemalsuan_dokumen")))
   );
 }
 
@@ -91,7 +89,9 @@ export async function fetchActiveSanctions(filter?: {
 }) {
   let query = supabase
     .from("disciplinary_sanctions")
-    .select("id, target_type, target_id, target_name, issuer_org, violation_category, sanction_type, sk_decision_number, start_date, end_date, status, reason, revoke_reason, created_by, created_at, updated_at")
+    .select(
+      "id, target_type, target_id, target_name, issuer_org, violation_category, sanction_type, sk_decision_number, start_date, end_date, status, reason, revoke_reason, created_by, created_at, updated_at",
+    )
     .eq("status", filter?.status ?? "active")
     .order("created_at", { ascending: false });
   if (filter?.targetType) query = query.eq("target_type", filter.targetType);
@@ -103,20 +103,25 @@ export async function fetchActiveSanctions(filter?: {
   return data;
 }
 
-export async function checkEntityBan(targetType: SanctionTargetType, targetId: string): Promise<EntityBanStatus> {
+export async function checkEntityBan(
+  targetType: SanctionTargetType,
+  targetId: string,
+): Promise<EntityBanStatus> {
   const { data, error } = await supabase.rpc("check_entity_ban_status", {
     p_target_type: targetType,
     p_target_id: targetId,
   });
   if (error) throw error;
   const status = data?.[0];
-  return status ?? {
-    is_banned: false,
-    sanction_type: null,
-    sk_decision_number: null,
-    violation_category: null,
-    end_date: null,
-  };
+  return (
+    status ?? {
+      is_banned: false,
+      sanction_type: null,
+      sk_decision_number: null,
+      violation_category: null,
+      end_date: null,
+    }
+  );
 }
 
 export async function issueSanction(input: SanctionInput) {
@@ -154,17 +159,48 @@ export type MatchCardHistory = {
   cards: MatchCardEvent["eventType"][];
 };
 
+export type SuspensionReason = "red_card" | "two_yellow_cards" | "unpaid_card_fine" | null;
+
+export type PlayerSuspensionStatus = {
+  suspended: boolean;
+  reason: SuspensionReason;
+  yellow_cards: number;
+  red_cards: number;
+  has_unpaid_fines: boolean;
+  unpaid_fine_amount: number;
+  unpaid_fine_count: number;
+};
+
+export type CardFineRecord = {
+  amount: number;
+  status: "pending" | "paid";
+};
+
 export function calculateCardAccumulation(events: MatchCardEvent[]) {
-  return events.reduce((result, event) => {
-    if (event.eventType === "yellow_card") result.yellow += 1;
-    if (event.eventType === "red_card") result.red += 1;
-    return result;
-  }, { yellow: 0, red: 0 });
+  return events.reduce(
+    (result, event) => {
+      if (event.eventType === "yellow_card") result.yellow += 1;
+      if (event.eventType === "red_card") result.red += 1;
+      return result;
+    },
+    { yellow: 0, red: 0 },
+  );
 }
 
 export function isPlayerSuspended(history: MatchCardHistory[], currentMatchIndex: number) {
+  return calculatePlayerSuspensionStatus(history, currentMatchIndex, [], false).suspended;
+}
+
+export function calculatePlayerSuspensionStatus(
+  history: MatchCardHistory[],
+  currentMatchIndex: number,
+  cardFines: CardFineRecord[] = [],
+  enforceFineSuspension = true,
+): PlayerSuspensionStatus {
   let yellow = 0;
+  let red = 0;
   let suspendedMatches = 0;
+  let cardReason: SuspensionReason = null;
 
   for (let index = 0; index < Math.min(currentMatchIndex, history.length); index += 1) {
     if (suspendedMatches > 0) {
@@ -174,8 +210,10 @@ export function isPlayerSuspended(history: MatchCardHistory[], currentMatchIndex
 
     const cards = history[index]?.cards ?? [];
     if (cards.includes("red_card")) {
+      red += cards.filter((card) => card === "red_card").length;
       yellow = 0;
       suspendedMatches = 1;
+      cardReason = "red_card";
       continue;
     }
 
@@ -184,10 +222,25 @@ export function isPlayerSuspended(history: MatchCardHistory[], currentMatchIndex
     if (yellow >= 2) {
       yellow = 0;
       suspendedMatches = 1;
+      cardReason = "two_yellow_cards";
     }
   }
 
-  return suspendedMatches > 0;
+  const pendingFines = cardFines.filter((fine) => fine.status === "pending");
+  const hasUnpaidFines = pendingFines.length > 0;
+  const unpaidFineAmount = pendingFines.reduce((total, fine) => total + fine.amount, 0);
+  const suspendedByCards = suspendedMatches > 0;
+  const suspendedByFines = !suspendedByCards && enforceFineSuspension && hasUnpaidFines;
+
+  return {
+    suspended: suspendedByCards || suspendedByFines,
+    reason: suspendedByCards ? cardReason : suspendedByFines ? "unpaid_card_fine" : null,
+    yellow_cards: yellow,
+    red_cards: red,
+    has_unpaid_fines: hasUnpaidFines,
+    unpaid_fine_amount: unpaidFineAmount,
+    unpaid_fine_count: pendingFines.length,
+  };
 }
 
 export function generateCertificateNumber(tournamentSlug: string, footballId: string) {
@@ -196,6 +249,9 @@ export function generateCertificateNumber(tournamentSlug: string, footballId: st
     .replace(/[^a-zA-Z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .toUpperCase();
-  const playerCode = footballId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase();
+  const playerCode = footballId
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(0, 8)
+    .toUpperCase();
   return `CERT-${tournamentCode}-${playerCode}`;
 }
