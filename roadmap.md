@@ -27,3 +27,7 @@
 - [x] Parent (/parent) and player (/player) portals show real raport, attendance, check-ins and journey for linked accounts.
 - [ ] Link real parent/player accounts to players (waiting for the account emails).
 - [ ] Restrict coaches/organizers to their own SSB's players (needs staff-to-SSB assignment).
+
+## KTA Digital APSSI — desain
+- [x] Integrate official logo and shared two-sided KTA in coach/APSSI portals.
+- [x] Verify mobile/desktop rendering and PNG/two-page PDF downloads; signed-in test account without membership shows no sample card.

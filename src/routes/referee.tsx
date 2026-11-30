@@ -89,7 +89,7 @@ function RefereePage() {
   const pendingReports = matches.filter(
     (match: any) => match.status === "completed" && !match.match_report_submitted_at,
   ).length;
-  const displayName = license?.referee_name || userQ.data.user_metadata?.full_name || userQ.data.email || "Wasit";
+  const displayName = license?.referee_name || userQ.data.user_metadata?.["full_name"] || userQ.data.email || "Wasit";
 
   return (
     <div>

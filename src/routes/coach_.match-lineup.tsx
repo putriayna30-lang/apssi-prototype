@@ -330,7 +330,7 @@ function MatchLineupPage() {
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       <Pill tone={notice.tone}>{notice.label}</Pill>
                       {notice.showPaymentLink && (
-                        <Link to="/payments" className="text-xs font-semibold underline">
+                        <Link to="/payments" search={{ invoiceId: undefined }} className="text-xs font-semibold underline">
                           Lihat Tagihan
                         </Link>
                       )}

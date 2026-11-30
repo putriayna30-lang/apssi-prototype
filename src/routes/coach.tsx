@@ -20,6 +20,7 @@ import {
 } from "@/components/kit";
 import { coach, roster, sessionPlan } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { CoachApssiKta } from "@/components/coach-apssi-kta";
 
 export const Route = createFileRoute("/coach")({
   head: () => ({
@@ -56,6 +57,8 @@ function CoachPage() {
           SSB Garuda Muda · {coach.teams.join(", ")}
         </p>
       </PageHeader>
+
+      <CoachApssiKta />
 
       <div className="grid grid-cols-3 gap-3">
         <Stat label="Tim" value={coach.teams.length} />

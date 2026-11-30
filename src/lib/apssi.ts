@@ -210,7 +210,7 @@ export type CoachDirectoryFilters = {
 };
 
 export function filterApssiChapters<T extends { level: string }>(
-  chapters: T[],
+  chapters: readonly T[],
   level: ApssiChapterLevel,
 ) {
   return chapters.filter((chapter) => chapter.level === level);

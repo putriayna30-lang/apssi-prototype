@@ -158,7 +158,7 @@ function VerificationPage() {
       toast.success(variables.status === "verified" ? `${title} disetujui` : `${title} ditolak`);
       setRejecting(null);
       setReason("");
-      invalidateQueues(queryClient);
+      invalidateQueues();
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Verifikasi gagal disimpan."),
   });
@@ -169,7 +169,7 @@ function VerificationPage() {
       toast.success(`${variables.tournament.name} mendapat izin turnamen`);
       setSanctioning(null);
       setSanctionNumber("");
-      invalidateQueues(queryClient);
+      invalidateQueues();
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Izin turnamen gagal disimpan."),
   });

@@ -78,9 +78,19 @@
   --shadow-card: var(--shadow-card);
   --shadow-lift: var(--shadow-lift);
   --shadow-passport: var(--shadow-passport);
+  --color-kta-ink: var(--kta-ink);
+  --color-kta-gold: var(--kta-gold);
+  --color-kta-paper: var(--kta-paper);
 }
 
 :root {
+  --kta-ink: #171918;
+  --kta-gold: #d5b878;
+  --kta-paper: #faf8f1;
+  --kta-muted: #b4b7ae;
+  --kta-line: #64563b;
+  --kta-portrait: #282c28;
+  --kta-shadow: 0 16px 35px -20px #17191880;
   --radius: 1rem;
 
   --background: oklch(0.972 0.01 95);
@@ -240,4 +250,346 @@
 
 @utility animate-live {
   animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+.kta-viewer {
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+}
+.kta-visible-face {
+  animation: rise 0.25s ease both;
+}
+.apssi-kta {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  aspect-ratio: 85.6 / 53.98;
+  padding: 4%;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--kta-line);
+  background: var(--kta-ink);
+  color: var(--kta-paper);
+  box-shadow: var(--kta-shadow);
+  letter-spacing: 0;
+}
+.kta-watermark {
+  position: absolute;
+  width: 44%;
+  height: 86%;
+  object-fit: contain;
+  right: -7%;
+  top: 10%;
+  opacity: 0.055;
+  pointer-events: none;
+}
+.kta-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  min-height: 52px;
+}
+.kta-logo {
+  width: 52px;
+  height: 57px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.kta-brand {
+  min-width: 0;
+  flex: 1;
+}
+.kta-brand strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 27px;
+  line-height: 1;
+  color: var(--kta-gold);
+}
+.kta-brand span {
+  display: block;
+  font-size: 8px;
+  line-height: 1.45;
+  margin-top: 5px;
+}
+.kta-region {
+  font-size: 9px;
+  line-height: 1.5;
+  text-align: right;
+  color: var(--kta-gold);
+}
+.kta-rule {
+  height: 1px;
+  flex-shrink: 0;
+  background: var(--kta-line);
+  margin-top: 13px;
+}
+.kta-front-content {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 0;
+}
+.kta-portrait {
+  width: 80px;
+  height: 101px;
+  border: 1px solid var(--kta-line);
+  border-radius: 4px;
+  background: var(--kta-portrait);
+  color: var(--kta-gold);
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.kta-portrait svg {
+  width: 33px;
+  height: 33px;
+  stroke-width: 1;
+}
+.kta-portrait span {
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+.kta-identity {
+  min-width: 0;
+  flex: 1;
+}
+.kta-overline {
+  font-size: 8px;
+  color: var(--kta-gold);
+}
+.kta-identity h3 {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.12;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.kta-number {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+  color: var(--kta-muted);
+}
+.kta-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-top: 15px;
+}
+.kta-fields span {
+  display: block;
+  font-size: 7px;
+  color: var(--kta-gold);
+}
+.kta-fields strong {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.kta-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--kta-line);
+  padding-top: 10px;
+  position: relative;
+  font-size: 8px;
+  color: var(--kta-gold);
+}
+.kta-status {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.kta-status svg {
+  width: 12px;
+  height: 12px;
+}
+.kta-back-content {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 20px;
+  position: relative;
+  padding: 12px 0;
+  min-height: 0;
+}
+.kta-verification {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 110px;
+  flex-shrink: 0;
+  gap: 8px;
+  color: var(--kta-gold);
+}
+.kta-verification svg {
+  width: 88px;
+  height: 88px;
+  background: var(--kta-paper);
+  color: var(--kta-ink);
+  padding: 6px;
+  border-radius: 3px;
+}
+.kta-verification span {
+  font-size: 8px;
+}
+.kta-back-text {
+  flex: 1;
+  min-width: 0;
+}
+.kta-back-text h3 {
+  color: var(--kta-gold);
+  font-size: 11px;
+}
+.kta-back-text > p {
+  font-size: 10px;
+  margin-top: 3px;
+}
+.kta-back-text dl {
+  margin-top: 10px;
+  font-size: 10px;
+}
+.kta-back-text dt {
+  font-size: 8px;
+  color: var(--kta-muted);
+}
+.kta-back-text dd {
+  margin: 2px 0 6px;
+  overflow-wrap: anywhere;
+}
+.kta-back-text .kta-disclaimer {
+  color: var(--kta-muted);
+  font-size: 8px;
+  line-height: 1.4;
+}
+.kta-export {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 720px;
+  pointer-events: none;
+}
+.kta-export > div {
+  width: 720px;
+}
+@container (max-width: 420px) {
+  .kta-header {
+    gap: 8px;
+    min-height: 37px;
+  }
+  .kta-logo {
+    width: 36px;
+    height: 40px;
+  }
+  .kta-brand strong {
+    font-size: 21px;
+  }
+  .kta-brand span {
+    font-size: 6px;
+    margin-top: 3px;
+  }
+  .kta-region {
+    font-size: 7px;
+  }
+  .kta-rule {
+    margin-top: 8px;
+  }
+  .kta-front-content {
+    gap: 11px;
+    padding: 8px 0;
+  }
+  .kta-portrait {
+    width: 56px;
+    height: 75px;
+    gap: 4px;
+  }
+  .kta-portrait svg {
+    width: 25px;
+    height: 25px;
+  }
+  .kta-identity h3 {
+    font-size: 17px;
+    margin-top: 4px;
+  }
+  .kta-overline {
+    font-size: 6px;
+  }
+  .kta-number {
+    font-size: 8px;
+    margin-top: 4px;
+  }
+  .kta-fields {
+    margin-top: 8px;
+    gap: 8px;
+  }
+  .kta-fields span {
+    font-size: 6px;
+  }
+  .kta-fields strong {
+    font-size: 8px;
+  }
+  .kta-footer {
+    padding-top: 6px;
+    font-size: 6px;
+  }
+  .kta-status svg {
+    width: 10px;
+    height: 10px;
+  }
+  .kta-back-content {
+    gap: 10px;
+    padding: 8px 0;
+  }
+  .kta-verification {
+    width: 68px;
+    gap: 5px;
+  }
+  .kta-verification svg {
+    width: 64px;
+    height: 64px;
+    padding: 4px;
+  }
+  .kta-verification span {
+    font-size: 6px;
+  }
+  .kta-back-text h3 {
+    font-size: 8px;
+  }
+  .kta-back-text > p,
+  .kta-back-text dl {
+    font-size: 8px;
+  }
+  .kta-back-text dl {
+    margin-top: 5px;
+  }
+  .kta-back-text dt,
+  .kta-back-text .kta-disclaimer {
+    font-size: 6px;
+  }
+  .kta-back-text dd {
+    margin: 1px 0 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kta-visible-face {
+    animation: none;
+  }
 }

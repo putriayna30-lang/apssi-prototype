@@ -22,7 +22,7 @@ import {
 
 export const Route = createFileRoute("/payments")({
   validateSearch: (search: Record<string, unknown>) => ({
-    invoiceId: typeof search.invoiceId === "string" ? search.invoiceId : undefined,
+    invoiceId: typeof search["invoiceId"] === "string" ? search["invoiceId"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -182,7 +182,7 @@ function PaymentsPage() {
         invoiceId: selectedInvoice.id,
         amount: selectedInvoice.amount,
         method,
-        proofUrl,
+        ...(proofUrl ? { proofUrl } : {}),
         notes,
       });
       return { invoice: selectedInvoice, paymentId };

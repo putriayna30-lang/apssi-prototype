@@ -129,7 +129,7 @@ function SsbTournamentsPage() {
   if (membershipsQ.isError || tournamentsQ.isError) {
     return <p className="text-sm text-destructive">Data pendaftaran gagal dimuat.</p>;
   }
-  if (!memberships.length) {
+  if (!activeMembership) {
     return (
       <Panel className="mx-auto max-w-lg">
         <div className="flex gap-3 text-sm">
@@ -139,7 +139,7 @@ function SsbTournamentsPage() {
       </Panel>
     );
   }
-  if (!tournaments.length) {
+  if (!tournament) {
     return (
       <div>
         <PageHeader eyebrow="Kompetisi" title="Belum ada pendaftaran terbuka" />

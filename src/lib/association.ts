@@ -98,7 +98,7 @@ async function reviewClub(clubId: string, status: "verified" | "rejected", reaso
   const { error } = await supabase.rpc("review_club_verification", {
     p_club_id: clubId,
     p_status: status,
-    p_reason: reason ?? null,
+    ...(reason === undefined ? {} : { p_reason: reason }),
   });
   if (error) throw error;
 }
@@ -109,7 +109,7 @@ async function reviewCoachLicense(licenseId: string, status: "verified" | "rejec
   const { error } = await supabase.rpc("review_coach_license", {
     p_license_id: licenseId,
     p_status: status,
-    p_reason: reason ?? null,
+    ...(reason === undefined ? {} : { p_reason: reason }),
   });
   if (error) throw error;
 }
@@ -133,8 +133,8 @@ async function reviewTournamentSanction(
   const { error } = await supabase.rpc("review_tournament_sanction", {
     p_tournament_id: tournamentId,
     p_status: status,
-    p_sanction_number: sanctionNumber?.trim() ?? null,
-    p_reason: reason?.trim() ?? null,
+    ...(sanctionNumber === undefined ? {} : { p_sanction_number: sanctionNumber.trim() }),
+    ...(reason === undefined ? {} : { p_reason: reason.trim() }),
   });
   if (error) throw error;
 }
@@ -149,7 +149,7 @@ async function reviewRefereeLicense(
   const { error } = await supabase.rpc("review_referee_license", {
     p_license_id: licenseId,
     p_status: status,
-    p_reason: reason?.trim() ?? null,
+    ...(reason === undefined ? {} : { p_reason: reason.trim() }),
   });
   if (error) throw error;
 }

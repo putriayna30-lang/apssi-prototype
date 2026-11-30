@@ -3,6 +3,16 @@ import { disciplineSupabase as supabase } from "@/integrations/supabase/discipli
 export type SanctionTargetType = "coach" | "club";
 export type SanctionType = "teguran" | "denda" | "skorsing_sementara" | "banned_permanen";
 
+function parseSanctionType(value: string): SanctionType {
+  if (value === "teguran" || value === "denda" || value === "skorsing_sementara" || value === "banned_permanen") return value;
+  throw new Error("Jenis sanksi tidak dikenali.");
+}
+
+function parseSanctionTarget(value: string): SanctionTargetType {
+  if (value === "coach" || value === "club") return value;
+  throw new Error("Target sanksi tidak dikenali.");
+}
+
 export type ActiveSanction = {
   id: string;
   target_type: SanctionTargetType;
@@ -116,7 +126,7 @@ export async function fetchActiveSanctions(filter?: {
   }
   const { data, error } = await query;
   if (error) throw error;
-  return data;
+  return data.map((row): ActiveSanction => ({ ...row, target_type: parseSanctionTarget(row.target_type), sanction_type: parseSanctionType(row.sanction_type) }));
 }
 
 export async function checkEntityBan(
@@ -130,7 +140,7 @@ export async function checkEntityBan(
   if (error) throw error;
   const status = data?.[0];
   return (
-    status ?? {
+    status ? { ...status, sanction_type: status.sanction_type === null ? null : parseSanctionType(status.sanction_type) } : {
       is_banned: false,
       sanction_type: null,
       sk_decision_number: null,
@@ -150,7 +160,7 @@ export async function issueSanction(input: SanctionInput) {
     p_sanction_type: input.sanctionType,
     p_sk_decision_number: input.skDecisionNumber,
     p_reason: input.reason,
-    p_end_date: input.endDate ?? null,
+    ...(input.endDate == null ? {} : { p_end_date: input.endDate }),
   });
   if (error) throw error;
   return data;

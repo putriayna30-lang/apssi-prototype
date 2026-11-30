@@ -4,6 +4,9 @@ import { useState, type FormEvent } from "react";
 import { Building2, MapPinned, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
+import { ApssiKtaCard } from "@/components/apssi-kta-card";
+import { CoachApssiKta } from "@/components/coach-apssi-kta";
+import { toApssiKta } from "@/lib/apssi-kta";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +45,14 @@ export const Route = createFileRoute("/apssi")({
         content:
           "Struktur wilayah, direktori pelatih, KTA, dan Komisi Disiplin APSSI Sulawesi Selatan.",
       },
+      { property: "og:title", content: "APSSI Sulawesi Selatan · BolaID" },
+      {
+        property: "og:description",
+        content:
+          "Struktur APSSI Provinsi dan Kab/Kota, KTA digital pelatih, dan Komisi Disiplin Sulawesi Selatan.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: ApssiPortal,
@@ -94,7 +105,7 @@ function ApssiPortal() {
     enabled: !!userQ.data,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("has_role", {
-        _user_id: userQ.data!.id,
+        _user_id: userQ.data?.id ?? "",
         _role: "admin",
       });
       if (error) throw error;
@@ -112,7 +123,7 @@ function ApssiPortal() {
     queryKey: ["apssi-active-sanctions"],
     queryFn: () => fetchActiveSanctions(),
   });
-  const chapters = chaptersQ.data?.length ? chaptersQ.data : southSulawesiApssiChapters;
+  const chapters: ReadonlyArray<{ id?: string; code: string; name: string; level: string }> = chaptersQ.data?.length ? chaptersQ.data : southSulawesiApssiChapters;
   const districts = filterApssiChapters(chapters, "kab_kota");
   const province = chapters.find((chapter) => chapter.level === "provinsi");
   const profiles = profilesQ.data ?? [];
@@ -145,7 +156,7 @@ function ApssiPortal() {
               ["discipline", "Komisi Disiplin (Komdis)"],
             ] as const
           ).map(([id, label]) => (
-            <button
+            <Btn
               key={id}
               type="button"
               role="tab"
@@ -158,7 +169,7 @@ function ApssiPortal() {
               }`}
             >
               {label}
-            </button>
+            </Btn>
           ))}
         </div>
       </header>
@@ -220,7 +231,7 @@ function ApssiPortal() {
                 </div>
                 <span className="shrink-0 text-right">
                   <span className="block font-display text-lg font-bold tabular">
-                    {admin ? (countsByChapter.get(chapter.id) ?? 0) : "—"}
+                    {admin ? (chapter.id ? countsByChapter.get(chapter.id) ?? 0 : 0) : "—"}
                   </span>
                   <span className="block text-[10px] text-muted-foreground">pelatih</span>
                 </span>
@@ -264,7 +275,7 @@ function CoachDirectory({
 }: {
   admin: boolean;
   profiles: CoachApssiProfile[];
-  chapters: Array<{ id?: string; code: string; name: string; level: string }>;
+  chapters: ReadonlyArray<{ id?: string; code: string; name: string; level: string }>;
   sanctions: ActiveSanction[];
   loading: boolean;
   failed: boolean;
@@ -272,6 +283,7 @@ function CoachDirectory({
   const [chapterId, setChapterId] = useState("");
   const [licenseLevel, setLicenseLevel] = useState("");
   const [query, setQuery] = useState("");
+  const [selectedKta, setSelectedKta] = useState<CoachApssiProfile | null>(null);
   const shown = filterCoachApssiProfiles(profiles, { chapterId, licenseLevel, query });
   const sanctionedIds = new Set(
     sanctions
@@ -282,6 +294,7 @@ function CoachDirectory({
   return (
     <section className="pt-5" role="tabpanel" aria-label="Direktori Pelatih & KTA">
       <SectionTitle title="Direktori Pelatih & KTA" eyebrow="Keanggotaan APSSI" />
+      <CoachApssiKta />
       {!admin ? (
         <AdminNotice />
       ) : (
@@ -387,7 +400,16 @@ function CoachDirectory({
                             <span className="ml-1 text-xs text-warning">· Verifikasi</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs">{profile.kta_number ?? "—"}</td>
+                        <td className="px-4 py-3">
+                          <Btn
+                            variant="outline"
+                            size="sm"
+                            className="rounded-md"
+                            onClick={() => setSelectedKta(profile)}
+                          >
+                            Lihat KTA
+                          </Btn>
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-1.5">
                             <Pill
@@ -423,6 +445,28 @@ function CoachDirectory({
           )}
         </>
       )}
+      <Dialog
+        open={selectedKta !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedKta(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>KTA Digital APSSI</DialogTitle>
+            <DialogDescription>{selectedKta?.full_name}</DialogDescription>
+          </DialogHeader>
+          {selectedKta && (
+            <ApssiKtaCard
+              details={toApssiKta(
+                selectedKta,
+                chapters.find((chapter) => chapter.id === selectedKta.chapter_id)?.name ??
+                  "Wilayah belum tercatat",
+              )}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

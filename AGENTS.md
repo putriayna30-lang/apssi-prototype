@@ -59,3 +59,5 @@ use the editor.
 - SSBs live in `public.clubs`; `players.club_id` and `training_sessions.club_id` are filled from `team` by a trigger, so existing writers that only set `team` stay correct.
 - Parent and player portals read real data only through `public.player_links` (relation `parent`/`self`, assigned by admins, no client writes) via `is_linked_to_*` security-definer helpers; unlinked or signed-out visitors see the labelled demo fixtures.
 - Schema changes made in `supabase/migrations/` (private Supabase via Copilot) must also be applied to Lovable Cloud through the Lovable migration tool (recorded in `drizzle/migrations/`); otherwise generated types drift and the preview breaks.
+- Render APSSI membership cards through one shared two-sided component and export only in the browser; this keeps coach/admin cards consistent and avoids server-only dependencies.
+- KTA design previews are explicitly labelled and never fabricate verification tokens, expiry dates, or membership; production QR requires a separately issued random token.
