@@ -19,7 +19,7 @@ export function getSuspensionNotice(status: PlayerSuspensionStatus | undefined) 
     if (status.reason === "unpaid_card_fine") {
       return {
         tone: "danger" as const,
-        label: `Tersuspensi (Denda Rp${status.unpaid_fine_amount.toLocaleString("id-ID")} belum lunas)`,
+        label: `Tersuspensi (Denda Rp${status.unpaid_fine_amount.toLocaleString("id-ID")} telah jatuh tempo)`,
         showPaymentLink: true,
       };
     }
@@ -51,9 +51,7 @@ export function getSuspensionNotice(status: PlayerSuspensionStatus | undefined) 
   if (status.has_unpaid_fines) {
     return {
       tone: "warning" as const,
-      label: unpaidFineNotice
-        ? `Ada ${unpaidFineNotice[0].toLowerCase()}${unpaidFineNotice.slice(1)}`
-        : "Ada denda kartu tertunda",
+      label: `Ada denda kartu tertunda Rp${status.unpaid_fine_amount.toLocaleString("id-ID")} (belum jatuh tempo)`,
       showPaymentLink: true,
     };
   }

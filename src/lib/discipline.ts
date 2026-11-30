@@ -169,11 +169,17 @@ export type PlayerSuspensionStatus = {
   has_unpaid_fines: boolean;
   unpaid_fine_amount: number;
   unpaid_fine_count: number;
+  has_overdue_fines?: boolean;
+  overdue_fine_amount?: number;
+  overdue_fine_count?: number;
 };
 
 export type CardFineRecord = {
   amount: number;
   status: "pending" | "paid";
+  dueDate?: string;
+  matchId?: string;
+  isOverdue?: boolean;
 };
 
 export function calculateCardAccumulation(events: MatchCardEvent[]) {
@@ -196,6 +202,7 @@ export function calculatePlayerSuspensionStatus(
   currentMatchIndex: number,
   cardFines: CardFineRecord[] = [],
   enforceFineSuspension = true,
+  options?: { evaluationDate?: string; targetMatchKickoff?: string },
 ): PlayerSuspensionStatus {
   let yellow = 0;
   let red = 0;
@@ -229,8 +236,16 @@ export function calculatePlayerSuspensionStatus(
   const pendingFines = cardFines.filter((fine) => fine.status === "pending");
   const hasUnpaidFines = pendingFines.length > 0;
   const unpaidFineAmount = pendingFines.reduce((total, fine) => total + fine.amount, 0);
+  const evaluationDate =
+    options?.evaluationDate ?? options?.targetMatchKickoff?.slice(0, 10);
+  const overdueFines = pendingFines.filter((fine) => {
+    if (typeof fine.isOverdue === "boolean") return fine.isOverdue;
+    if (fine.dueDate && evaluationDate) return fine.dueDate <= evaluationDate;
+    return true;
+  });
+  const overdueFineAmount = overdueFines.reduce((total, fine) => total + fine.amount, 0);
   const suspendedByCards = suspendedMatches > 0;
-  const suspendedByFines = !suspendedByCards && enforceFineSuspension && hasUnpaidFines;
+  const suspendedByFines = !suspendedByCards && enforceFineSuspension && overdueFines.length > 0;
 
   return {
     suspended: suspendedByCards || suspendedByFines,
@@ -240,6 +255,9 @@ export function calculatePlayerSuspensionStatus(
     has_unpaid_fines: hasUnpaidFines,
     unpaid_fine_amount: unpaidFineAmount,
     unpaid_fine_count: pendingFines.length,
+    has_overdue_fines: overdueFines.length > 0,
+    overdue_fine_amount: overdueFineAmount,
+    overdue_fine_count: overdueFines.length,
   };
 }
 

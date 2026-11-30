@@ -71,14 +71,14 @@ describe("lineup suspension enforcement", () => {
   it("formats strict suspension and pending fine notices", () => {
     expect(getSuspensionNotice(suspendedByFine)).toEqual({
       tone: "danger",
-      label: "Tersuspensi (Denda Rp150.000 belum lunas)",
+      label: "Tersuspensi (Denda Rp150.000 telah jatuh tempo)",
       showPaymentLink: true,
     });
     expect(
       getSuspensionNotice({ ...eligibleWithPaidFine, has_unpaid_fines: true }),
     ).toMatchObject({
       tone: "warning",
-      label: "Ada denda kartu tertunda",
+      label: "Ada denda kartu tertunda Rp0 (belum jatuh tempo)",
       showPaymentLink: true,
     });
     expect(

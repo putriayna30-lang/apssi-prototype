@@ -52,11 +52,22 @@ describe("tournament card fine lifecycle e2e", () => {
       { matchId: "match-1", cards: ["yellow_card"] },
     ];
     const player1Fines: CardFineRecord[] = [{ amount: 50_000, status: "pending" }];
-    const player2Fines: CardFineRecord[] = [{ amount: 25_000, status: "pending" }];
+    const player2Fines: CardFineRecord[] = [
+      {
+        amount: 25_000,
+        status: "pending",
+        dueDate: "2026-12-05",
+        matchId: "match-1",
+        isOverdue: false,
+      },
+    ];
     const player3Fines: CardFineRecord[] = [{ amount: 30_000, status: "pending" }];
 
     const player1Status = calculatePlayerSuspensionStatus(player1History, 1, player1Fines, true);
-    const player2Status = calculatePlayerSuspensionStatus(player2History, 1, player2Fines, false);
+    const player2Status = calculatePlayerSuspensionStatus(player2History, 1, player2Fines, true, {
+      evaluationDate: "2026-12-01",
+      targetMatchKickoff: "2026-12-05T10:00:00.000Z",
+    });
     const player3Status = calculatePlayerSuspensionStatus([], 0, player3Fines, true);
 
     expect(player1Status).toMatchObject({
@@ -69,6 +80,8 @@ describe("tournament card fine lifecycle e2e", () => {
       suspended: false,
       has_unpaid_fines: true,
       unpaid_fine_amount: 25_000,
+      has_overdue_fines: false,
+      overdue_fine_amount: 0,
     });
     expect(player3Status).toMatchObject({
       suspended: true,
@@ -111,11 +124,26 @@ describe("tournament card fine lifecycle e2e", () => {
     expect(player1Notice?.label).toContain("Denda kartu tertunda Rp50.000");
     expect(getSuspensionNotice(player2Status)).toMatchObject({
       tone: "warning",
-      label: "Ada denda kartu tertunda Rp25.000",
+      label: "Ada denda kartu tertunda Rp25.000 (belum jatuh tempo)",
     });
     expect(getSuspensionNotice(player3Status)).toMatchObject({
       tone: "danger",
-      label: "Tersuspensi (Denda Rp30.000 belum lunas)",
+      label: "Tersuspensi (Denda Rp30.000 telah jatuh tempo)",
+    });
+
+    const player2DueStatus = calculatePlayerSuspensionStatus(
+      player2History,
+      1,
+      [{ ...player2Fines[0], isOverdue: undefined }],
+      true,
+      { evaluationDate: "2026-12-05" },
+    );
+    expect(player2DueStatus).toMatchObject({
+      suspended: true,
+      reason: "unpaid_card_fine",
+      has_unpaid_fines: true,
+      has_overdue_fines: true,
+      overdue_fine_amount: 25_000,
     });
 
     player3Fines[0] = { amount: 30_000, status: "paid" };
@@ -152,7 +180,7 @@ describe("tournament card fine lifecycle e2e", () => {
     });
     expect(getSuspensionNotice(player3WarningStatus)).toMatchObject({
       tone: "warning",
-      label: "Ada denda kartu tertunda Rp30.000",
+      label: "Ada denda kartu tertunda Rp30.000 (belum jatuh tempo)",
     });
   });
 });
