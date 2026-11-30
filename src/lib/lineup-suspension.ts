@@ -10,6 +10,11 @@ type LineupPlayer = {
 export function getSuspensionNotice(status: PlayerSuspensionStatus | undefined) {
   if (!status) return null;
 
+  const unpaidFineNotice =
+    status.has_unpaid_fines && status.unpaid_fine_amount > 0
+      ? `Denda kartu tertunda Rp${status.unpaid_fine_amount.toLocaleString("id-ID")}`
+      : null;
+
   if (status.suspended) {
     if (status.reason === "unpaid_card_fine") {
       return {
@@ -21,14 +26,18 @@ export function getSuspensionNotice(status: PlayerSuspensionStatus | undefined) 
     if (status.reason === "two_yellow_cards") {
       return {
         tone: "danger" as const,
-        label: "Skorsing: Akumulasi 2 Kartu Kuning",
+        label: ["Skorsing: Akumulasi 2 Kartu Kuning", unpaidFineNotice]
+          .filter(Boolean)
+          .join(" · "),
         showPaymentLink: false,
       };
     }
     if (status.reason === "red_card") {
       return {
         tone: "danger" as const,
-        label: "Skorsing: Kartu Merah Langsung",
+        label: ["Skorsing: Kartu Merah Langsung", unpaidFineNotice]
+          .filter(Boolean)
+          .join(" · "),
         showPaymentLink: false,
       };
     }
@@ -42,7 +51,9 @@ export function getSuspensionNotice(status: PlayerSuspensionStatus | undefined) 
   if (status.has_unpaid_fines) {
     return {
       tone: "warning" as const,
-      label: "Ada denda kartu tertunda",
+      label: unpaidFineNotice
+        ? `Ada ${unpaidFineNotice[0].toLowerCase()}${unpaidFineNotice.slice(1)}`
+        : "Ada denda kartu tertunda",
       showPaymentLink: true,
     };
   }
