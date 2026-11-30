@@ -264,7 +264,21 @@ function RealParent({
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{invoice.title}</p>
                     <p className="text-xs text-muted-foreground">Rp{Number(invoice.amount).toLocaleString("id-ID")} · Jatuh tempo {new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}</p>
+                    {invoice.category === "denda_kartu" && (
+                      <p className="mt-1 text-xs font-semibold text-destructive">
+                        Denda Kartu Pertandingan (Wajib lunas sebelum laga berikutnya)
+                      </p>
+                    )}
                   </div>
+                  {invoice.category === "denda_kartu" && invoice.status === "pending" && (
+                    <Link
+                      to="/payments"
+                      search={{ invoiceId: invoice.id }}
+                      className="inline-flex h-9 items-center justify-center rounded-lg border px-3 text-xs font-semibold hover:bg-muted"
+                    >
+                      Bayar Denda
+                    </Link>
+                  )}
                   {invoice.status === "paid" ? (
                     <Pill tone="success">Lunas</Pill>
                   ) : overdue ? (

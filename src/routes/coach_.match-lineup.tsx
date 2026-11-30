@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { ShieldAlert } from "lucide-react";
@@ -6,6 +6,11 @@ import { Btn, PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { validateLineup, type LineupEntry } from "@/lib/lineup";
 import { checkEntityBan, type PlayerSuspensionStatus } from "@/lib/discipline";
+import {
+  findSuspendedLineupPlayer,
+  getSuspensionNotice,
+  suspensionReasonLabel,
+} from "@/lib/lineup-suspension";
 
 export const Route = createFileRoute("/coach_/match-lineup")({
   head: () => ({ meta: [{ title: "DSP Pertandingan · BolaID" }] }),
@@ -180,13 +185,18 @@ function MatchLineupPage() {
           `Pelatih diblokir oleh SK ${coachSanctionsQ.data.sk_decision_number ?? "tanpa nomor"}.`,
         );
       }
-      const suspendedPlayer = draft.find(
-        (row) => row.lineupType !== "substitute" && suspensionQ.data?.get(row.playerId)?.suspended,
-      );
-      if (suspendedPlayer)
+      if (suspensionQ.isLoading || suspensionQ.isError || !suspensionQ.data) {
         throw new Error(
-          `${suspendedPlayer.playerName} tersuspensi dan tidak boleh dipilih dalam DSP`,
+          "Status suspensi pemain belum dapat diverifikasi. Penyimpanan DSP ditahan.",
         );
+      }
+      const suspendedPlayer = findSuspendedLineupPlayer(draft, suspensionQ.data);
+      if (suspendedPlayer) {
+        const status = suspensionQ.data.get(suspendedPlayer.playerId);
+        throw new Error(
+          `${suspendedPlayer.playerName} sedang tersuspensi karena ${suspensionReasonLabel(status?.reason ?? null)} dan tidak dapat didaftarkan ke DSP.`,
+        );
+      }
       const active = draft.filter((row) => row.lineupType === "starter" || row.jerseyNumber > 0);
       const result = validateLineup(active);
       if (!result.valid) throw new Error(result.errors.join(". "));
@@ -299,13 +309,16 @@ function MatchLineupPage() {
       <Panel>
         <SectionTitle eyebrow={selectedTeam ?? "Tim"} title="Pilih starter dan cadangan" />
         <div className="space-y-2">
+          {suspensionQ.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Status suspensi pemain gagal dimuat. DSP tidak dapat disimpan sebelum pemeriksaan
+              berhasil.
+            </p>
+          )}
           {draft.map((row) => {
             const suspension = suspensionQ.data?.get(row.playerId);
             const suspended = suspension?.suspended ?? false;
-            const suspensionLabel =
-              suspension?.reason === "unpaid_card_fine"
-                ? "Tersuspensi (Denda Kartu Belum Lunas)"
-                : "Tersuspensi (Akumulasi Kartu)";
+            const notice = getSuspensionNotice(suspension);
             return (
               <div
                 key={row.playerId}
@@ -313,10 +326,15 @@ function MatchLineupPage() {
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{row.playerName}</p>
-                  {suspended && (
-                    <Pill tone="danger" className="mt-1">
-                      {suspensionLabel}
-                    </Pill>
+                  {notice && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <Pill tone={notice.tone}>{notice.label}</Pill>
+                      {notice.showPaymentLink && (
+                        <Link to="/payments" className="text-xs font-semibold underline">
+                          Lihat Tagihan
+                        </Link>
+                      )}
+                    </div>
                   )}
                 </div>
                 <select
@@ -371,6 +389,8 @@ function MatchLineupPage() {
           disabled={
             save.isPending ||
             !draft.length ||
+            suspensionQ.isLoading ||
+            suspensionQ.isError ||
             coachSanctionsQ.isLoading ||
             coachSanctionsQ.isError ||
             coachSanctionsQ.data?.is_banned === true

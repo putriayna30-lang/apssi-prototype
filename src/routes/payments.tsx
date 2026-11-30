@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Copy, Landmark, QrCode, Receipt, Upload, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -21,6 +21,9 @@ import {
 } from "@/lib/finance";
 
 export const Route = createFileRoute("/payments")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    invoiceId: typeof search.invoiceId === "string" ? search.invoiceId : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Tagihan & Pembayaran · BolaID" },
@@ -71,6 +74,7 @@ const previewInvoices: ParentInvoice[] = parentInvoices.map((invoice, index) => 
     clubs: { name: "SSB Garuda Muda" },
   },
 }));
+const emptyInvoices: ParentInvoice[] = [];
 
 const dateLabel = (value: string) =>
   new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
@@ -83,6 +87,7 @@ const paymentMethodLabel = (value: string) =>
   value === "qris" ? "QRIS" : value === "transfer" ? "Transfer bank" : "Tunai";
 
 function PaymentsPage() {
+  const search = Route.useSearch();
   const userId = useSessionUserId();
   const linkedPlayers = useLinkedPlayers(userId, "parent");
   const queryClient = useQueryClient();
@@ -111,7 +116,7 @@ function PaymentsPage() {
     enabled: !!userId && childList.length > 0,
     queryFn: () => fetchParentInvoices(userId!),
   });
-  const invoices = isPreview ? previewInvoices : (invoicesQ.data ?? []);
+  const invoices = isPreview ? previewInvoices : (invoicesQ.data ?? emptyInvoices);
   const activeInvoices = invoices.filter((invoice) => invoice.status === "pending");
   const paidInvoices = invoices.filter((invoice) => invoice.status === "paid");
   const paidInvoiceIds = paidInvoices.map((invoice) => invoice.id);
@@ -128,6 +133,15 @@ function PaymentsPage() {
   });
   const overview = calculatePaymentOverview(activeInvoices);
   const selectedInvoice = invoices.find((invoice) => invoice.id === openInvoiceId) ?? null;
+
+  useEffect(() => {
+    if (isPreview || !search.invoiceId) return;
+    const invoice = invoices.find((item) => item.id === search.invoiceId);
+    if (!invoice || invoice.status !== "pending") return;
+    setTab("active");
+    setMethod("qris");
+    setOpenInvoiceId(invoice.id);
+  }, [invoices, isPreview, search.invoiceId]);
 
   const paymentMutation = useMutation({
     mutationFn: async () => {

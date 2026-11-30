@@ -186,6 +186,7 @@ function FinancePage() {
 function RealFinancePage() {
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
+  const [invoiceFilter, setInvoiceFilter] = useState<"all" | "spp" | "denda_kartu" | "tournament">("all");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("spp");
   const [amount, setAmount] = useState("");
@@ -288,6 +289,9 @@ function RealFinancePage() {
   if (!membershipsQ.data?.length) return <Panel><SectionTitle eyebrow="Keuangan SSB" title="Akses staf belum aktif" /><p className="text-sm text-muted-foreground">Akun tidak terdaftar sebagai admin, owner, atau staf klub.</p></Panel>;
 
   const invoices = invoicesQ.data ?? [];
+  const filteredInvoices = invoiceFilter === "all"
+    ? invoices
+    : invoices.filter((invoice: any) => invoice.category === invoiceFilter);
   const summary = calculateInvoiceSummary(invoices);
   const formatRp = (value: number) => `Rp${value.toLocaleString("id-ID")}`;
 
@@ -322,15 +326,46 @@ function RealFinancePage() {
 
       <Panel className="mt-4">
         <SectionTitle eyebrow="Daftar" title="Tagihan pemain" />
+        <div role="group" aria-label="Filter kategori invoice" className="mb-3 flex flex-wrap gap-2">
+          {([
+            ["all", "Semua"],
+            ["spp", "SPP"],
+            ["denda_kartu", "Denda Kartu"],
+            ["tournament", "Turnamen"],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={invoiceFilter === value}
+              onClick={() => setInvoiceFilter(value)}
+              className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${invoiceFilter === value ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <ul className="divide-y">
-          {invoices.map((invoice: any) => (
+          {filteredInvoices.map((invoice: any) => (
             <li key={invoice.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0">
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{invoice.title}</p><p className="text-xs text-muted-foreground">{invoice.player?.full_name} · Jatuh tempo {new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}</p></div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{invoice.title}</p>
+                <p className="text-xs text-muted-foreground">{invoice.player?.full_name} · Jatuh tempo {new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}</p>
+                {invoice.category === "denda_kartu" && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <Pill tone="signal">Denda Kartu Turnamen</Pill>
+                    {invoice.status === "pending" && (
+                      <span className="text-xs font-semibold text-destructive">
+                        Berdampak pada susunan pemain (DSP)
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className="text-right"><p className="text-sm font-bold">{formatRp(invoice.amount)}</p><Pill tone={invoice.status === "paid" ? "success" : invoice.status === "cancelled" ? "neutral" : "warning"}>{invoice.status === "paid" ? "Lunas" : invoice.status === "cancelled" ? "Dibatalkan" : "Menunggu"}</Pill></div>
               {invoice.status === "pending" && <Btn size="sm" variant="outline" disabled={recordPayment.isPending} onClick={() => recordPayment.mutate(invoice)}>Catat Pembayaran</Btn>}
             </li>
           ))}
-          {!invoices.length && <p className="text-sm text-muted-foreground">Belum ada tagihan untuk klub ini.</p>}
+          {!filteredInvoices.length && <p className="text-sm text-muted-foreground">{invoices.length ? "Tidak ada tagihan pada kategori ini." : "Belum ada tagihan untuk klub ini."}</p>}
         </ul>
       </Panel>
     </div>

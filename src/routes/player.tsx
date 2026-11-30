@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Award, Share2, TrendingUp, Flag, GraduationCap, Shield, Trophy } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +18,9 @@ import {
   type JourneyStep,
 } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import type { PlayerSuspensionStatus } from "@/lib/discipline";
+import { getSuspensionNotice } from "@/lib/lineup-suspension";
 import {
   DemoNotice,
   JourneyPanel,
@@ -96,12 +101,95 @@ function PlayerPage() {
 function RealPlayer({ playerId }: { playerId: string }) {
   const [tab, setTab] = useState<"journey" | "dev">("journey");
   const rec = usePlayerRecord(playerId);
+  const eligibilityQ = useQuery({
+    queryKey: ["player-competition-status", playerId, rec.data?.player.club_id],
+    enabled: !!rec.data,
+    queryFn: async () => {
+      const playerRecord = rec.data?.player;
+      if (!playerRecord) throw new Error("Data pemain tidak tersedia");
+      const teamName = playerRecord.clubs?.name ?? playerRecord.team;
+      const [matchesResult, finesResult] = await Promise.all([
+        supabase
+          .from("matches")
+          .select("id, kickoff_at, home_team, away_team, tournament_name")
+          .or(`home_team.eq.${teamName},away_team.eq.${teamName}`)
+          .gte("kickoff_at", new Date().toISOString())
+          .order("kickoff_at")
+          .limit(1),
+        supabase
+          .from("invoices")
+          .select("id, amount")
+          .eq("player_id", playerId)
+          .eq("category", "denda_kartu")
+          .eq("status", "pending"),
+      ]);
+      if (matchesResult.error) throw matchesResult.error;
+      if (finesResult.error) throw finesResult.error;
+
+      const nextMatch = matchesResult.data?.[0] ?? null;
+      let status: PlayerSuspensionStatus | null = null;
+      if (nextMatch) {
+        const { data, error } = await (supabase as any).rpc("get_player_suspension_status", {
+          p_match_id: nextMatch.id,
+          p_player_id: playerId,
+        });
+        if (error) throw error;
+        status = data as PlayerSuspensionStatus;
+      }
+
+      return {
+        nextMatch,
+        status,
+        pendingFines: (finesResult.data ?? []).map((fine) => ({
+          id: fine.id,
+          amount: Number(fine.amount),
+        })),
+      };
+    },
+  });
   if (rec.isLoading) return <p className="text-sm text-muted-foreground">Memuat passport…</p>;
   if (!rec.data) return <p className="text-sm text-destructive">Data pemain tidak dapat dimuat.</p>;
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[400px_1fr] lg:items-start lg:gap-8">
       <div className="space-y-4 lg:sticky lg:top-10">
         <PassportFromRecord rec={rec.data} />
+        <Panel>
+          <SectionTitle eyebrow="Kompetisi" title="Kelayakan bertanding" />
+          {eligibilityQ.isLoading ? (
+            <p className="text-sm text-muted-foreground">Memeriksa status sanksi dan denda…</p>
+          ) : eligibilityQ.isError ? (
+            <p role="alert" className="text-sm text-destructive">Status kelayakan gagal diverifikasi.</p>
+          ) : eligibilityQ.data ? (
+            <div className="space-y-2">
+              {eligibilityQ.data.status?.suspended ? (
+                <Pill tone="danger">
+                  {getSuspensionNotice(eligibilityQ.data.status)?.label}
+                </Pill>
+              ) : eligibilityQ.data.pendingFines.length ? (
+                <Pill tone="warning">Ada denda kartu tertunda</Pill>
+              ) : eligibilityQ.data.status ? (
+                <Pill tone="success">Layak bertanding</Pill>
+              ) : (
+                <Pill tone="neutral">Belum ada laga kompetisi berikutnya</Pill>
+              )}
+              {eligibilityQ.data.nextMatch && (
+                <p className="text-xs text-muted-foreground">
+                  {eligibilityQ.data.nextMatch.home_team} vs {eligibilityQ.data.nextMatch.away_team}
+                  {" · "}{new Date(eligibilityQ.data.nextMatch.kickoff_at).toLocaleDateString("id-ID")}
+                </p>
+              )}
+              {!!eligibilityQ.data.pendingFines.length && (
+                <Link
+                  to="/payments"
+                  search={{ invoiceId: eligibilityQ.data.pendingFines[0]!.id }}
+                  className="inline-flex h-9 items-center justify-center rounded-lg border px-3 text-xs font-semibold hover:bg-muted"
+                >
+                  Lihat Tagihan Denda
+                </Link>
+              )}
+            </div>
+          ) : null}
+        </Panel>
         <RecordStats rec={rec.data} />
         <MatchEvaluationPanel rec={rec.data} />
         <CertificatePanel rec={rec.data} />
