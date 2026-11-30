@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      apssi_chapters: {
+        Row: {
+          city_regency: string
+          code: string
+          created_at: string
+          id: string
+          level: string
+          name: string
+          parent_id: string | null
+          province: string
+        }
+        Insert: {
+          city_regency: string
+          code: string
+          created_at?: string
+          id?: string
+          level: string
+          name: string
+          parent_id?: string | null
+          province?: string
+        }
+        Update: {
+          city_regency?: string
+          code?: string
+          created_at?: string
+          id?: string
+          level?: string
+          name?: string
+          parent_id?: string | null
+          province?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "apssi_chapters_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "apssi_chapters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       club_members: {
         Row: {
           club_id: string
@@ -56,6 +97,7 @@ export type Database = {
           name: string
           registration_number: string | null
           rejection_reason: string | null
+          verification_status: string
           verified: boolean
           verified_at: string | null
           verified_by: string | null
@@ -69,6 +111,7 @@ export type Database = {
           name: string
           registration_number?: string | null
           rejection_reason?: string | null
+          verification_status?: string
           verified?: boolean
           verified_at?: string | null
           verified_by?: string | null
@@ -82,17 +125,59 @@ export type Database = {
           name?: string
           registration_number?: string | null
           rejection_reason?: string | null
+          verification_status?: string
           verified?: boolean
           verified_at?: string | null
           verified_by?: string | null
         }
         Relationships: []
       }
+      coach_apssi_profiles: {
+        Row: {
+          chapter_id: string
+          coach_user_id: string
+          created_at: string
+          full_name: string
+          id: string
+          kta_number: string | null
+          registration_status: string
+          updated_at: string
+        }
+        Insert: {
+          chapter_id: string
+          coach_user_id: string
+          created_at?: string
+          full_name: string
+          id?: string
+          kta_number?: string | null
+          registration_status?: string
+          updated_at?: string
+        }
+        Update: {
+          chapter_id?: string
+          coach_user_id?: string
+          created_at?: string
+          full_name?: string
+          id?: string
+          kta_number?: string | null
+          registration_status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_apssi_profiles_chapter_id_fkey"
+            columns: ["chapter_id"]
+            isOneToOne: false
+            referencedRelation: "apssi_chapters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_licenses: {
         Row: {
+          club_id: string | null
           coach_name: string
           coach_user_id: string
-          club_id: string | null
           created_at: string
           expiry_date: string | null
           id: string
@@ -105,9 +190,9 @@ export type Database = {
           verified_by: string | null
         }
         Insert: {
+          club_id?: string | null
           coach_name: string
           coach_user_id: string
-          club_id?: string | null
           created_at?: string
           expiry_date?: string | null
           id?: string
@@ -120,9 +205,9 @@ export type Database = {
           verified_by?: string | null
         }
         Update: {
+          club_id?: string | null
           coach_name?: string
           coach_user_id?: string
-          club_id?: string | null
           created_at?: string
           expiry_date?: string | null
           id?: string
@@ -189,6 +274,63 @@ export type Database = {
           },
         ]
       }
+      disciplinary_sanctions: {
+        Row: {
+          created_at: string
+          created_by: string
+          end_date: string | null
+          id: string
+          issuer_org: string
+          reason: string
+          revoke_reason: string | null
+          sanction_type: string
+          sk_decision_number: string
+          start_date: string
+          status: string
+          target_id: string
+          target_name: string
+          target_type: string
+          updated_at: string
+          violation_category: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          end_date?: string | null
+          id?: string
+          issuer_org: string
+          reason: string
+          revoke_reason?: string | null
+          sanction_type: string
+          sk_decision_number: string
+          start_date?: string
+          status?: string
+          target_id: string
+          target_name: string
+          target_type: string
+          updated_at?: string
+          violation_category: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          end_date?: string | null
+          id?: string
+          issuer_org?: string
+          reason?: string
+          revoke_reason?: string | null
+          sanction_type?: string
+          sk_decision_number?: string
+          start_date?: string
+          status?: string
+          target_id?: string
+          target_name?: string
+          target_type?: string
+          updated_at?: string
+          violation_category?: string
+        }
+        Relationships: []
+      }
       invoice_payments: {
         Row: {
           amount: number
@@ -241,10 +383,13 @@ export type Database = {
           created_at: string
           due_date: string
           id: string
+          invoice_no: string | null
+          match_id: string | null
           notes: string | null
           player_id: string
           status: string
           title: string
+          tournament_id: string | null
           updated_at: string
         }
         Insert: {
@@ -254,10 +399,13 @@ export type Database = {
           created_at?: string
           due_date: string
           id?: string
+          invoice_no?: string | null
+          match_id?: string | null
           notes?: string | null
           player_id: string
           status?: string
           title: string
+          tournament_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -267,10 +415,13 @@ export type Database = {
           created_at?: string
           due_date?: string
           id?: string
+          invoice_no?: string | null
+          match_id?: string | null
           notes?: string | null
           player_id?: string
           status?: string
           title?: string
+          tournament_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -282,10 +433,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "invoices_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "invoices_player_id_fkey"
             columns: ["player_id"]
             isOneToOne: false
             referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
             referencedColumns: ["id"]
           },
         ]
@@ -585,8 +750,12 @@ export type Database = {
           home_score: number
           home_team: string
           id: string
+          incident_report: string | null
           kickoff_at: string
+          match_report_submitted_at: string | null
+          referee_confirmed_at: string | null
           referee_id: string | null
+          referee_notes: string | null
           status: string
           tournament_name: string
           venue: string
@@ -599,8 +768,12 @@ export type Database = {
           home_score?: number
           home_team: string
           id?: string
+          incident_report?: string | null
           kickoff_at: string
+          match_report_submitted_at?: string | null
+          referee_confirmed_at?: string | null
           referee_id?: string | null
+          referee_notes?: string | null
           status?: string
           tournament_name: string
           venue?: string
@@ -613,8 +786,12 @@ export type Database = {
           home_score?: number
           home_team?: string
           id?: string
+          incident_report?: string | null
           kickoff_at?: string
+          match_report_submitted_at?: string | null
+          referee_confirmed_at?: string | null
           referee_id?: string | null
+          referee_notes?: string | null
           status?: string
           tournament_name?: string
           venue?: string
@@ -893,6 +1070,54 @@ export type Database = {
         }
         Relationships: []
       }
+      referee_licenses: {
+        Row: {
+          created_at: string
+          expiry_date: string | null
+          id: string
+          issued_year: number
+          license_level: string
+          referee_id_code: string
+          referee_name: string
+          referee_user_id: string
+          region: string
+          rejection_reason: string | null
+          status: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          issued_year: number
+          license_level: string
+          referee_id_code: string
+          referee_name: string
+          referee_user_id: string
+          region: string
+          rejection_reason?: string | null
+          status?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          expiry_date?: string | null
+          id?: string
+          issued_year?: number
+          license_level?: string
+          referee_id_code?: string
+          referee_name?: string
+          referee_user_id?: string
+          region?: string
+          rejection_reason?: string | null
+          status?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: []
+      }
       tournament_awards: {
         Row: {
           award_type: string
@@ -1042,6 +1267,71 @@ export type Database = {
           },
         ]
       }
+      tournament_rules: {
+        Row: {
+          bank_account_holder: string | null
+          bank_account_number: string | null
+          bank_name: string | null
+          contact_whatsapp: string | null
+          created_at: string | null
+          enforce_fine_suspension: boolean
+          extra_rules: Json | null
+          half_duration_minutes: number
+          id: string
+          payment_deadline_type: string
+          qris_image_url: string | null
+          red_card_fine: number
+          tournament_id: string
+          two_yellow_fine: number
+          updated_at: string | null
+          yellow_card_fine: number
+        }
+        Insert: {
+          bank_account_holder?: string | null
+          bank_account_number?: string | null
+          bank_name?: string | null
+          contact_whatsapp?: string | null
+          created_at?: string | null
+          enforce_fine_suspension?: boolean
+          extra_rules?: Json | null
+          half_duration_minutes?: number
+          id?: string
+          payment_deadline_type?: string
+          qris_image_url?: string | null
+          red_card_fine?: number
+          tournament_id: string
+          two_yellow_fine?: number
+          updated_at?: string | null
+          yellow_card_fine?: number
+        }
+        Update: {
+          bank_account_holder?: string | null
+          bank_account_number?: string | null
+          bank_name?: string | null
+          contact_whatsapp?: string | null
+          created_at?: string | null
+          enforce_fine_suspension?: boolean
+          extra_rules?: Json | null
+          half_duration_minutes?: number
+          id?: string
+          payment_deadline_type?: string
+          qris_image_url?: string | null
+          red_card_fine?: number
+          tournament_id?: string
+          two_yellow_fine?: number
+          updated_at?: string | null
+          yellow_card_fine?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tournament_rules_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: true
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tournament_squad: {
         Row: {
           id: string
@@ -1129,54 +1419,6 @@ export type Database = {
           slug?: string
           start_date?: string
           status?: string
-        }
-        Relationships: []
-      }
-      referee_licenses: {
-        Row: {
-          created_at: string
-          expiry_date: string | null
-          id: string
-          issued_year: number
-          license_level: string
-          referee_id_code: string
-          referee_name: string
-          referee_user_id: string
-          region: string
-          rejection_reason: string | null
-          status: string
-          verified_at: string | null
-          verified_by: string | null
-        }
-        Insert: {
-          created_at?: string
-          expiry_date?: string | null
-          id?: string
-          issued_year: number
-          license_level: string
-          referee_id_code: string
-          referee_name: string
-          referee_user_id: string
-          region: string
-          rejection_reason?: string | null
-          status?: string
-          verified_at?: string | null
-          verified_by?: string | null
-        }
-        Update: {
-          created_at?: string
-          expiry_date?: string | null
-          id?: string
-          issued_year?: number
-          license_level?: string
-          referee_id_code?: string
-          referee_name?: string
-          referee_user_id?: string
-          region?: string
-          rejection_reason?: string | null
-          status?: string
-          verified_at?: string | null
-          verified_by?: string | null
         }
         Relationships: []
       }
@@ -1286,29 +1528,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      assign_match_referee: {
+        Args: { p_match_id: string; p_referee_user_id: string }
+        Returns: undefined
+      }
+      check_entity_ban_status: {
+        Args: { p_target_id: string; p_target_type: string }
+        Returns: {
+          end_date: string
+          is_banned: boolean
+          sanction_type: string
+          sk_decision_number: string
+          violation_category: string
+        }[]
+      }
       check_in_player: {
         Args: { _code: string; _match_id: string; _method?: string }
         Returns: Json
       }
-      review_club_verification: {
-        Args: { p_club_id: string; p_reason?: string | null; p_status: string }
-        Returns: undefined
-      }
-      review_coach_license: {
-        Args: { p_license_id: string; p_reason?: string | null; p_status: string }
-        Returns: undefined
-      }
-      review_tournament_sanction: {
-        Args: {
-          p_reason?: string | null
-          p_sanction_number?: string | null
-          p_status: string
-          p_tournament_id: string
-        }
-        Returns: undefined
-      }
-      review_referee_license: {
-        Args: { p_license_id: string; p_reason?: string | null; p_status: string }
+      confirm_match_assignment: {
+        Args: { p_match_id: string }
         Returns: undefined
       }
       get_player_career_stats: {
@@ -1376,6 +1615,20 @@ export type Database = {
         Args: { _player_id: string; _user_id: string }
         Returns: boolean
       }
+      issue_disciplinary_sanction: {
+        Args: {
+          p_end_date?: string
+          p_issuer_org: string
+          p_reason: string
+          p_sanction_type: string
+          p_sk_decision_number: string
+          p_target_id: string
+          p_target_name: string
+          p_target_type: string
+          p_violation_category: string
+        }
+        Returns: string
+      }
       issue_participation_certificates: {
         Args: { p_tournament_id: string }
         Returns: number
@@ -1397,6 +1650,10 @@ export type Database = {
           p_payment_method?: string
           p_proof_url?: string
         }
+        Returns: string
+      }
+      record_tournament_fine_cash_payment: {
+        Args: { p_invoice_id: string }
         Returns: string
       }
       record_training_attendance: {
@@ -1421,6 +1678,39 @@ export type Database = {
           _tournament_id: string
         }
         Returns: Json
+      }
+      review_club_verification: {
+        Args: { p_club_id: string; p_reason?: string; p_status: string }
+        Returns: undefined
+      }
+      review_coach_license: {
+        Args: { p_license_id: string; p_reason?: string; p_status: string }
+        Returns: undefined
+      }
+      review_referee_license: {
+        Args: { p_license_id: string; p_reason?: string; p_status: string }
+        Returns: undefined
+      }
+      review_tournament_sanction: {
+        Args: {
+          p_reason?: string
+          p_sanction_number?: string
+          p_status: string
+          p_tournament_id: string
+        }
+        Returns: undefined
+      }
+      revoke_disciplinary_sanction: {
+        Args: { p_revoke_reason: string; p_sanction_id: string }
+        Returns: undefined
+      }
+      submit_match_referee_report: {
+        Args: {
+          p_incident_report: string
+          p_match_id: string
+          p_referee_notes: string
+        }
+        Returns: undefined
       }
       upsert_match_evaluations: {
         Args: { p_evaluations: Json }
