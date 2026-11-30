@@ -1,10 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
-import { Trash2 } from "lucide-react";
-import { Btn, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
+import { BadgeCheck, ClipboardCheck, FileText, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Btn, PageHeader, Panel, Pill, SectionTitle, Stat, buttonVariants } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { validateEventInput } from "@/lib/match-events";
+import { confirmMatchAssignment, submitMatchRefereeReport } from "@/lib/referee";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/referee_/match/$matchId")({
   head: () => ({ meta: [{ title: "Kontrol Pertandingan · BolaID" }] }),
@@ -12,6 +15,24 @@ export const Route = createFileRoute("/referee_/match/$matchId")({
 });
 
 type EventKind = "goal" | "own_goal" | "penalty_goal" | "yellow_card" | "red_card" | "substitution";
+
+type RefereeMatchRecord = {
+  id: string;
+  tournament_name: string;
+  category: string;
+  home_team: string;
+  away_team: string;
+  home_score: number;
+  away_score: number;
+  kickoff_at: string;
+  venue: string;
+  status: string;
+  referee_id: string | null;
+  referee_confirmed_at: string | null;
+  referee_notes: string | null;
+  incident_report: string | null;
+  match_report_submitted_at: string | null;
+};
 
 function RefereeMatchPage() {
   const { matchId } = Route.useParams();
@@ -23,26 +44,41 @@ function RefereeMatchPage() {
   const [subInId, setSubInId] = useState("");
   const [minute, setMinute] = useState("");
   const [message, setMessage] = useState("");
+  const [refereeNotes, setRefereeNotes] = useState("");
+  const [incidentReport, setIncidentReport] = useState("");
+
+  const currentUserQ = useQuery({
+    queryKey: ["referee-match-user", matchId],
+    queryFn: async () => {
+      const { data, error } = await supabase.auth.getUser();
+      if (error) throw error;
+      return data.user;
+    },
+  });
 
   const matchQ = useQuery({
     queryKey: ["referee-match", matchId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("matches").select("*").eq("id", matchId).single();
+      const { data, error } = await (supabase as any)
+        .from("matches")
+        .select("id, tournament_name, category, home_team, away_team, home_score, away_score, kickoff_at, venue, status, referee_id, referee_confirmed_at, referee_notes, incident_report, match_report_submitted_at")
+        .eq("id", matchId)
+        .single();
       if (error) throw error;
-      return data;
+      return data as RefereeMatchRecord;
     },
   });
 
-  const accessQ = useQuery({
-    queryKey: ["referee-access", matchId],
+  const rolesQ = useQuery({
+    queryKey: ["referee-match-roles", currentUserQ.data?.id],
+    enabled: !!currentUserQ.data,
     queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return false;
-      const [roles, match] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", user.id),
-        supabase.from("matches").select("referee_id").eq("id", matchId).single(),
-      ]);
-      return match.data?.referee_id === user.id || roles.data?.some((row) => row.role === "organizer" || row.role === "admin") || false;
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", currentUserQ.data!.id);
+      if (error) throw error;
+      return data.map((item) => item.role);
     },
   });
 
@@ -85,6 +121,27 @@ function RefereeMatchPage() {
       setMessage("Status pertandingan diperbarui");
     },
     onError: (error: Error) => setMessage(error.message),
+  });
+
+  const confirmAssignment = useMutation({
+    mutationFn: () => confirmMatchAssignment(matchId),
+    onSuccess: () => {
+      toast.success("Jadwal penugasan dikonfirmasi.");
+      void qc.invalidateQueries({ queryKey: ["referee-match", matchId] });
+      void qc.invalidateQueries({ queryKey: ["referee-dashboard-matches"] });
+    },
+    onError: (error: Error) => toast.error(error.message || "Konfirmasi jadwal gagal disimpan."),
+  });
+
+  const submitOfficialReport = useMutation({
+    mutationFn: () =>
+      submitMatchRefereeReport(matchId, refereeNotes, incidentReport, matchQ.data?.status),
+    onSuccess: () => {
+      toast.success("Laporan resmi pertandingan berhasil dikirim.");
+      void qc.invalidateQueries({ queryKey: ["referee-match", matchId] });
+      void qc.invalidateQueries({ queryKey: ["referee-dashboard-matches"] });
+    },
+    onError: (error: Error) => toast.error(error.message || "Laporan resmi gagal dikirim."),
   });
 
   const addEvent = useMutation({
@@ -136,16 +193,72 @@ function RefereeMatchPage() {
     });
   }
 
-  if (accessQ.isLoading || matchQ.isLoading) return <p>Memuat kontrol pertandingan…</p>;
-  if (!accessQ.data) return <Panel><SectionTitle eyebrow="Akses wasit" title="Anda tidak ditugaskan pada laga ini" /></Panel>;
+  if (
+    currentUserQ.isLoading ||
+    matchQ.isLoading ||
+    (!!currentUserQ.data && rolesQ.isLoading)
+  ) {
+    return <p className="text-sm text-muted-foreground">Memuat kontrol pertandingan…</p>;
+  }
+  if (!currentUserQ.data) {
+    return (
+      <Panel>
+        <SectionTitle eyebrow="Mode demo" title="Masuk untuk membuka kontrol laga" />
+        <p className="text-sm text-muted-foreground">
+          Kontrol pertandingan resmi hanya tersedia untuk wasit yang ditugaskan dan panitia.
+          Anda tetap dapat melihat contoh portal wasit.
+        </p>
+        <Link to="/referee" className={cn(buttonVariants({ variant: "outline" }), "mt-4")}>
+          Buka portal demo wasit
+        </Link>
+      </Panel>
+    );
+  }
+  if (matchQ.isError || !matchQ.data) {
+    return <Panel><SectionTitle eyebrow="Kontrol laga" title="Data pertandingan gagal dimuat" /></Panel>;
+  }
+  if (rolesQ.isError) {
+    return <Panel><SectionTitle eyebrow="Akses wasit" title="Status akses gagal diverifikasi" /></Panel>;
+  }
 
-  const match = matchQ.data!;
+  const match = matchQ.data;
+  const assignedReferee = match.referee_id === currentUserQ.data.id;
+  const organizerAccess = rolesQ.data?.some((role) => role === "organizer" || role === "admin") ?? false;
+  if (!assignedReferee && !organizerAccess) {
+    return <Panel><SectionTitle eyebrow="Akses wasit" title="Anda tidak ditugaskan pada laga ini" /></Panel>;
+  }
+
   const events = (eventsQ.data ?? []) as any[];
 
   return <div>
     <PageHeader eyebrow="Kontrol pertandingan" title={`${match.home_team} ${match.home_score}–${match.away_score} ${match.away_team}`}>
       <Pill tone={match.status === "in_progress" ? "success" : match.status === "completed" ? "neutral" : "warning"}>{match.status}</Pill>
     </PageHeader>
+
+    <Panel className="mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <SectionTitle eyebrow="Penugasan wasit" title="Konfirmasi jadwal" />
+          <p className="text-sm text-muted-foreground">
+            {match.referee_confirmed_at
+              ? `Dikonfirmasi ${new Date(match.referee_confirmed_at).toLocaleString("id-ID")}`
+              : "Jadwal pertandingan menunggu konfirmasi wasit."}
+          </p>
+        </div>
+        <Pill tone={match.referee_confirmed_at ? "success" : "warning"}>
+          {match.referee_confirmed_at ? "Terkonfirmasi" : "Menunggu Konfirmasi"}
+        </Pill>
+      </div>
+      {!match.referee_confirmed_at && match.status !== "completed" && assignedReferee && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <p className="text-sm text-muted-foreground">Konfirmasi bahwa Anda menerima tugas memimpin laga ini.</p>
+          <Btn disabled={confirmAssignment.isPending} onClick={() => confirmAssignment.mutate()}>
+            <ClipboardCheck className="h-4 w-4" />
+            {confirmAssignment.isPending ? "Menyimpan…" : "Konfirmasi Jadwal"}
+          </Btn>
+        </div>
+      )}
+    </Panel>
 
     <div className="mb-4 flex flex-wrap gap-2">
       {match.status === "scheduled" && <Btn onClick={() => setStatus.mutate("in_progress")}>Mulai Kickoff</Btn>}
@@ -173,5 +286,69 @@ function RefereeMatchPage() {
         {!events.length && <p className="text-sm text-muted-foreground">Belum ada kejadian pertandingan.</p>}
       </Panel>
     </div>
+
+    {match.status === "completed" && (
+      <Panel className="mt-4">
+        <SectionTitle eyebrow="Digital Match Sheet" title="Laporan resmi wasit" />
+        {match.match_report_submitted_at ? (
+          <div>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Pill tone="success"><BadgeCheck className="h-3.5 w-3.5" /> Laporan Resmi Terkirim</Pill>
+              <span className="text-xs text-muted-foreground">
+                {new Date(match.match_report_submitted_at).toLocaleString("id-ID")}
+              </span>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <p className="text-xs font-semibold uppercase text-muted-foreground">Catatan Wasit</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm">{match.referee_notes || "Tidak ada catatan."}</p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase text-muted-foreground">Laporan Insiden</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm">{match.incident_report || "Tidak ada laporan insiden."}</p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitOfficialReport.mutate();
+            }}
+          >
+            <div>
+              <label htmlFor="referee-notes" className="block text-sm font-medium">Catatan Wasit</label>
+              <textarea
+                id="referee-notes"
+                value={refereeNotes}
+                onChange={(event) => setRefereeNotes(event.target.value)}
+                rows={4}
+                maxLength={5000}
+                placeholder="Ringkasan jalannya pertandingan…"
+                className="mt-2 w-full resize-y rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="incident-report" className="block text-sm font-medium">Laporan Insiden</label>
+              <textarea
+                id="incident-report"
+                value={incidentReport}
+                onChange={(event) => setIncidentReport(event.target.value)}
+                rows={4}
+                maxLength={5000}
+                placeholder="Catat keributan, kartu merah, atau pelanggaran fair play…"
+                className="mt-2 w-full resize-y rounded-md border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">Isi minimal salah satu bagian sebelum mengirim laporan.</p>
+            <Btn type="submit" disabled={submitOfficialReport.isPending}>
+              <FileText className="h-4 w-4" />
+              {submitOfficialReport.isPending ? "Mengirim…" : "Kirim Laporan Resmi"}
+            </Btn>
+          </form>
+        )}
+      </Panel>
+    )}
   </div>;
 }

@@ -35,15 +35,30 @@ export function confirmMatchAssignment(matchId: string) {
   return callRefereeRpc("confirm_match_assignment", { p_match_id: matchId });
 }
 
-export function submitMatchRefereeReport(
+export function validateMatchRefereeReport(
+  refereeNotes: string,
+  incidentReport: string,
+  matchStatus?: string,
+) {
+  if (matchStatus !== undefined && matchStatus !== "completed") {
+    throw new Error("Laporan resmi hanya dapat dikirim setelah pertandingan selesai.");
+  }
+  if (!refereeNotes.trim() && !incidentReport.trim()) {
+    throw new Error("Isi catatan wasit atau laporan insiden sebelum mengirim.");
+  }
+}
+
+export async function submitMatchRefereeReport(
   matchId: string,
   refereeNotes: string,
   incidentReport: string,
+  matchStatus?: string,
 ) {
+  validateMatchRefereeReport(refereeNotes, incidentReport, matchStatus);
   return callRefereeRpc("submit_match_referee_report", {
     p_match_id: matchId,
-    p_referee_notes: refereeNotes,
-    p_incident_report: incidentReport,
+    p_referee_notes: refereeNotes.trim(),
+    p_incident_report: incidentReport.trim(),
   });
 }
 

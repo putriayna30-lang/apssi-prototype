@@ -9,6 +9,7 @@ import {
   confirmMatchAssignment,
   fetchAccreditedReferees,
   submitMatchRefereeReport,
+  validateMatchRefereeReport,
 } from "../src/lib/referee";
 
 describe("referee assignment and match reports", () => {
@@ -75,9 +76,26 @@ describe("referee assignment and match reports", () => {
     ).resolves.toBeUndefined();
     expect(supabaseMock.rpc).toHaveBeenCalledWith("submit_match_referee_report", {
       p_match_id: "match-1",
-      p_referee_notes: "  Catatan wasit  ",
-      p_incident_report: "  Insiden  ",
+      p_referee_notes: "Catatan wasit",
+      p_incident_report: "Insiden",
     });
+  });
+
+  it("rejects an empty official report without calling the RPC", async () => {
+    await expect(submitMatchRefereeReport("match-1", "  ", "\n", "completed")).rejects.toThrow(
+      "Isi catatan wasit atau laporan insiden",
+    );
+    expect(supabaseMock.rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects report submission before the match is completed", async () => {
+    await expect(
+      submitMatchRefereeReport("match-1", "Catatan", "", "in_progress"),
+    ).rejects.toThrow("hanya dapat dikirim setelah pertandingan selesai");
+    expect(supabaseMock.rpc).not.toHaveBeenCalled();
+    expect(() => validateMatchRefereeReport("Catatan", "", "scheduled")).toThrow(
+      "hanya dapat dikirim setelah pertandingan selesai",
+    );
   });
 
   it("fetches current accredited licenses and joins display names from profiles", async () => {
