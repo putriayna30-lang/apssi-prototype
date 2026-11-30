@@ -7,6 +7,14 @@ type RefereeRpcName =
 
 type RefereeRpcArgs = Record<string, string | null>;
 
+export type AccreditedReferee = {
+  userId: string;
+  name: string;
+  licenseLevel: string;
+  registrationCode: string;
+  expiryDate: string | null;
+};
+
 async function callRefereeRpc(name: RefereeRpcName, args: RefereeRpcArgs) {
   const rpc = supabase.rpc as unknown as (
     functionName: RefereeRpcName,
@@ -37,4 +45,37 @@ export function submitMatchRefereeReport(
     p_referee_notes: refereeNotes,
     p_incident_report: incidentReport,
   });
+}
+
+export async function fetchAccreditedReferees(): Promise<AccreditedReferee[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data: licenses, error: licenseError } = await supabase
+    .from("referee_licenses")
+    .select("referee_user_id, referee_name, referee_id_code, license_level, expiry_date")
+    .eq("status", "verified")
+    .or(`expiry_date.is.null,expiry_date.gte.${today}`)
+    .order("referee_name", { ascending: true });
+  if (licenseError) throw licenseError;
+  if (!licenses.length) return [];
+
+  const userIds = [...new Set(licenses.map((license) => license.referee_user_id))];
+  const { data: profiles, error: profileError } = await supabase
+    .from("profiles")
+    .select("id, display_name")
+    .in("id", userIds);
+  if (profileError) throw profileError;
+
+  const profileNames = new Map(profiles.map((profile) => [profile.id, profile.display_name]));
+  const uniqueReferees = new Map<string, AccreditedReferee>();
+  for (const license of licenses) {
+    if (uniqueReferees.has(license.referee_user_id)) continue;
+    uniqueReferees.set(license.referee_user_id, {
+      userId: license.referee_user_id,
+      name: profileNames.get(license.referee_user_id) || license.referee_name,
+      licenseLevel: license.license_level,
+      registrationCode: license.referee_id_code,
+      expiryDate: license.expiry_date,
+    });
+  }
+  return [...uniqueReferees.values()];
 }

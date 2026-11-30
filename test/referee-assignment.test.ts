@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const supabaseMock = vi.hoisted(() => ({ rpc: vi.fn() }));
+const supabaseMock = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: supabaseMock }));
 
 import {
   assignMatchReferee,
   confirmMatchAssignment,
+  fetchAccreditedReferees,
   submitMatchRefereeReport,
 } from "../src/lib/referee";
 
@@ -20,6 +21,26 @@ describe("referee assignment and match reports", () => {
     expect(supabaseMock.rpc).toHaveBeenCalledWith("assign_match_referee", {
       p_match_id: "match-1",
       p_referee_user_id: "referee-1",
+    });
+  });
+
+  it("supports cancelling a referee assignment", async () => {
+    supabaseMock.rpc.mockResolvedValue({ error: null });
+
+    await expect(assignMatchReferee("match-1", null)).resolves.toBeUndefined();
+    expect(supabaseMock.rpc).toHaveBeenCalledWith("assign_match_referee", {
+      p_match_id: "match-1",
+      p_referee_user_id: null,
+    });
+  });
+
+  it("supports replacing an existing referee assignment", async () => {
+    supabaseMock.rpc.mockResolvedValue({ error: null });
+
+    await assignMatchReferee("match-1", "referee-2");
+    expect(supabaseMock.rpc).toHaveBeenCalledWith("assign_match_referee", {
+      p_match_id: "match-1",
+      p_referee_user_id: "referee-2",
     });
   });
 
@@ -57,5 +78,51 @@ describe("referee assignment and match reports", () => {
       p_referee_notes: "  Catatan wasit  ",
       p_incident_report: "  Insiden  ",
     });
+  });
+
+  it("fetches current accredited licenses and joins display names from profiles", async () => {
+    const licenseQuery = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      or: vi.fn(),
+      order: vi.fn(),
+    };
+    const profileQuery = { select: vi.fn(), in: vi.fn() };
+    licenseQuery.select.mockReturnValue(licenseQuery);
+    licenseQuery.eq.mockReturnValue(licenseQuery);
+    licenseQuery.or.mockReturnValue(licenseQuery);
+    licenseQuery.order.mockResolvedValue({
+      data: [
+        {
+          referee_user_id: "referee-1",
+          referee_name: "Nama dari lisensi",
+          referee_id_code: "REF-001",
+          license_level: "C2_PROVINCIAL",
+          expiry_date: "2027-12-31",
+        },
+      ],
+      error: null,
+    });
+    profileQuery.select.mockReturnValue(profileQuery);
+    profileQuery.in.mockResolvedValue({
+      data: [{ id: "referee-1", display_name: "Nama Profil" }],
+      error: null,
+    });
+    supabaseMock.from.mockImplementation((table: string) =>
+      table === "referee_licenses" ? licenseQuery : profileQuery,
+    );
+
+    await expect(fetchAccreditedReferees()).resolves.toEqual([
+      {
+        userId: "referee-1",
+        name: "Nama Profil",
+        licenseLevel: "C2_PROVINCIAL",
+        registrationCode: "REF-001",
+        expiryDate: "2027-12-31",
+      },
+    ]);
+    expect(licenseQuery.eq).toHaveBeenCalledWith("status", "verified");
+    expect(licenseQuery.or).toHaveBeenCalledWith(expect.stringMatching(/^expiry_date\.is\.null,expiry_date\.gte\.\d{4}-\d{2}-\d{2}$/));
+    expect(profileQuery.in).toHaveBeenCalledWith("id", ["referee-1"]);
   });
 });
