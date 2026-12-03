@@ -28,6 +28,20 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { initials } from "@/lib/player-record";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  getParentScoutContactRequests,
+  respondScoutContact,
+  updateParentScoutingConsent,
+  type ParentScoutContactRequest,
+} from "@/lib/scout";
+import {
   DemoNotice,
   JourneyPanel,
   RaportPanel,
@@ -129,6 +143,12 @@ function RealParent({
 }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState(kids[0]!.id);
+  const [scoutingConsentConfirmation, setScoutingConsentConfirmation] = useState<boolean | null>(null);
+  const [responseTarget, setResponseTarget] = useState<{
+    request: ParentScoutContactRequest;
+    status: "approved" | "rejected";
+  } | null>(null);
+  const [guardianNotes, setGuardianNotes] = useState("");
   const child = kids.find((item) => item.id === selected) ?? kids[0]!;
   const rec = usePlayerRecord(child.id);
   const consentQ = useQuery({
@@ -142,6 +162,10 @@ function RealParent({
       if (error) throw error;
       return data ?? defaultConsent;
     },
+  });
+  const scoutingRequestsQ = useQuery({
+    queryKey: ["parent-scout-contact-requests", child.id],
+    queryFn: () => getParentScoutContactRequests(child.id),
   });
   const invoicesQ = useQuery({
     queryKey: ["parent-invoices", child.id],
@@ -176,24 +200,46 @@ function RealParent({
   });
   const saveConsent = useMutation({
     mutationFn: async ({ field, value }: { field: ConsentField; value: boolean }) => {
-      const { error } = await db.from("player_consents").upsert(
-        {
-          player_id: child.id,
-          parent_id: parentId,
-          [field]: value,
-          updated_at: new Date().toISOString(),
-        } as { player_id: string; parent_id: string; updated_at: string } & Partial<Record<ConsentField, boolean>>,
-        { onConflict: "player_id" },
-      );
-      if (error) throw error;
+      if (field === "scouting_allowed") {
+        await updateParentScoutingConsent(child.id, parentId, value);
+      } else {
+        const { error } = await db.from("player_consents").upsert(
+          {
+            player_id: child.id,
+            parent_id: parentId,
+            [field]: value,
+            updated_at: new Date().toISOString(),
+          } as { player_id: string; parent_id: string; updated_at: string } & Partial<Record<ConsentField, boolean>>,
+          { onConflict: "player_id" },
+        );
+        if (error) throw error;
+      }
       return { field, value };
     },
     onSuccess: ({ field, value }) => {
       const label = consentItems.find((item) => item.field === field)?.title ?? "Izin";
       toast.success(`${label} ${value ? "diizinkan" : "dimatikan"}`);
+      if (field === "scouting_allowed") setScoutingConsentConfirmation(null);
       void queryClient.invalidateQueries({ queryKey: ["player-consent", child.id] });
+      void queryClient.invalidateQueries({ queryKey: ["player-consent-audit", child.id] });
     },
     onError: () => toast.error("Izin gagal disimpan. Coba lagi."),
+  });
+  const respondToScout = useMutation({
+    mutationFn: ({ requestId, status, note }: {
+      requestId: string;
+      status: "approved" | "rejected";
+      note: string;
+    }) => respondScoutContact(requestId, status, note),
+    onSuccess: (_result, variables) => {
+      setResponseTarget(null);
+      setGuardianNotes("");
+      toast.success(variables.status === "approved" ? "Kontak disetujui untuk scout terverifikasi" : "Permohonan ditolak");
+      void queryClient.invalidateQueries({ queryKey: ["parent-scout-contact-requests", child.id] });
+      void queryClient.invalidateQueries({ queryKey: ["scouting-talent-pool"] });
+      void queryClient.invalidateQueries({ queryKey: ["scout-contact-requests"] });
+    },
+    onError: () => toast.error("Respons gagal disimpan. Permohonan mungkin sudah dijawab atau scout tidak lagi terverifikasi."),
   });
   return (
     <div>
@@ -244,10 +290,79 @@ function RealParent({
                   label={item.title}
                   checked={consentQ.data[item.field]}
                   disabled={saveConsent.isPending}
-                  onChange={(value) => saveConsent.mutate({ field: item.field, value })}
+                  onChange={(value) => {
+                    if (item.field === "scouting_allowed") setScoutingConsentConfirmation(value);
+                    else saveConsent.mutate({ field: item.field, value });
+                  }}
                 />
               </li>
             ))}
+          </ul>
+        )}
+      </Panel>
+      <Panel className="mb-4">
+        <SectionTitle eyebrow="Persetujuan wali" title="Permohonan Pemandu Bakat" />
+        {scoutingRequestsQ.isLoading && <p className="text-sm text-muted-foreground">Memuat permohonan…</p>}
+        {scoutingRequestsQ.isError && <p className="text-sm text-destructive">Permohonan scouting gagal dimuat.</p>}
+        {scoutingRequestsQ.data && (
+          <ul className="divide-y">
+            {scoutingRequestsQ.data.map((request) => {
+              const status = request.status === "pending"
+                ? { label: "Menunggu persetujuan", tone: "warning" as const }
+                : request.status === "approved"
+                  ? { label: "Disetujui", tone: "success" as const }
+                  : { label: "Ditolak", tone: "danger" as const };
+              return (
+                <li key={request.request_id} className="py-4 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold">{request.scout_name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {request.scout_organization}
+                        {request.scout_license_number ? ` · Lisensi ${request.scout_license_number}` : ""}
+                      </p>
+                      <p className="mt-2 text-sm font-semibold">{request.purpose}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Diajukan {new Date(request.created_at).toLocaleDateString("id-ID", { dateStyle: "medium" })}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {request.scout_verified && <Pill tone="success">Scout terverifikasi</Pill>}
+                      <Pill tone={status.tone}>{status.label}</Pill>
+                    </div>
+                  </div>
+                  <p className="mt-3 whitespace-pre-wrap text-sm">{request.message}</p>
+                  {request.status === "pending" && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Btn
+                        size="sm"
+                        disabled={!request.scout_verified || respondToScout.isPending}
+                        onClick={() => {
+                          setGuardianNotes("");
+                          setResponseTarget({ request, status: "approved" });
+                        }}
+                      >
+                        Setujui Kontak
+                      </Btn>
+                      <Btn
+                        size="sm"
+                        variant="outline"
+                        disabled={respondToScout.isPending}
+                        onClick={() => {
+                          setGuardianNotes("");
+                          setResponseTarget({ request, status: "rejected" });
+                        }}
+                      >
+                        Tolak
+                      </Btn>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+            {!scoutingRequestsQ.data.length && (
+              <li className="py-2 text-sm text-muted-foreground">Belum ada permohonan dari pemandu bakat.</li>
+            )}
           </ul>
         )}
       </Panel>
@@ -309,6 +424,96 @@ function RealParent({
           </div>
         </div>
       )}
+
+      <Dialog
+        open={scoutingConsentConfirmation !== null}
+        onOpenChange={(open) => !open && setScoutingConsentConfirmation(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {scoutingConsentConfirmation ? "Izinkan pemantauan bakat?" : "Matikan izin scouting?"}
+            </DialogTitle>
+            <DialogDescription>
+              {scoutingConsentConfirmation
+                ? "Scout terverifikasi hanya dapat melihat profil ringkas dengan inisial dan ID termasking. Nama lengkap serta kontak anak tidak dibagikan. Izin dapat dicabut kapan saja."
+                : "Profil anak tidak lagi muncul di pencarian scouting setelah izin dimatikan."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Btn type="button" variant="outline" onClick={() => setScoutingConsentConfirmation(null)}>
+              Batal
+            </Btn>
+            <Btn
+              type="button"
+              disabled={saveConsent.isPending}
+              onClick={() => {
+                if (scoutingConsentConfirmation !== null) {
+                  saveConsent.mutate({ field: "scouting_allowed", value: scoutingConsentConfirmation });
+                }
+              }}
+            >
+              {saveConsent.isPending ? "Menyimpan…" : "Konfirmasi pilihan"}
+            </Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={responseTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResponseTarget(null);
+            setGuardianNotes("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {responseTarget?.status === "approved" ? "Setujui permohonan kontak?" : "Tolak permohonan kontak?"}
+            </DialogTitle>
+            <DialogDescription>
+              {responseTarget?.status === "approved"
+                ? "Email resmi akun wali akan dibagikan hanya kepada scout yang masih terverifikasi. Kontak anak tidak dibagikan."
+                : "Permohonan ditolak dan email akun wali tidak akan dibagikan."}
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-sm font-semibold">
+            {responseTarget?.request.scout_name} · {responseTarget?.request.purpose}
+          </p>
+          <label className="block text-sm font-semibold" htmlFor="guardian-scout-notes">
+            Catatan wali (opsional)
+            <textarea
+              id="guardian-scout-notes"
+              value={guardianNotes}
+              maxLength={1000}
+              onChange={(event) => setGuardianNotes(event.target.value)}
+              placeholder="Catatan umum. Kontak akun wali dibagikan terpisah jika disetujui."
+              className="mt-1 min-h-24 w-full rounded-md border border-input bg-background p-3 text-sm font-normal"
+            />
+          </label>
+          <DialogFooter>
+            <Btn type="button" variant="outline" onClick={() => setResponseTarget(null)}>
+              Batal
+            </Btn>
+            <Btn
+              type="button"
+              variant={responseTarget?.status === "rejected" ? "outline" : "primary"}
+              disabled={!responseTarget || respondToScout.isPending}
+              onClick={() => responseTarget && respondToScout.mutate({
+                requestId: responseTarget.request.request_id,
+                status: responseTarget.status,
+                note: guardianNotes.trim(),
+              })}
+            >
+              {respondToScout.isPending
+                ? "Menyimpan…"
+                : responseTarget?.status === "approved" ? "Setujui Kontak" : "Tolak Permohonan"}
+            </Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

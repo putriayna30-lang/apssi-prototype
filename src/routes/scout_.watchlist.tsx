@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Info, ShieldCheck, Trash2 } from "lucide-react";
+import { Info, Mail, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, Btn, PageHeader, Panel, Pill, Stat } from "@/components/kit";
 import { useSessionUserId } from "@/components/player-record";
@@ -297,8 +297,16 @@ function PScoutwatchlist() {
                     <Pill tone={status.tone}>{status.label}</Pill>
                     {request.status === "approved" && (
                       <p className="basis-full text-xs text-muted-foreground">
-                        Persetujuan tercatat. Detail kontak wali belum disediakan oleh endpoint scouting.
+                        Persetujuan tercatat. Kontak resmi wali hanya ditampilkan kepada scout terverifikasi.
                       </p>
+                    )}
+                    {request.status === "approved" && request.guardian_contact_email && (
+                      <a
+                        href={`mailto:${request.guardian_contact_email}`}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold underline"
+                      >
+                        <Mail className="h-4 w-4" /> {request.guardian_contact_email}
+                      </a>
                     )}
                   </Panel>
                 );

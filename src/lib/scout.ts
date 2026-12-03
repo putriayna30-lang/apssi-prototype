@@ -66,7 +66,49 @@ export type ScoutContactRequest = {
   status: "pending" | "approved" | "rejected";
   created_at: string;
   responded_at: string | null;
+  guardian_contact_email: string | null;
 };
+
+export type ParentScoutContactRequest = {
+  request_id: string;
+  player_id: string;
+  scout_name: string;
+  scout_organization: string;
+  scout_license_number: string | null;
+  scout_verified: boolean;
+  purpose: string;
+  message: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  responded_at: string | null;
+};
+
+export async function getParentScoutContactRequests(
+  playerId: string,
+): Promise<ParentScoutContactRequest[]> {
+  const { data, error } = await (supabase as any).rpc("get_parent_scout_contact_requests", {
+    p_player_id: playerId,
+  });
+  if (error) throw error;
+  return (data ?? []) as ParentScoutContactRequest[];
+}
+
+export async function updateParentScoutingConsent(
+  playerId: string,
+  parentId: string,
+  scoutingAllowed: boolean,
+): Promise<void> {
+  const { error } = await (supabase as any).from("player_consents").upsert(
+    {
+      player_id: playerId,
+      parent_id: parentId,
+      scouting_allowed: scoutingAllowed,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "player_id" },
+  );
+  if (error) throw error;
+}
 
 export function toScoutingTalentPoolRpcArgs(filters: ScoutTalentPoolFilters = {}) {
   return {
@@ -122,7 +164,7 @@ export async function getScoutContactRequests(): Promise<ScoutContactRequest[]> 
 
   const { data, error } = await (supabase as any)
     .from("scout_contact_requests")
-    .select("id, player_id, purpose, status, created_at, responded_at")
+    .select("id, player_id, purpose, status, created_at, responded_at, guardian_contact_email")
     .eq("scout_user_id", user.id)
     .order("created_at", { ascending: false });
   if (error) throw error;
