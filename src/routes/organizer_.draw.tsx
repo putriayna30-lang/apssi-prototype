@@ -1,7 +1,22 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { RolePage } from "@/components/role-page";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { OrganizerDrawWorkbench } from "@/components/organizer-draw-workbench";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/organizer_/draw")({
+  ssr: false,
+  beforeLoad: async ({ location }) => {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError) throw userError;
+    if (!userData.user) throw redirect({ to: "/auth", search: { redirect: location.pathname } });
+    const { data: roles, error } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userData.user.id);
+    if (error) throw error;
+    if (!roles.some((item) => item.role === "organizer" || item.role === "admin")) {
+      throw redirect({ to: "/organizer" });
+    }
+  },
   head: () => ({
     meta: [
       { title: "Drawing & Jadwal · BolaID" },
@@ -12,31 +27,9 @@ export const Route = createFileRoute("/organizer_/draw")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: POrganizerdraw,
+  component: OrganizerDrawPage,
 });
 
-function POrganizerdraw() {
-  return (
-    <RolePage
-      eyebrow="Makassar Youth Cup 2027"
-      title="Drawing & Jadwal"
-      stats={[
-      { label: "Grup", value: "16", sub: "4 per kategori" },
-      { label: "Laga", value: "112" },
-      { label: "Lapangan", value: "4" },
-      { label: "Wasit tertugas", value: "18/22" }
-      ]}
-      sections={[
-      { title: "Grup U10", rows: [
-        {"title": "Grup A", "sub": "Garuda Muda · Pelita · Bintang Timur · Celebes", "tag": "Terkunci", "tone": "success"},
-        {"title": "Grup B", "sub": "Hasanuddin · Losari · Tamalate · Gowa FC", "tag": "Terkunci", "tone": "success"},
-        {"title": "Grup C", "sub": "Belum diundi", "tag": "Draf", "tone": "warning"}
-      ] },
-      { title: "Alokasi lapangan", rows: [
-        {"title": "Lap. A — Stadion Mattoangin", "sub": "Sab 08.00–16.00", "meta": "28 laga"},
-        {"title": "Lap. B — GOR Sudiang", "sub": "Sab 08.00–14.00", "meta": "24 laga"}
-      ] }
-      ]}
-    />
-  );
+function OrganizerDrawPage() {
+  return <OrganizerDrawWorkbench />;
 }

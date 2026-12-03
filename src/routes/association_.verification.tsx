@@ -94,6 +94,7 @@ function VerificationPage() {
   const [reason, setReason] = useState("");
   const [sanctioning, setSanctioning] = useState<TournamentQueue[number] | null>(null);
   const [sanctionNumber, setSanctionNumber] = useState("");
+  const [sanctionAuthority, setSanctionAuthority] = useState<"association" | "delegated_organizer">("association");
   const userQ = useQuery({
     queryKey: ["association-verification-user"],
     queryFn: async () => {
@@ -163,10 +164,13 @@ function VerificationPage() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "Verifikasi gagal disimpan."),
   });
   const sanction = useMutation({
-    mutationFn: ({ tournament, number }: { tournament: TournamentQueue[number]; number: string }) =>
-      approveTournamentSanction(tournament.id, number),
+    mutationFn: ({ tournament, number, authority }: {
+      tournament: TournamentQueue[number];
+      number: string;
+      authority: "association" | "delegated_organizer";
+    }) => approveTournamentSanction(tournament.id, number, authority),
     onSuccess: (_data, variables) => {
-      toast.success(`${variables.tournament.name} mendapat izin turnamen`);
+  toast.success(`${variables.tournament.name} mendapat izin turnamen`);
       setSanctioning(null);
       setSanctionNumber("");
       invalidateQueues();
@@ -286,6 +290,14 @@ function VerificationPage() {
                         <dl className="mt-2 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
                           <div><dt className="inline text-muted-foreground">Pelaksanaan: </dt><dd className="inline">{formatDate(item.record.start_date)} – {formatDate(item.record.end_date)}</dd></div>
                           <div><dt className="inline text-muted-foreground">Status izin: </dt><dd className="inline">{item.record.sanction_status}</dd></div>
+                          <div>
+                            <dt className="inline text-muted-foreground">Wewenang wasit: </dt>
+                            <dd className="inline">
+                              {item.record.referee_assignment_authority === "delegated_organizer"
+                                ? "Didelegasikan ke Panitia"
+                                : "Eksklusif Asosiasi (PSSI)"}
+                            </dd>
+                          </div>
                           <div className="sm:col-span-2"><dt className="inline text-muted-foreground">Kategori usia: </dt><dd className="inline">{item.record.tournament_categories.length ? item.record.tournament_categories.map((category) => `${category.code} (${category.min_birth_year}–${category.max_birth_year})`).join(", ") : "Belum ditentukan"}</dd></div>
                         </dl>
                       </>
@@ -301,6 +313,13 @@ function VerificationPage() {
                       </>
                     )}
                   </div>
+                  {item.kind === "tournament" && (
+                    <Pill tone={item.record.referee_assignment_authority === "delegated_organizer" ? "success" : "neutral"}>
+                      {item.record.referee_assignment_authority === "delegated_organizer"
+                        ? "Wasit didelegasikan"
+                        : "Wasit oleh Asosiasi"}
+                    </Pill>
+                  )}
                   <Pill tone="warning">{item.kind === "tournament" ? "Menunggu sanction" : "Menunggu"}</Pill>
                 </div>
                 <div className="flex justify-end gap-2">
@@ -308,7 +327,7 @@ function VerificationPage() {
                     <X className="h-3.5 w-3.5" /> Tolak
                   </Btn>
                   {item.kind === "tournament" ? (
-                    <Btn size="sm" disabled={sanction.isPending || review.isPending} onClick={() => { setSanctioning(item.record); setSanctionNumber(""); }}>
+                    <Btn size="sm" disabled={sanction.isPending || review.isPending} onClick={() => { setSanctioning(item.record); setSanctionNumber(""); setSanctionAuthority("association"); }}>
                       <Check className="h-3.5 w-3.5" /> Beri Izin / Sanction
                     </Btn>
                   ) : (
@@ -365,7 +384,11 @@ function VerificationPage() {
           <form onSubmit={(event) => {
             event.preventDefault();
             if (!sanctioning || !sanctionNumber.trim()) return;
-            sanction.mutate({ tournament: sanctioning, number: sanctionNumber.trim() });
+            sanction.mutate({
+              tournament: sanctioning,
+              number: sanctionNumber.trim(),
+              authority: sanctionAuthority,
+            });
           }}>
             <label className="block text-sm font-medium" htmlFor="sanction-number">Nomor SK perizinan</label>
             <input
@@ -377,6 +400,37 @@ function VerificationPage() {
               maxLength={120}
               className="mt-2 h-10 w-full rounded-md border bg-background px-3 text-sm"
             />
+            <fieldset className="mt-5 space-y-3">
+              <legend className="text-sm font-semibold">Wewenang penugasan wasit</legend>
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+                <input
+                  type="radio"
+                  name="referee-assignment-authority"
+                  value="association"
+                  checked={sanctionAuthority === "association"}
+                  onChange={() => setSanctionAuthority("association")}
+                  className="mt-1 accent-primary"
+                />
+                <span>
+                  <span className="block text-sm font-medium">Wewenang Penuh Komite Wasit Asosiasi (PSSI)</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">Panitia tidak dapat mengubah penugasan wasit.</span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+                <input
+                  type="radio"
+                  name="referee-assignment-authority"
+                  value="delegated_organizer"
+                  checked={sanctionAuthority === "delegated_organizer"}
+                  onChange={() => setSanctionAuthority("delegated_organizer")}
+                  className="mt-1 accent-primary"
+                />
+                <span>
+                  <span className="block text-sm font-medium">Delegasikan ke Panitia Pelaksana (Organizer)</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">Panitia dapat menugaskan wasit berlisensi aktif.</span>
+                </span>
+              </label>
+            </fieldset>
             <DialogFooter className="mt-4">
               <Btn type="button" variant="outline" onClick={() => setSanctioning(null)}>Batal</Btn>
               <Btn type="submit" disabled={!sanctionNumber.trim() || sanction.isPending || review.isPending}>Terbitkan izin</Btn>

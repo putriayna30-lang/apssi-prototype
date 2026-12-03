@@ -8,6 +8,7 @@ import {
   FileText,
   ScanLine,
   ShieldAlert,
+  ShieldCheck,
   UserRoundPlus,
   XCircle,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { TournamentFinesManager, TournamentRulesForm } from "@/components/organizer-tournament-finance";
+import { OrganizerDrawWorkbench } from "@/components/organizer-draw-workbench";
 import { assignMatchReferee, fetchAccreditedReferees } from "@/lib/referee";
 import {
   Dialog,
@@ -83,6 +85,8 @@ type TournamentSummary = {
   status: string;
   start_date: string;
   end_date: string;
+  sanction_status: string;
+  referee_assignment_authority: string;
 };
 
 function OrganizerTournamentDashboard() {
@@ -91,7 +95,7 @@ function OrganizerTournamentDashboard() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("tournaments")
-        .select("id, name, status, start_date, end_date")
+        .select("id, name, status, start_date, end_date, sanction_status, referee_assignment_authority")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -116,7 +120,7 @@ function OrganizerTournamentDashboard() {
 function TournamentRegistrations({ tournaments }: { tournaments: TournamentSummary[] }) {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState(tournaments[0]!.id);
-  const [activeTab, setActiveTab] = useState<"schedule" | "registration" | "rules" | "fines">("schedule");
+  const [activeTab, setActiveTab] = useState<"schedule" | "draw" | "registration" | "rules" | "fines">("schedule");
   const tournament = tournaments.find((item) => item.id === selectedId) ?? tournaments[0]!;
   const registrationsQ = useQuery({
     queryKey: ["tournament-registrations", tournament.id],
@@ -195,12 +199,14 @@ function TournamentRegistrations({ tournaments }: { tournaments: TournamentSumma
         onChange={setActiveTab}
         options={[
           { value: "schedule", label: "Jadwal" },
+          { value: "draw", label: "Drawing & Bagan" },
           { value: "registration", label: "Pendaftaran & Skuad" },
           { value: "rules", label: "Regulasi & Denda Kartu" },
           { value: "fines", label: "Monitoring Denda Kartu" },
         ]}
       />
       {activeTab === "schedule" && <TournamentSchedule tournament={tournament} />}
+      {activeTab === "draw" && <OrganizerDrawWorkbench key={tournament.id} initialTournamentId={tournament.id} />}
       {activeTab === "registration" && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -325,6 +331,21 @@ function TournamentSchedule({ tournament }: { tournament: TournamentSummary }) {
   const [assigningMatch, setAssigningMatch] = useState<MatchScheduleItem | null>(null);
   const [selectedRefereeId, setSelectedRefereeId] = useState("");
   const [reviewingReport, setReviewingReport] = useState<MatchScheduleItem | null>(null);
+  const [associationAssignmentInfoOpen, setAssociationAssignmentInfoOpen] = useState(false);
+  const isAdminQ = useQuery({
+    queryKey: ["organizer-referee-assignment-admin", tournament.id],
+    queryFn: async () => {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (!userData.user) return false;
+      const { data, error } = await supabase.rpc("has_role", {
+        _user_id: userData.user.id,
+        _role: "admin",
+      });
+      if (error) throw error;
+      return data;
+    },
+  });
 
   const matchesQ = useQuery({
     queryKey: ["organizer-match-schedule", tournament.name],
@@ -381,6 +402,14 @@ function TournamentSchedule({ tournament }: { tournament: TournamentSummary }) {
     setSelectedRefereeId(match.referee_id ?? "");
   }
 
+  function requestAssignment(match: MatchScheduleItem) {
+    if (tournament.referee_assignment_authority !== "delegated_organizer" && isAdminQ.data !== true) {
+      setAssociationAssignmentInfoOpen(true);
+      return;
+    }
+    openAssignment(match);
+  }
+
   function saveAssignment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!assigningMatch) return;
@@ -393,7 +422,13 @@ function TournamentSchedule({ tournament }: { tournament: TournamentSummary }) {
     <>
       <Panel className="p-0 sm:p-0">
         <div className="p-4 pb-3 sm:p-5">
-          <SectionTitle eyebrow="Jadwal pertandingan" title="Penugasan wasit" />
+          <SectionTitle
+            eyebrow="Jadwal pertandingan"
+            title="Penugasan wasit"
+            action={tournament.referee_assignment_authority === "delegated_organizer"
+              ? <Pill tone="success"><ShieldCheck className="h-3 w-3" /> Penugasan Wasit Didelegasikan ke Panitia</Pill>
+              : <Pill tone="neutral"><ShieldAlert className="h-3 w-3" /> Wewenang Eksklusif Asosiasi (PSSI)</Pill>}
+          />
         </div>
         {matchesQ.isLoading && <p className="border-t px-5 py-5 text-sm text-muted-foreground">Memuat jadwal laga…</p>}
         {matchesQ.isError && <p role="alert" className="border-t px-5 py-5 text-sm text-destructive">Jadwal laga gagal dimuat.</p>}
@@ -426,7 +461,7 @@ function TournamentSchedule({ tournament }: { tournament: TournamentSummary }) {
                           <FileText className="h-3.5 w-3.5" /> Laporan Wasit Tersedia
                         </Btn>
                       )}
-                      <Btn size="sm" variant={match.referee_id ? "outline" : "signal"} onClick={() => openAssignment(match)}>
+                      <Btn size="sm" variant={match.referee_id ? "outline" : "signal"} onClick={() => requestAssignment(match)}>
                         <UserRoundPlus className="h-3.5 w-3.5" /> {match.referee_id ? "Ganti Wasit" : "Tugaskan Wasit"}
                       </Btn>
                     </div>
@@ -450,6 +485,20 @@ function TournamentSchedule({ tournament }: { tournament: TournamentSummary }) {
           </ul>
         )}
       </Panel>
+
+      <Dialog open={associationAssignmentInfoOpen} onOpenChange={setAssociationAssignmentInfoOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Penugasan wasit oleh Asosiasi</DialogTitle>
+            <DialogDescription>
+              Turnamen ini belum mendelegasikan kewenangan penugasan. Wasit akan ditunjuk langsung oleh Komite Wasit Asosiasi (PSSI).
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Btn type="button" onClick={() => setAssociationAssignmentInfoOpen(false)}>Mengerti</Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!assigningMatch} onOpenChange={(open) => { if (!open) setAssigningMatch(null); }}>
         <DialogContent>

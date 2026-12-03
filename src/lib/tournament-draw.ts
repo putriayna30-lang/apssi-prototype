@@ -25,6 +25,28 @@ export type DrawPairing = {
   matchOrder: number;
 };
 
+export type TournamentDrawDetails = {
+  draw: {
+    id: string;
+    format: string;
+    total_teams: number;
+    settings: Json;
+    status: string;
+    drawn_at: string;
+  } | null;
+  matches: Array<{
+    id: string;
+    home_team: string;
+    away_team: string;
+    stage: string;
+    group_name: string | null;
+    round_number: number;
+    match_order: number | null;
+    status: string;
+    kickoff_at: string;
+  }>;
+};
+
 export type RefereeAssignmentPolicy = {
   callerRole: string;
   authority: string;
@@ -284,4 +306,47 @@ export async function generateTournamentDraw(
 export async function resetTournamentDraw(drawId: string): Promise<void> {
   const { error } = await supabase.rpc("reset_tournament_draw", { p_draw_id: drawId });
   if (error) throw error;
+}
+
+export function validateDrawSubmission(
+  sanctionStatus: string,
+  approvedTeamCount: number,
+  format: CompetitionFormat,
+  settings: DrawSettings,
+): void {
+  assertTournamentSanctionApproved(sanctionStatus);
+  if (!Number.isInteger(approvedTeamCount) || approvedTeamCount < 2) {
+    throw new Error("Drawing memerlukan minimal dua tim dengan pendaftaran disetujui.");
+  }
+  if (
+    format === "group_knockout"
+    && settings.group_match_reduction !== undefined
+    && settings.group_match_reduction !== "standard"
+    && settings.group_match_reduction !== "cross_pot"
+  ) {
+    throw new Error("Opsi pengurangan laga grup tidak valid.");
+  }
+}
+
+export async function fetchTournamentDrawDetails(
+  tournamentId: string,
+  categoryId: string,
+): Promise<TournamentDrawDetails> {
+  const [drawResult, matchResult] = await Promise.all([
+    supabase
+      .from("tournament_draws")
+      .select("id, format, total_teams, settings, status, drawn_at")
+      .eq("tournament_id", tournamentId)
+      .eq("category_id", categoryId)
+      .maybeSingle(),
+    supabase
+      .from("matches")
+      .select("id, home_team, away_team, stage, group_name, round_number, match_order, status, kickoff_at")
+      .eq("tournament_id", tournamentId)
+      .eq("category_id", categoryId)
+      .order("match_order", { ascending: true }),
+  ]);
+  if (drawResult.error) throw drawResult.error;
+  if (matchResult.error) throw matchResult.error;
+  return { draw: drawResult.data, matches: matchResult.data ?? [] };
 }

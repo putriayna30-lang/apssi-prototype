@@ -1791,10 +1791,15 @@ export type Database = {
       review_tournament_sanction: {
         Args: {
           p_reason?: string
+          p_referee_assignment_authority?: string
           p_sanction_number?: string
           p_status: string
           p_tournament_id: string
         }
+        Returns: undefined
+      }
+      update_tournament_referee_delegation: {
+        Args: { p_authority: string; p_tournament_id: string }
         Returns: undefined
       }
       revoke_disciplinary_sanction: {
