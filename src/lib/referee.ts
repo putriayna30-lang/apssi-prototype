@@ -21,7 +21,21 @@ async function callRefereeRpc(name: RefereeRpcName, args: RefereeRpcArgs) {
     parameters: RefereeRpcArgs,
   ) => Promise<{ error: unknown | null }>;
   const { error } = await rpc(name, args);
-  if (error) throw error;
+  if (error) {
+    const message = getRefereeRpcErrorMessage(error);
+    if (message.includes("wewenang eksklusif Asosiasi")) {
+      throw new Error(message, { cause: error });
+    }
+    throw error;
+  }
+}
+
+export function getRefereeRpcErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null && "message" in error) {
+    return String(error.message);
+  }
+  return "Terjadi kesalahan saat memproses penugasan wasit.";
 }
 
 export function assignMatchReferee(matchId: string, refereeUserId: string | null) {

@@ -746,57 +746,100 @@ export type Database = {
           away_score: number
           away_team: string
           category: string
+          category_id: string | null
           created_at: string
+          group_name: string | null
           home_score: number
           home_team: string
           id: string
           incident_report: string | null
           kickoff_at: string
+          match_order: number | null
           match_report_submitted_at: string | null
+          next_match_id: string | null
           referee_confirmed_at: string | null
           referee_id: string | null
           referee_notes: string | null
+          round_number: number
+          stage: string
           status: string
           tournament_name: string
+          tournament_id: string | null
           venue: string
         }
         Insert: {
           away_score?: number
           away_team: string
           category: string
+          category_id?: string | null
           created_at?: string
+          group_name?: string | null
           home_score?: number
           home_team: string
           id?: string
           incident_report?: string | null
           kickoff_at: string
+          match_order?: number | null
           match_report_submitted_at?: string | null
+          next_match_id?: string | null
           referee_confirmed_at?: string | null
           referee_id?: string | null
           referee_notes?: string | null
+          round_number?: number
+          stage?: string
           status?: string
           tournament_name: string
+          tournament_id?: string | null
           venue?: string
         }
         Update: {
           away_score?: number
           away_team?: string
           category?: string
+          category_id?: string | null
           created_at?: string
+          group_name?: string | null
           home_score?: number
           home_team?: string
           id?: string
           incident_report?: string | null
           kickoff_at?: string
+          match_order?: number | null
           match_report_submitted_at?: string | null
+          next_match_id?: string | null
           referee_confirmed_at?: string | null
           referee_id?: string | null
           referee_notes?: string | null
+          round_number?: number
+          stage?: string
           status?: string
           tournament_name?: string
+          tournament_id?: string | null
           venue?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "matches_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_next_match_id_fkey"
+            columns: ["next_match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       player_assessments: {
         Row: {
@@ -1180,6 +1223,57 @@ export type Database = {
           },
         ]
       }
+      tournament_draws: {
+        Row: {
+          category_id: string
+          drawn_at: string
+          drawn_by: string
+          format: string
+          id: string
+          settings: Json
+          status: string
+          total_teams: number
+          tournament_id: string
+        }
+        Insert: {
+          category_id: string
+          drawn_at?: string
+          drawn_by: string
+          format: string
+          id?: string
+          settings?: Json
+          status?: string
+          total_teams: number
+          tournament_id: string
+        }
+        Update: {
+          category_id?: string
+          drawn_at?: string
+          drawn_by?: string
+          format?: string
+          id?: string
+          settings?: Json
+          status?: string
+          total_teams?: number
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tournament_draws_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "tournament_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_draws_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tournament_categories: {
         Row: {
           code: string
@@ -1378,6 +1472,7 @@ export type Database = {
           end_date: string
           id: string
           name: string
+          referee_assignment_authority: string
           rejection_reason: string | null
           sanction_letter_url: string | null
           sanction_number: string | null
@@ -1394,6 +1489,7 @@ export type Database = {
           end_date: string
           id?: string
           name: string
+          referee_assignment_authority?: string
           rejection_reason?: string | null
           sanction_letter_url?: string | null
           sanction_number?: string | null
@@ -1410,6 +1506,7 @@ export type Database = {
           end_date?: string
           id?: string
           name?: string
+          referee_assignment_authority?: string
           rejection_reason?: string | null
           sanction_letter_url?: string | null
           sanction_number?: string | null
@@ -1529,7 +1626,7 @@ export type Database = {
     }
     Functions: {
       assign_match_referee: {
-        Args: { p_match_id: string; p_referee_user_id: string }
+          Args: { p_match_id: string; p_referee_user_id: string | null }
         Returns: undefined
       }
       check_entity_ban_status: {
@@ -1727,6 +1824,18 @@ export type Database = {
 }
 
 type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+        Args: {
+          p_category_id: string
+          p_format: string
+          p_settings?: Json
+          p_tournament_id: string
+        }
+        Returns: string
+      }
+      reset_tournament_draw: {
+        Args: { p_draw_id: string }
+        Returns: undefined
+      }
 
 type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
 
