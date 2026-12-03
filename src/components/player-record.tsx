@@ -14,9 +14,27 @@ import { cn } from "@/lib/utils";
 export function useSessionUserId() {
   const [uid, setUid] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setUid(data.session?.user.id ?? null));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setUid(s?.user.id ?? null));
-    return () => data.subscription.unsubscribe();
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    try {
+      supabase.auth.getSession()
+        .then(({ data, error }) => {
+          if (active) setUid(error ? null : data.session?.user.id ?? null);
+        })
+        .catch(() => {
+          if (active) setUid(null);
+        });
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (active) setUid(session?.user.id ?? null);
+      });
+      unsubscribe = () => data.subscription.unsubscribe();
+    } catch {
+      setUid(null);
+    }
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, []);
   return uid;
 }

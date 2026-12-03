@@ -28,17 +28,105 @@ export type ScoutTalent = {
   contact_request_status: "pending" | "approved" | "rejected" | null;
 };
 
-export async function getScoutingTalentPool(
-  filters: ScoutTalentPoolFilters = {},
-): Promise<ScoutTalent[]> {
-  const { data, error } = await (supabase as any).rpc("get_scouting_talent_pool", {
+export function toPublicScoutTalent(talent: ScoutTalent): ScoutTalent {
+  return {
+    player_id: talent.player_id,
+    masked_football_id: talent.masked_football_id,
+    initials: talent.initials,
+    birth_year: talent.birth_year,
+    age: talent.age,
+    category: talent.category,
+    position: talent.position,
+    dominant_foot: talent.dominant_foot,
+    region: talent.region,
+    club_name: talent.club_name,
+    official_matches_count: talent.official_matches_count,
+    goals_count: talent.goals_count,
+    yellow_cards_count: talent.yellow_cards_count,
+    red_cards_count: talent.red_cards_count,
+    development_score: talent.development_score,
+    trend: talent.trend,
+    is_in_watchlist: talent.is_in_watchlist,
+    contact_request_status: talent.contact_request_status,
+  };
+}
+
+export type ScoutWatchlistEntry = {
+  player_id: string;
+  priority: "low" | "medium" | "high";
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ScoutContactRequest = {
+  id: string;
+  player_id: string;
+  purpose: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  responded_at: string | null;
+};
+
+export function toScoutingTalentPoolRpcArgs(filters: ScoutTalentPoolFilters = {}) {
+  return {
     p_age_group: filters.ageGroup ?? null,
     p_position: filters.position ?? null,
     p_dominant_foot: filters.dominantFoot ?? null,
     p_min_matches: filters.minMatches ?? 0,
-  });
+  };
+}
+
+export async function getScoutingTalentPool(
+  filters: ScoutTalentPoolFilters = {},
+): Promise<ScoutTalent[]> {
+  const { data, error } = await (supabase as any).rpc(
+    "get_scouting_talent_pool",
+    toScoutingTalentPoolRpcArgs(filters),
+  );
   if (error) throw error;
   return (data ?? []) as ScoutTalent[];
+}
+
+export async function getScoutWatchlist(): Promise<ScoutWatchlistEntry[]> {
+  const { data, error } = await (supabase as any)
+    .from("scout_watchlists")
+    .select("player_id, priority, notes, created_at, updated_at")
+    .order("updated_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as ScoutWatchlistEntry[];
+}
+
+export async function updateScoutWatchlist(
+  playerId: string,
+  priority: ScoutWatchlistEntry["priority"],
+  notes: string,
+): Promise<void> {
+  const { data, error } = await (supabase as any)
+    .from("scout_watchlists")
+    .update({ priority, notes })
+    .eq("player_id", playerId)
+    .select("player_id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Pemain tidak lagi tersedia di watchlist.");
+}
+
+export async function getScoutContactRequests(): Promise<ScoutContactRequest[]> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!user) throw new Error("Sesi scout tidak ditemukan.");
+
+  const { data, error } = await (supabase as any)
+    .from("scout_contact_requests")
+    .select("id, player_id, purpose, status, created_at, responded_at")
+    .eq("scout_user_id", user.id)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as ScoutContactRequest[];
 }
 
 export async function toggleScoutWatchlist(
