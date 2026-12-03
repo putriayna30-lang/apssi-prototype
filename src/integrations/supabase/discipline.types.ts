@@ -248,6 +248,95 @@ type AddedTables = {
       updated_at?: string;
     }
   >;
+  coach_job_postings: Table<
+    {
+      id: string;
+      club_id: string;
+      title: string;
+      employment_type: string;
+      age_groups: string[];
+      min_license: string;
+      preferred_chapter_id: string | null;
+      location_details: string;
+      salary_range: string | null;
+      description: string;
+      requirements: string | null;
+      deadline: string;
+      status: string;
+      created_by: string;
+      created_at: string;
+      updated_at: string;
+    },
+    {
+      id?: string;
+      club_id: string;
+      title: string;
+      employment_type: string;
+      age_groups?: string[];
+      min_license: string;
+      preferred_chapter_id?: string | null;
+      location_details?: string;
+      salary_range?: string | null;
+      description: string;
+      requirements?: string | null;
+      deadline: string;
+      status?: string;
+      created_by: string;
+      created_at?: string;
+      updated_at?: string;
+    },
+    {
+      id?: string;
+      club_id?: string;
+      title?: string;
+      employment_type?: string;
+      age_groups?: string[];
+      min_license?: string;
+      preferred_chapter_id?: string | null;
+      location_details?: string;
+      salary_range?: string | null;
+      description?: string;
+      requirements?: string | null;
+      deadline?: string;
+      status?: string;
+      created_by?: string;
+      updated_at?: string;
+    }
+  >;
+  coach_job_applications: Table<
+    {
+      id: string;
+      job_id: string;
+      coach_user_id: string;
+      kta_profile_id: string | null;
+      applied_license_level: string;
+      cover_letter: string;
+      portfolio_summary: string | null;
+      status: string;
+      review_notes: string | null;
+      created_at: string;
+      updated_at: string;
+    },
+    {
+      id?: string;
+      job_id: string;
+      coach_user_id: string;
+      kta_profile_id?: string | null;
+      applied_license_level: string;
+      cover_letter: string;
+      portfolio_summary?: string | null;
+      status?: string;
+      review_notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    },
+    {
+      id?: string;
+      status?: string;
+      review_notes?: string | null;
+      updated_at?: string;
+    }
+  >;
 };
 
 type AddedFunctions = {
@@ -284,6 +373,14 @@ type AddedFunctions = {
   revoke_disciplinary_sanction: {
     Args: { p_sanction_id: string; p_revoke_reason: string };
     Returns: undefined;
+  };
+  apply_coach_job: {
+    Args: { _job_id: string; _cover_letter: string; _portfolio_summary?: string | null };
+    Returns: { success: boolean; application_id: string };
+  };
+  review_coach_job_application: {
+    Args: { _application_id: string; _new_status: string; _review_notes?: string | null };
+    Returns: Record<string, unknown>;
   };
   check_entity_ban_status: {
     Args: { p_target_type: string; p_target_id: string };

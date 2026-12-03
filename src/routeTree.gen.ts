@@ -39,6 +39,7 @@ import { Route as RefereeProfileRouteImport } from './routes/referee_.profile'
 import { Route as RefereeReportRouteImport } from './routes/referee_.report'
 import { Route as ScoutWatchlistRouteImport } from './routes/scout_.watchlist'
 import { Route as SsbFinanceRouteImport } from './routes/ssb_.finance'
+import { Route as SsbJobsRouteImport } from './routes/ssb_.jobs'
 import { Route as SsbTrainingRouteImport } from './routes/ssb_.training'
 import { Route as VerifyKtaRouteImport } from './routes/verify_.kta'
 import { Route as AuthenticatedCoachAssessmentRouteImport } from './routes/_authenticated/coach_.assessment'
@@ -197,6 +198,11 @@ const SsbFinanceRoute = SsbFinanceRouteImport.update({
   path: '/ssb/finance',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SsbJobsRoute = SsbJobsRouteImport.update({
+  id: '/ssb_/jobs',
+  path: '/ssb/jobs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SsbTrainingRoute = SsbTrainingRouteImport.update({
   id: '/ssb_/training',
   path: '/ssb/training',
@@ -272,6 +278,7 @@ export interface FileRoutesByFullPath {
   '/referee/report': typeof RefereeReportRoute
   '/scout/watchlist': typeof ScoutWatchlistRoute
   '/ssb/finance': typeof SsbFinanceRoute
+  '/ssb/jobs': typeof SsbJobsRoute
   '/ssb/training': typeof SsbTrainingRoute
   '/verify/kta': typeof VerifyKtaRoute
   '/coach/assessment': typeof AuthenticatedCoachAssessmentRoute
@@ -311,6 +318,7 @@ export interface FileRoutesByTo {
   '/referee/report': typeof RefereeReportRoute
   '/scout/watchlist': typeof ScoutWatchlistRoute
   '/ssb/finance': typeof SsbFinanceRoute
+  '/ssb/jobs': typeof SsbJobsRoute
   '/ssb/training': typeof SsbTrainingRoute
   '/verify/kta': typeof VerifyKtaRoute
   '/coach/assessment': typeof AuthenticatedCoachAssessmentRoute
@@ -352,6 +360,7 @@ export interface FileRoutesById {
   '/referee_/report': typeof RefereeReportRoute
   '/scout_/watchlist': typeof ScoutWatchlistRoute
   '/ssb_/finance': typeof SsbFinanceRoute
+  '/ssb_/jobs': typeof SsbJobsRoute
   '/ssb_/training': typeof SsbTrainingRoute
   '/verify_/kta': typeof VerifyKtaRoute
   '/_authenticated/coach_/assessment': typeof AuthenticatedCoachAssessmentRoute
@@ -393,6 +402,7 @@ export interface FileRouteTypes {
     | '/referee/report'
     | '/scout/watchlist'
     | '/ssb/finance'
+    | '/ssb/jobs'
     | '/ssb/training'
     | '/verify/kta'
     | '/coach/assessment'
@@ -432,6 +442,7 @@ export interface FileRouteTypes {
     | '/referee/report'
     | '/scout/watchlist'
     | '/ssb/finance'
+    | '/ssb/jobs'
     | '/ssb/training'
     | '/verify/kta'
     | '/coach/assessment'
@@ -472,6 +483,7 @@ export interface FileRouteTypes {
     | '/referee_/report'
     | '/scout_/watchlist'
     | '/ssb_/finance'
+    | '/ssb_/jobs'
     | '/ssb_/training'
     | '/verify_/kta'
     | '/_authenticated/coach_/assessment'
@@ -513,6 +525,7 @@ export interface RootRouteChildren {
   RefereeReportRoute: typeof RefereeReportRoute
   ScoutWatchlistRoute: typeof ScoutWatchlistRoute
   SsbFinanceRoute: typeof SsbFinanceRoute
+  SsbJobsRoute: typeof SsbJobsRoute
   SsbTrainingRoute: typeof SsbTrainingRoute
   VerifyKtaRoute: typeof VerifyKtaRoute
   RefereeMatchMatchIdRoute: typeof RefereeMatchMatchIdRoute
@@ -730,6 +743,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SsbFinanceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ssb_/jobs': {
+      id: '/ssb_/jobs'
+      path: '/ssb/jobs'
+      fullPath: '/ssb/jobs'
+      preLoaderRoute: typeof SsbJobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ssb_/training': {
       id: '/ssb_/training'
       path: '/ssb/training'
@@ -839,6 +859,7 @@ const rootRouteChildren: RootRouteChildren = {
   RefereeReportRoute: RefereeReportRoute,
   ScoutWatchlistRoute: ScoutWatchlistRoute,
   SsbFinanceRoute: SsbFinanceRoute,
+  SsbJobsRoute: SsbJobsRoute,
   SsbTrainingRoute: SsbTrainingRoute,
   VerifyKtaRoute: VerifyKtaRoute,
   RefereeMatchMatchIdRoute: RefereeMatchMatchIdRoute,
