@@ -156,6 +156,10 @@ type AddedTables = {
       kta_number: string | null;
       full_name: string;
       registration_status: string;
+      verification_token: string | null;
+      issued_at: string | null;
+      valid_until: string | null;
+      rejection_reason: string | null;
       created_at: string;
       updated_at: string;
     },
@@ -166,6 +170,10 @@ type AddedTables = {
       kta_number?: string | null;
       full_name: string;
       registration_status?: string;
+      verification_token?: string | null;
+      issued_at?: string | null;
+      valid_until?: string | null;
+      rejection_reason?: string | null;
       created_at?: string;
       updated_at?: string;
     },
@@ -176,6 +184,10 @@ type AddedTables = {
       kta_number?: string | null;
       full_name?: string;
       registration_status?: string;
+      verification_token?: string | null;
+      issued_at?: string | null;
+      valid_until?: string | null;
+      rejection_reason?: string | null;
       created_at?: string;
       updated_at?: string;
     }
@@ -239,6 +251,18 @@ type AddedTables = {
 };
 
 type AddedFunctions = {
+  submit_coach_kta_application: {
+    Args: { _chapter_id: string; _full_name: string };
+    Returns: { success: boolean; profile_id: string };
+  };
+  review_coach_kta_application: {
+    Args: { _profile_id: string; _decision: string; _rejection_reason?: string | null };
+    Returns: Record<string, unknown>;
+  };
+  verify_coach_kta: {
+    Args: { _token: string };
+    Returns: Record<string, unknown>;
+  };
   record_tournament_fine_cash_payment: {
     Args: { p_invoice_id: string };
     Returns: string;

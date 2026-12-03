@@ -5,13 +5,16 @@ import { toast } from "sonner";
 import { Btn } from "@/components/kit";
 import logo from "@/assets/apssi-logo.png.asset.json";
 import type { ApssiKtaDetails } from "@/lib/apssi-kta";
+import { generateKtaVerificationUrl } from "@/lib/apssi-kta";
 
 function KtaFace({ details, back = false }: { details: ApssiKtaDetails; back?: boolean }) {
   const status = details.sample
     ? "CONTOH DESAIN"
     : ({
         registered: "TERDAFTAR",
+        draft: "BELUM DIAJUKAN",
         pending: "MENUNGGU VERIFIKASI",
+        rejected: "DITOLAK",
         suspended: "SKORSING",
         banned: "BANNED",
       }[details.status] ?? "BELUM TERVERIFIKASI");
@@ -53,10 +56,17 @@ function KtaFace({ details, back = false }: { details: ApssiKtaDetails; back?: b
                 bgColor="var(--kta-paper)"
                 fgColor="var(--kta-ink)"
               />
+            ) : details.verificationToken ? (
+              <QRCodeSVG
+                value={generateKtaVerificationUrl(details.verificationToken)}
+                size={88}
+                bgColor="var(--kta-paper)"
+                fgColor="var(--kta-ink)"
+              />
             ) : (
               <Shield aria-hidden="true" />
             )}
-            <span>{details.sample ? "QR CONTOH" : "QR BELUM TERBIT"}</span>
+            <span>{details.sample ? "QR CONTOH" : details.verificationToken ? "QR VERIFIKASI RESMI" : "QR BELUM TERBIT"}</span>
           </div>
           <div className="kta-back-text">
             <h3>KARTU TANDA ANGGOTA</h3>
@@ -65,12 +75,14 @@ function KtaFace({ details, back = false }: { details: ApssiKtaDetails; back?: b
               <dt>Nomor keanggotaan</dt>
               <dd>{details.number ?? "Belum diterbitkan"}</dd>
               <dt>Masa berlaku KTA</dt>
-              <dd>Belum ditetapkan</dd>
+              <dd>{details.validUntil ? new Date(details.validUntil).toLocaleDateString("id-ID") : "Belum ditetapkan"}</dd>
             </dl>
             <p className="kta-disclaimer">
               {details.sample
                 ? "Contoh desain — bukan bukti keanggotaan dan bukan QR verifikasi."
-                : "Status mengikuti catatan keanggotaan APSSI. QR verifikasi belum diterbitkan."}
+                : details.verificationToken
+                  ? "Pindai untuk memeriksa keabsahan keanggotaan dan status disiplin di pangkalan data resmi APSSI."
+                  : "Status mengikuti catatan keanggotaan APSSI. QR verifikasi belum diterbitkan."}
             </p>
           </div>
         </div>

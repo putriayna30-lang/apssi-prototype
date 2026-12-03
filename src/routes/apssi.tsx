@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   fetchApssiChapters,
   fetchCoachApssiProfiles,
+  reviewCoachKtaApplication,
   filterApssiChapters,
   filterCoachApssiProfiles,
   southSulawesiApssiChapters,
@@ -58,7 +59,7 @@ export const Route = createFileRoute("/apssi")({
   component: ApssiPortal,
 });
 
-type PortalTab = "chapters" | "coaches" | "discipline";
+type PortalTab = "chapters" | "coaches" | "kta" | "discipline";
 type SanctionFormValues = Omit<SanctionInput, "issuerOrg">;
 
 const licenseOptions = [
@@ -153,6 +154,7 @@ function ApssiPortal() {
             [
               ["chapters", "Struktur Wilayah"],
               ["coaches", "Direktori Pelatih & KTA"],
+              ["kta", "Verifikasi KTA"],
               ["discipline", "Komisi Disiplin (Komdis)"],
             ] as const
           ).map(([id, label]) => (
@@ -252,6 +254,16 @@ function ApssiPortal() {
         />
       )}
 
+      {tab === "kta" && (
+        <KtaVerificationPanel
+          admin={admin}
+          profiles={profiles}
+          chapters={chapters}
+          loading={profilesQ.isLoading}
+          failed={profilesQ.isError}
+        />
+      )}
+
       {tab === "discipline" && (
         <DisciplinePanel
           admin={admin}
@@ -262,6 +274,121 @@ function ApssiPortal() {
         />
       )}
     </main>
+  );
+}
+
+function KtaVerificationPanel({
+  admin,
+  profiles,
+  chapters,
+  loading,
+  failed,
+}: {
+  admin: boolean;
+  profiles: CoachApssiProfile[];
+  chapters: ReadonlyArray<{ id?: string; code: string; name: string; level: string }>;
+  loading: boolean;
+  failed: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [status, setStatus] = useState<"pending" | "registered" | "rejected">("pending");
+  const [selected, setSelected] = useState<CoachApssiProfile | null>(null);
+  const [action, setAction] = useState<"approved" | "rejected" | null>(null);
+  const [reason, setReason] = useState("");
+
+  const review = useMutation({
+    mutationFn: () => {
+      if (!selected || !action) throw new Error("Tindakan belum dipilih.");
+      return reviewCoachKtaApplication(selected.id, action, action === "rejected" ? reason : undefined);
+    },
+    onSuccess: async () => {
+      toast.success(action === "approved" ? "KTA disetujui dan diterbitkan." : "Pengajuan KTA ditolak.");
+      setSelected(null);
+      setAction(null);
+      setReason("");
+      await queryClient.invalidateQueries({ queryKey: ["apssi-coach-profiles"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const visible = profiles.filter((profile) => profile.registration_status === status);
+
+  return (
+    <section className="pt-5" role="tabpanel" aria-label="Verifikasi KTA">
+      <SectionTitle title="Antrean Verifikasi KTA" eyebrow="Pengajuan pelatih" />
+      {!admin ? (
+        <Panel className="py-8 text-center"><ShieldAlert className="mx-auto mb-2 h-5 w-5" /> Akses verifikasi hanya untuk admin asosiasi.</Panel>
+      ) : (
+        <>
+          <div className="mb-4 flex gap-2" role="tablist" aria-label="Filter status pengajuan">
+            {(["pending", "registered", "rejected"] as const).map((value) => (
+              <Btn key={value} type="button" variant="outline" size="sm" onClick={() => setStatus(value)} className={status === value ? "border-primary text-primary" : ""}>
+                {value === "pending" ? "Menunggu" : value === "registered" ? "Terdaftar" : "Ditolak"}
+              </Btn>
+            ))}
+          </div>
+          {loading ? (
+            <p className="py-8 text-sm text-muted-foreground">Memuat antrean…</p>
+          ) : failed ? (
+            <p className="py-8 text-sm text-destructive">Antrean tidak dapat dimuat.</p>
+          ) : visible.length === 0 ? (
+            <Panel className="py-8 text-center text-sm text-muted-foreground">Tidak ada pengajuan pada status ini.</Panel>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {visible.map((profile) => {
+                const chapter = chapters.find((item) => item.id === profile.chapter_id);
+                return (
+                  <article key={profile.id} className="rounded-lg border border-border bg-card p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-bold">{profile.full_name}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{chapter?.name ?? "Wilayah belum tercatat"}</p>
+                      </div>
+                      <Pill tone={profile.registration_status === "registered" ? "success" : profile.registration_status === "rejected" ? "danger" : "warning"}>
+                        {profile.registration_status}
+                      </Pill>
+                    </div>
+                    <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                      <div><dt className="text-xs text-muted-foreground">Lisensi</dt><dd className="mt-1 font-semibold">{profile.license_level?.replaceAll("_", " ") ?? "Belum tercatat"}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Tanggal pengajuan</dt><dd className="mt-1 font-semibold">{profile.created_at ? new Date(profile.created_at).toLocaleDateString("id-ID") : "-"}</dd></div>
+                    </dl>
+                    {profile.registration_status === "pending" && (
+                      <div className="mt-4 flex gap-2">
+                        <Btn size="sm" onClick={() => { setSelected(profile); setAction("approved"); }}>Setujui</Btn>
+                        <Btn size="sm" variant="outline" onClick={() => { setSelected(profile); setAction("rejected"); setReason(""); }}>Tolak</Btn>
+                      </div>
+                    )}
+                    {profile.registration_status === "rejected" && profile.rejection_reason && (
+                      <p className="mt-3 text-sm text-destructive">Alasan: {profile.rejection_reason}</p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      <Dialog open={selected !== null && action !== null} onOpenChange={(open) => { if (!open) { setSelected(null); setAction(null); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{action === "approved" ? "Setujui pengajuan KTA?" : "Tolak pengajuan KTA"}</DialogTitle>
+            <DialogDescription>{selected?.full_name}</DialogDescription>
+          </DialogHeader>
+          {action === "rejected" && (
+            <label className="mt-4 block text-sm font-medium">Alasan penolakan
+              <textarea className="mt-1 min-h-24 w-full rounded-md border border-input bg-background p-3" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Contoh: Foto lisensi belum valid" />
+            </label>
+          )}
+          <DialogFooter className="mt-5">
+            <Btn variant="outline" onClick={() => { setSelected(null); setAction(null); }}>Batal</Btn>
+            <Btn variant={action === "rejected" ? "outline" : "primary"} disabled={review.isPending || (action === "rejected" && !reason.trim())} onClick={() => review.mutate()}>
+              {review.isPending ? "Memproses…" : action === "approved" ? "Setujui & Terbitkan" : "Tolak Pengajuan"}
+            </Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }
 

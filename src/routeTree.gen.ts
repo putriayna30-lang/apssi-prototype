@@ -40,6 +40,7 @@ import { Route as RefereeReportRouteImport } from './routes/referee_.report'
 import { Route as ScoutWatchlistRouteImport } from './routes/scout_.watchlist'
 import { Route as SsbFinanceRouteImport } from './routes/ssb_.finance'
 import { Route as SsbTrainingRouteImport } from './routes/ssb_.training'
+import { Route as VerifyKtaRouteImport } from './routes/verify_.kta'
 import { Route as AuthenticatedCoachAssessmentRouteImport } from './routes/_authenticated/coach_.assessment'
 import { Route as AuthenticatedOrganizerCheckinRouteImport } from './routes/_authenticated/organizer_.checkin'
 import { Route as AuthenticatedSsbAttendanceRouteImport } from './routes/_authenticated/ssb_.attendance'
@@ -201,6 +202,11 @@ const SsbTrainingRoute = SsbTrainingRouteImport.update({
   path: '/ssb/training',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VerifyKtaRoute = VerifyKtaRouteImport.update({
+  id: '/verify_/kta',
+  path: '/verify/kta',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedCoachAssessmentRoute =
   AuthenticatedCoachAssessmentRouteImport.update({
     id: '/coach_/assessment',
@@ -267,6 +273,7 @@ export interface FileRoutesByFullPath {
   '/scout/watchlist': typeof ScoutWatchlistRoute
   '/ssb/finance': typeof SsbFinanceRoute
   '/ssb/training': typeof SsbTrainingRoute
+  '/verify/kta': typeof VerifyKtaRoute
   '/coach/assessment': typeof AuthenticatedCoachAssessmentRoute
   '/organizer/checkin': typeof AuthenticatedOrganizerCheckinRoute
   '/ssb/attendance': typeof AuthenticatedSsbAttendanceRoute
@@ -305,6 +312,7 @@ export interface FileRoutesByTo {
   '/scout/watchlist': typeof ScoutWatchlistRoute
   '/ssb/finance': typeof SsbFinanceRoute
   '/ssb/training': typeof SsbTrainingRoute
+  '/verify/kta': typeof VerifyKtaRoute
   '/coach/assessment': typeof AuthenticatedCoachAssessmentRoute
   '/organizer/checkin': typeof AuthenticatedOrganizerCheckinRoute
   '/ssb/attendance': typeof AuthenticatedSsbAttendanceRoute
@@ -345,6 +353,7 @@ export interface FileRoutesById {
   '/scout_/watchlist': typeof ScoutWatchlistRoute
   '/ssb_/finance': typeof SsbFinanceRoute
   '/ssb_/training': typeof SsbTrainingRoute
+  '/verify_/kta': typeof VerifyKtaRoute
   '/_authenticated/coach_/assessment': typeof AuthenticatedCoachAssessmentRoute
   '/_authenticated/organizer_/checkin': typeof AuthenticatedOrganizerCheckinRoute
   '/_authenticated/ssb_/attendance': typeof AuthenticatedSsbAttendanceRoute
@@ -385,6 +394,7 @@ export interface FileRouteTypes {
     | '/scout/watchlist'
     | '/ssb/finance'
     | '/ssb/training'
+    | '/verify/kta'
     | '/coach/assessment'
     | '/organizer/checkin'
     | '/ssb/attendance'
@@ -423,6 +433,7 @@ export interface FileRouteTypes {
     | '/scout/watchlist'
     | '/ssb/finance'
     | '/ssb/training'
+    | '/verify/kta'
     | '/coach/assessment'
     | '/organizer/checkin'
     | '/ssb/attendance'
@@ -462,6 +473,7 @@ export interface FileRouteTypes {
     | '/scout_/watchlist'
     | '/ssb_/finance'
     | '/ssb_/training'
+    | '/verify_/kta'
     | '/_authenticated/coach_/assessment'
     | '/_authenticated/organizer_/checkin'
     | '/_authenticated/ssb_/attendance'
@@ -502,6 +514,7 @@ export interface RootRouteChildren {
   ScoutWatchlistRoute: typeof ScoutWatchlistRoute
   SsbFinanceRoute: typeof SsbFinanceRoute
   SsbTrainingRoute: typeof SsbTrainingRoute
+  VerifyKtaRoute: typeof VerifyKtaRoute
   RefereeMatchMatchIdRoute: typeof RefereeMatchMatchIdRoute
 }
 
@@ -724,6 +737,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SsbTrainingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/verify_/kta': {
+      id: '/verify_/kta'
+      path: '/verify/kta'
+      fullPath: '/verify/kta'
+      preLoaderRoute: typeof VerifyKtaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/coach_/assessment': {
       id: '/_authenticated/coach_/assessment'
       path: '/coach/assessment'
@@ -820,6 +840,7 @@ const rootRouteChildren: RootRouteChildren = {
   ScoutWatchlistRoute: ScoutWatchlistRoute,
   SsbFinanceRoute: SsbFinanceRoute,
   SsbTrainingRoute: SsbTrainingRoute,
+  VerifyKtaRoute: VerifyKtaRoute,
   RefereeMatchMatchIdRoute: RefereeMatchMatchIdRoute,
 }
 export const routeTree = rootRouteImport

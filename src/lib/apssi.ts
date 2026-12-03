@@ -199,6 +199,11 @@ export type CoachApssiProfile = {
   kta_number: string | null;
   full_name: string;
   registration_status: string;
+  verification_token?: string | null;
+  issued_at?: string | null;
+  valid_until?: string | null;
+  rejection_reason?: string | null;
+  created_at?: string;
   license_level: string | null;
   license_status: string | null;
 };
@@ -235,10 +240,49 @@ export function filterCoachApssiProfiles<T extends CoachApssiProfile>(
   });
 }
 
+export async function submitCoachKtaApplication(chapterId: string, fullName: string) {
+  const { data, error } = await supabase.rpc("submit_coach_kta_application", {
+    _chapter_id: chapterId,
+    _full_name: fullName,
+  });
+  if (error) throw error;
+  return data as unknown as { success: boolean; profile_id: string };
+}
+
+export async function reviewCoachKtaApplication(
+  profileId: string,
+  decision: "approved" | "rejected",
+  reason?: string,
+) {
+  const { data, error } = await supabase.rpc("review_coach_kta_application", {
+    _profile_id: profileId,
+    _decision: decision,
+    _rejection_reason: reason ?? null,
+  });
+  if (error) throw error;
+  return data as unknown as Record<string, unknown>;
+}
+
+export async function verifyCoachKtaByToken(token: string) {
+  const { data, error } = await supabase.rpc("verify_coach_kta", { _token: token });
+  if (error) throw error;
+  return data as unknown as import("@/lib/apssi-kta").CoachKtaVerificationResult;
+}
+
+export async function fetchPendingKtaApplications(): Promise<CoachApssiProfile[]> {
+  const { data, error } = await supabase
+    .from("coach_apssi_profiles")
+    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, created_at")
+    .in("registration_status", ["pending", "registered", "rejected"])
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data as unknown as CoachApssiProfile[];
+}
+
 export async function fetchCoachApssiProfiles(): Promise<CoachApssiProfile[]> {
   const { data: profiles, error } = await supabase
     .from("coach_apssi_profiles")
-    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status")
+    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, created_at")
     .order("full_name");
   if (error) throw error;
   if (profiles.length === 0) return [];
