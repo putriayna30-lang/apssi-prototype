@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { BadgeCheck, CalendarRange, Trophy } from "lucide-react";
-import { PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
+import { PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
+import { TournamentBracketViewer } from "@/components/tournament-bracket-viewer";
 import { supabase } from "@/integrations/supabase/client";
 import { isTournamentSanctioned } from "@/lib/tournament";
 
@@ -26,6 +28,9 @@ export const Route = createFileRoute("/tournament")({
 });
 
 function TournamentPage() {
+  const [selectedTournamentId, setSelectedTournamentId] = useState("");
+  const [selectedCategoryId, setSelectedCategoryId] = useState("");
+  const [activeTab, setActiveTab] = useState<"bracket" | "standings" | "info">("bracket");
   const tournamentsQ = useQuery({
     queryKey: ["tournaments", "public-active"],
     queryFn: async () => {
@@ -47,7 +52,6 @@ function TournamentPage() {
   }
 
   const tournaments = tournamentsQ.data ?? [];
-  const selectedTournament = tournaments[0];
   if (!tournaments.length) {
     return (
       <div>
@@ -72,69 +76,116 @@ function TournamentPage() {
     });
   const statusLabel = (status: string) =>
     status === "open_registration" ? "Pendaftaran dibuka" : "Sedang berlangsung";
+  const selectedTournament = tournaments.find((tournament) => tournament.id === selectedTournamentId)
+    ?? tournaments[0];
+  const categories = selectedTournament.tournament_categories;
+  const selectedCategory = categories.find((category) => category.id === selectedCategoryId)
+    ?? categories[0];
 
   return (
     <div>
-      <PageHeader eyebrow="Kompetisi BolaID" title="Turnamen aktif">
+      <PageHeader eyebrow="Kompetisi BolaID" title={selectedTournament.name}>
         <p className="mt-2 text-sm text-muted-foreground">
-          Informasi turnamen, periode pelaksanaan, dan kategori usia.
+          {selectedTournament.description || "Informasi turnamen, periode pelaksanaan, dan kategori usia."}
         </p>
       </PageHeader>
-      {selectedTournament && <TournamentAggregates tournamentId={selectedTournament.id} />}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {tournaments.map((tournament) => (
-          <Panel key={tournament.id}>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        {tournaments.length > 1 && (
+          <label className="grid min-w-56 gap-1 text-xs font-semibold text-muted-foreground">
+            Pilih turnamen
+            <select
+              value={selectedTournament.id}
+              onChange={(event) => {
+                setSelectedTournamentId(event.target.value);
+                setSelectedCategoryId("");
+              }}
+              className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+            >
+              {tournaments.map((tournament) => <option key={tournament.id} value={tournament.id}>{tournament.name}</option>)}
+            </select>
+          </label>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill tone={selectedTournament.status === "ongoing" ? "success" : "signal"}>
+            {statusLabel(selectedTournament.status)}
+          </Pill>
+          <Pill>{categories.length} kategori usia</Pill>
+        </div>
+      </div>
+
+      {categories.length > 0 && (
+        <Segmented
+          options={categories.map((category) => ({ value: category.id, label: category.code }))}
+          value={selectedCategory?.id ?? categories[0].id}
+          onChange={setSelectedCategoryId}
+          className="mb-4"
+        />
+      )}
+      <Segmented
+        options={[
+          { value: "bracket", label: "Bagan & Jadwal" },
+          { value: "standings", label: "Klasemen & Top Scorer" },
+          { value: "info", label: "Informasi & Regulasi" },
+        ] as const}
+        value={activeTab}
+        onChange={setActiveTab}
+        className="mb-4"
+      />
+
+      {activeTab === "bracket" && (
+        selectedCategory
+          ? <TournamentBracketViewer tournamentId={selectedTournament.id} categoryId={selectedCategory.id} />
+          : <Panel><p className="text-sm text-muted-foreground">Kategori usia belum ditambahkan ke turnamen ini.</p></Panel>
+      )}
+      {activeTab === "standings" && (
+        <TournamentAggregates tournamentId={selectedTournament.id} categoryCode={selectedCategory?.code ?? null} />
+      )}
+      {activeTab === "info" && (
+        <div className="space-y-4">
+          <Panel>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="font-display text-lg font-bold">{tournament.name}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{tournament.description || "Informasi turnamen belum ditambahkan."}</p>
-                {isTournamentSanctioned(tournament.sanction_status) && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Pill tone="success"><BadgeCheck className="mr-1 h-3.5 w-3.5" /> Sanctioned by Asosiasi</Pill>
-                    {tournament.sanction_number && (
-                      <span className="font-mono text-xs text-muted-foreground">{tournament.sanction_number}</span>
-                    )}
-                  </div>
-                )}
+              <div>
+                <SectionTitle eyebrow="Periode kompetisi" title={selectedTournament.name} />
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CalendarRange className="h-4 w-4 text-primary" />
+                  {date(selectedTournament.start_date)} – {date(selectedTournament.end_date)}
+                </p>
               </div>
-              <Pill tone={tournament.status === "ongoing" ? "success" : "signal"}>
-                {statusLabel(tournament.status)}
-              </Pill>
-            </div>
-            <p className="mt-4 flex items-center gap-2 text-sm">
-              <CalendarRange className="h-4 w-4 text-primary" />
-              {date(tournament.start_date)} – {date(tournament.end_date)}
-            </p>
-            <div className="mt-4 border-t pt-3">
-              <SectionTitle eyebrow="Kategori usia" title={`${tournament.tournament_categories.length} kategori`} />
-              {tournament.tournament_categories.length ? (
-                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {tournament.tournament_categories.map((category) => (
-                    <li key={category.id} className="rounded-lg border p-3">
-                      <p className="font-display text-base font-bold">{category.code}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Lahir {category.min_birth_year}–{category.max_birth_year}
-                      </p>
-                      <p className="text-xs text-muted-foreground">Maks. {category.max_squad_size} pemain</p>
-                    </li>
-                  ))}
-                </ul>
+              {isTournamentSanctioned(selectedTournament.sanction_status) ? (
+                <Pill tone="success"><BadgeCheck className="h-3.5 w-3.5" /> SK disahkan Asosiasi</Pill>
               ) : (
-                <p className="text-sm text-muted-foreground">Kategori belum ditambahkan.</p>
+                <Pill tone="warning">SK belum disahkan</Pill>
               )}
             </div>
+            {selectedTournament.sanction_number && (
+              <p className="mt-3 font-mono text-xs text-muted-foreground">Nomor SK: {selectedTournament.sanction_number}</p>
+            )}
+            {selectedTournament.description && <p className="mt-3 text-sm">{selectedTournament.description}</p>}
           </Panel>
-        ))}
-      </div>
+          <SectionTitle eyebrow="Kelompok umur" title="Kategori turnamen" />
+          {categories.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {categories.map((category) => (
+                <Stat
+                  key={category.id}
+                  label={category.code}
+                  value={`${category.min_birth_year}–${category.max_birth_year}`}
+                  sub={`Tahun lahir · Maks. ${category.max_squad_size} pemain`}
+                />
+              ))}
+            </div>
+          ) : <Panel><p className="text-sm text-muted-foreground">Kategori belum ditambahkan.</p></Panel>}
+        </div>
+      )}
     </div>
   );
 }
 
-function TournamentAggregates({ tournamentId }: { tournamentId: string }) {
+function TournamentAggregates({ tournamentId, categoryCode }: { tournamentId: string; categoryCode: string | null }) {
   const standingsQ = useQuery({
-    queryKey: ["tournament-standings", tournamentId],
+    queryKey: ["tournament-standings", tournamentId, categoryCode],
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("get_tournament_standings", { p_tournament_id: tournamentId, p_category: null });
+      const { data, error } = await (supabase as any).rpc("get_tournament_standings", { p_tournament_id: tournamentId, p_category: categoryCode });
       if (error) throw error;
       return data ?? [];
     },
