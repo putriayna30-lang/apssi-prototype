@@ -257,7 +257,7 @@ export async function reviewCoachKtaApplication(
   const { data, error } = await supabase.rpc("review_coach_kta_application", {
     _profile_id: profileId,
     _decision: decision,
-    _rejection_reason: reason ?? null,
+    ...(reason === undefined ? {} : { _rejection_reason: reason }),
   });
   if (error) throw error;
   return data as unknown as Record<string, unknown>;

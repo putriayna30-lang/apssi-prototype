@@ -215,7 +215,7 @@ export async function respondScoutContact(
 export function maskFootballId(footballId: string): string {
   const value = footballId.trim();
   const match = value.match(/^(IDN-FB-\d{4}-)(\d{6})$/i);
-  if (match) return `${match[1]}••••${match[2].slice(-2)}`;
+  if (match?.[1] && match[2]) return `${match[1]}••••${match[2].slice(-2)}`;
   if (value.length <= 2) return value ? "••••" : "";
   return `••••${value.slice(-2)}`;
 }
@@ -223,7 +223,7 @@ export function maskFootballId(footballId: string): string {
 export function extractInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "";
-  const firstInitial = Array.from(parts[0])[0] ?? "";
-  const lastInitial = parts.length > 1 ? Array.from(parts[parts.length - 1])[0] ?? "" : "";
+  const firstInitial = Array.from(parts[0] ?? "")[0] ?? "";
+  const lastInitial = parts.length > 1 ? Array.from(parts[parts.length - 1] ?? "")[0] ?? "" : "";
   return `${firstInitial}${lastInitial}`.toLocaleUpperCase("id-ID");
 }

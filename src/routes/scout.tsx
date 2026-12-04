@@ -60,7 +60,7 @@ type ContactPurpose = (typeof contactPurposes)[number];
 
 function demoTalentPool(): ScoutTalent[] {
   return scoutPool.filter((player) => player.consent).map((player) => {
-    const [year, digits] = player.id.split("-");
+    const [year = "", digits = ""] = player.id.split("-");
     return {
       player_id: player.id,
       masked_football_id: `IDN-FB-${year}-••••${digits.slice(-2)}`,

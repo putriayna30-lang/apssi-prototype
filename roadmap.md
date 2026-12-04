@@ -1,5 +1,9 @@
 # Migration roadmap
 
+## Pemulihan pratinjau
+- [x] Restore managed Cloud environment bindings and verify the home page renders.
+- [x] Resolve existing strict TypeScript errors and verify affected tests and preview checks.
+
 - [x] Inspect the uploaded archive without executing its scripts.
 - [x] Record the archive’s capabilities, missing data and migration status.
 - [x] Recreate all routes, shared modules, prototype fixtures and design assets.

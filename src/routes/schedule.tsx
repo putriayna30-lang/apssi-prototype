@@ -49,7 +49,7 @@ function SchedulePage() {
   const { role } = useRole();
   const [day, setDay] = useState<string | "all">("all");
   const days = getCurrentWeek();
-  const weekStart = days[0].date;
+  const weekStart = days[0]?.date ?? new Date();
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 7);
   const matchesQ = useQuery({

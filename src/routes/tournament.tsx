@@ -78,6 +78,7 @@ function TournamentPage() {
     status === "open_registration" ? "Pendaftaran dibuka" : "Sedang berlangsung";
   const selectedTournament = tournaments.find((tournament) => tournament.id === selectedTournamentId)
     ?? tournaments[0];
+  if (!selectedTournament) return null;
   const categories = selectedTournament.tournament_categories;
   const selectedCategory = categories.find((category) => category.id === selectedCategoryId)
     ?? categories[0];
@@ -116,7 +117,7 @@ function TournamentPage() {
       {categories.length > 0 && (
         <Segmented
           options={categories.map((category) => ({ value: category.id, label: category.code }))}
-          value={selectedCategory?.id ?? categories[0].id}
+          value={selectedCategory?.id ?? ""}
           onChange={setSelectedCategoryId}
           className="mb-4"
         />

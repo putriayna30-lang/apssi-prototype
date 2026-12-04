@@ -241,7 +241,7 @@ export function OrganizerDrawWorkbench({ initialTournamentId }: { initialTournam
                 value={settings.group_match_reduction ?? "standard"}
                 onChange={(event) => setSettings((current) => ({
                   ...current,
-                  group_match_reduction: event.target.value as DrawSettings["group_match_reduction"],
+                  group_match_reduction: event.target.value === "cross_pot" ? "cross_pot" : "standard",
                 }))}
                 className="mt-2 h-10 w-full rounded-md border bg-background px-3 text-sm font-normal"
               >

@@ -266,7 +266,7 @@ export async function applyCoachJob(jobId: string, coverLetter: string, portfoli
   const { data, error } = await disciplineSupabase.rpc("apply_coach_job", {
     _job_id: jobId,
     _cover_letter: coverLetter,
-    _portfolio_summary: portfolioSummary ?? null,
+    ...(portfolioSummary === undefined ? {} : { _portfolio_summary: portfolioSummary }),
   });
   if (error) throw error;
   return data as unknown as { success: boolean; application_id: string };
@@ -276,7 +276,7 @@ export async function reviewCoachJobApplication(applicationId: string, newStatus
   const { data, error } = await disciplineSupabase.rpc("review_coach_job_application", {
     _application_id: applicationId,
     _new_status: newStatus,
-    _review_notes: reviewNotes ?? null,
+    ...(reviewNotes === undefined ? {} : { _review_notes: reviewNotes }),
   });
   if (error) throw error;
   return data as unknown as Record<string, unknown>;

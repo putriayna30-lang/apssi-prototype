@@ -71,7 +71,10 @@ function shuffle<T>(values: T[], random: () => number): T[] {
   const shuffled = [...values];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+    const current = shuffled.slice(index, index + 1);
+    const replacement = shuffled.slice(swapIndex, swapIndex + 1);
+    shuffled.splice(index, 1, ...replacement);
+    shuffled.splice(swapIndex, 1, ...current);
   }
   return shuffled;
 }
@@ -113,7 +116,7 @@ function roundRobinPairings(
         });
       }
     }
-    circle.splice(1, circle.length - 1, circle[circle.length - 1], ...circle.slice(1, -1));
+    circle.splice(1, circle.length - 1, circle[circle.length - 1] ?? null, ...circle.slice(1, -1));
   }
 
   return pairings;
@@ -156,7 +159,7 @@ function eliminationPairings(
         });
         nextSlots.push("TBD");
       } else {
-        nextSlots.push(homeTeam ?? awayTeam);
+        nextSlots.push(homeTeam ?? awayTeam ?? null);
       }
     }
     slots = nextSlots;
@@ -241,8 +244,8 @@ export function generatePairings(
   }
   if (format === "swiss_system") {
     return Array.from({ length: Math.floor(teams.length / 2) }, (_, index) => ({
-      homeTeam: teams[index * 2],
-      awayTeam: teams[index * 2 + 1],
+      homeTeam: teams[index * 2] ?? null,
+      awayTeam: teams[index * 2 + 1] ?? null,
       stage: "swiss_round",
       groupName: null,
       roundNumber: 1,
@@ -256,7 +259,7 @@ export function generatePairings(
   }
   const groupCount = Math.min(settings.group_count, 26, Math.floor(teams.length / 2));
   const groups = Array.from({ length: groupCount }, () => [] as string[]);
-  teams.forEach((team, index) => groups[index % groupCount].push(team));
+  teams.forEach((team, index) => groups[index % groupCount]?.push(team));
 
   return groups.flatMap((group, groupIndex) => {
     const groupName = `Group ${String.fromCharCode(65 + groupIndex)}`;
@@ -273,8 +276,8 @@ export function generatePairings(
     for (let upperIndex = 0; upperIndex < split; upperIndex += 1) {
       for (let lowerIndex = split; lowerIndex < group.length; lowerIndex += 1) {
         pairings.push({
-          homeTeam: group[upperIndex],
-          awayTeam: group[lowerIndex],
+          homeTeam: group[upperIndex] ?? null,
+          awayTeam: group[lowerIndex] ?? null,
           stage: "group",
           groupName,
           roundNumber: 1,
