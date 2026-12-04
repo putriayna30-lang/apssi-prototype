@@ -61,11 +61,13 @@ function RefereeMatchPage() {
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("matches")
-        .select("id, tournament_name, category, home_team, away_team, home_score, away_score, kickoff_at, venue, status, referee_id, referee_confirmed_at, referee_notes, incident_report, match_report_submitted_at")
+        .select("id, tournament_name, category, home_team, away_team, home_score, away_score, kickoff_at, venue, status, referee_id, referee_confirmed_at, match_report_submitted_at")
         .eq("id", matchId)
         .single();
       if (error) throw error;
-      return data as RefereeMatchRecord;
+      const { data: reports } = await (supabase as any).rpc("get_match_referee_reports", { p_match_ids: [matchId] });
+      const report = (reports ?? [])[0];
+      return { ...data, referee_notes: report?.referee_notes ?? null, incident_report: report?.incident_report ?? null } as RefereeMatchRecord;
     },
   });
 

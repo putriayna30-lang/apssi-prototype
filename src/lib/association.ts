@@ -54,11 +54,7 @@ export async function fetchVerificationQueue() {
   await requireAssociationAdmin();
 
   const [clubs, licenses] = await Promise.all([
-    supabase
-      .from("clubs")
-      .select("id, name, city, registration_number, document_url, legal_status, verified, created_at")
-      .in("legal_status", ["pending", "unverified"])
-      .order("created_at"),
+    (supabase as any).rpc("get_club_verification_queue"),
     supabase
       .from("coach_licenses")
       .select("id, coach_name, club_id, license_level, license_number, issued_year, expiry_date, status, created_at, clubs(name, city)")
@@ -68,7 +64,7 @@ export async function fetchVerificationQueue() {
 
   if (clubs.error) throw clubs.error;
   if (licenses.error) throw licenses.error;
-  return { clubs: clubs.data, licenses: licenses.data };
+  return { clubs: (clubs.data ?? []) as Array<{ id: string; name: string; city: string; registration_number: string | null; document_url: string | null; legal_status: string; verified: boolean; created_at: string }>, licenses: licenses.data };
 }
 
 export async function fetchTournamentSanctionQueue() {

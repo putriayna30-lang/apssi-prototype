@@ -1970,6 +1970,27 @@ export type Database = {
         }
         Returns: string
       }
+      get_club_verification_queue: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          city: string
+          created_at: string
+          document_url: string
+          id: string
+          legal_status: string
+          name: string
+          registration_number: string
+          verified: boolean
+        }[]
+      }
+      get_match_referee_reports: {
+        Args: { p_match_ids: string[] }
+        Returns: {
+          id: string
+          incident_report: string
+          referee_notes: string
+        }[]
+      }
       get_parent_scout_contact_requests: {
         Args: { p_player_id: string }
         Returns: {
@@ -2220,6 +2241,10 @@ export type Database = {
         Returns: number
       }
       verify_coach_kta: { Args: { _token: string }; Returns: Json }
+      verify_invoice_payment: {
+        Args: { p_payment_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "organizer" | "admin" | "coach"

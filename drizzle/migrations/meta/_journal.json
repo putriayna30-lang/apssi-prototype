@@ -106,6 +106,13 @@
       "when": 1796028296787,
       "tag": "0014_restrict_player_certificates_read",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796353073060,
+      "tag": "0015_security_hardening_scan_fixes",
+      "breakpoints": true
     }
   ]
 }

@@ -35,4 +35,4 @@ dist-ssr
 .env
 .env.*
 !.env.example
-docker.env
+docker.envsupabase/.temp/

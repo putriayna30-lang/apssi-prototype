@@ -368,12 +368,24 @@ function TournamentSchedule({ tournament }: { tournament: TournamentSummary }) {
       const { data, error } = await matchClient
         .from("matches")
         .select(
-          "id, tournament_name, category, home_team, away_team, kickoff_at, status, referee_id, referee_confirmed_at, referee_notes, incident_report",
+          "id, tournament_name, category, home_team, away_team, kickoff_at, status, referee_id, referee_confirmed_at",
         )
         .eq("tournament_name", tournament.name)
         .order("kickoff_at", { ascending: true });
       if (error) throw error;
-      return data ?? [];
+      const rows = data ?? [];
+      if (!rows.length) return rows;
+      const { data: reports } = await (supabase as any).rpc("get_match_referee_reports", {
+        p_match_ids: rows.map((row) => row.id),
+      });
+      const byId = new Map<string, { referee_notes: string | null; incident_report: string | null }>(
+        (reports ?? []).map((r: any) => [r.id, r]),
+      );
+      return rows.map((row) => ({
+        ...row,
+        referee_notes: byId.get(row.id)?.referee_notes ?? null,
+        incident_report: byId.get(row.id)?.incident_report ?? null,
+      }));
     },
   });
   const refereesQ = useQuery({
