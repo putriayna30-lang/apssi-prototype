@@ -1,6 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Check, ChevronRight, Download, LogOut, Phone, ShieldCheck, KeyRound } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Check,
+  ChevronRight,
+  Download,
+  LogOut,
+  ShieldCheck,
+  KeyRound,
+  UserRound,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   Avatar,
@@ -15,7 +24,7 @@ import {
 import { roles, useRole, type RoleId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { buttonVariants } from "@/components/kit";
 
 export const Route = createFileRoute("/account")({
   head: () => ({
@@ -37,6 +46,67 @@ export const Route = createFileRoute("/account")({
 function AccountPage() {
   const { role, setRole } = useRole();
   const navigate = useNavigate();
+  const [authUserId, setAuthUserId] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUserId(session?.user.id ?? null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  const accountQuery = useQuery({
+    queryKey: ["account-profile", authUserId],
+    enabled: typeof window !== "undefined" && authUserId !== undefined,
+    queryFn: async () => {
+      if (!authUserId) return null;
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user || authData.user.id !== authUserId) return null;
+
+      const user = authData.user;
+      const [profileResult, roleResult, membershipResult, linkResult, refereeResult] =
+        await Promise.all([
+          supabase
+            .from("profiles")
+            .select("id, display_name, created_at, updated_at")
+            .eq("id", user.id)
+            .maybeSingle(),
+          supabase.from("user_roles").select("role").eq("user_id", user.id),
+          supabase
+            .from("club_members")
+            .select("club_id, role, club:clubs(name, city)")
+            .eq("user_id", user.id),
+          supabase
+            .from("player_links")
+            .select(
+              "player_id, relation, player:players(id, full_name, football_id, category, team, club_id)",
+            )
+            .eq("user_id", user.id),
+          supabase
+            .from("referee_licenses")
+            .select("id, license_level, status")
+            .eq("referee_user_id", user.id)
+            .eq("status", "verified"),
+        ]);
+      for (const result of [
+        profileResult,
+        roleResult,
+        membershipResult,
+        linkResult,
+        refereeResult,
+      ]) {
+        if (result.error) throw result.error;
+      }
+
+      return {
+        user,
+        profile: profileResult.data,
+        roles: roleResult.data ?? [],
+        memberships: membershipResult.data ?? [],
+        links: linkResult.data ?? [],
+        refereeLicenses: refereeResult.data ?? [],
+      };
+    },
+  });
   const [prefs, setPrefs] = useState({
     whatsapp: true,
     email: false,
@@ -44,8 +114,12 @@ function AccountPage() {
     weekly: true,
   });
   const [lang, setLang] = useState<"id" | "en">("id");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordPending, setPasswordPending] = useState(false);
 
   const pick = (id: RoleId) => {
+    if (!activeRoleIds.includes(id)) return;
     const r = roles.find((x) => x.id === id);
     const firstTab = r?.tabs[0];
     if (!r || !firstTab) return;
@@ -60,67 +134,196 @@ function AccountPage() {
     { key: "weekly", label: "Ringkasan mingguan", sub: "Setiap Senin pagi" },
   ];
 
+  const account = accountQuery.data;
+  const activeRoleIds: RoleId[] = account
+    ? [
+        ...new Set<RoleId>([
+          ...(account.roles.some((item) => item.role === "admin") ? ["association"] : []),
+          ...(account.roles.some((item) => item.role === "organizer") ? ["organizer"] : []),
+          ...(account.roles.some((item) => item.role === "coach") ? ["coach"] : []),
+          ...(account.memberships.some((item) => ["admin", "owner", "staff"].includes(item.role))
+            ? ["ssb"]
+            : []),
+          ...(account.memberships.some((item) => item.role === "coach") ? ["coach"] : []),
+          ...(account.links.some((item) => item.relation === "parent") ? ["parent"] : []),
+          ...(account.links.some((item) => item.relation === "self") ? ["player"] : []),
+          ...(account.refereeLicenses.length > 0 ? ["referee"] : []),
+        ]),
+      ]
+    : [];
+
+  const downloadAccountData = () => {
+    if (!account || typeof window === "undefined") return;
+    const payload = {
+      exported_at: new Date().toISOString(),
+      profile: {
+        user_id: account.user.id,
+        full_name: account.profile?.display_name || null,
+        email: account.user.email ?? null,
+        phone: account.user.phone ?? null,
+        created_at: account.profile?.created_at ?? null,
+      },
+      active_roles: activeRoleIds.map((id) => ({
+        id,
+        label: roles.find((item) => item.id === id)?.label,
+      })),
+      club_memberships: account.memberships.map(({ club_id, role, club }) => ({
+        club_id,
+        club_name: club?.name ?? null,
+        city: club?.city ?? null,
+        role,
+      })),
+      player_links: account.links.map(({ player_id, relation, player }) => ({
+        player_id,
+        relation,
+        full_name: player?.full_name ?? null,
+        football_id: player?.football_id ?? null,
+        category: player?.category ?? null,
+        club_id: player?.club_id ?? null,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `apssi-bolaid-data-${account.user.id}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Data akun berhasil diunduh");
+  };
+
+  const updatePassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("Kata sandi minimal 6 karakter");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("Konfirmasi kata sandi tidak cocok");
+      return;
+    }
+    setPasswordPending(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setPasswordPending(false);
+    if (error) {
+      toast.error("Kata sandi tidak dapat diperbarui", { description: error.message });
+      return;
+    }
+    setNewPassword("");
+    setConfirmPassword("");
+    toast.success("Kata sandi berhasil diperbarui");
+  };
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader eyebrow="Akun" title="Akun & Peran" />
 
-      <Panel className="flex items-center gap-4">
-        <Avatar initials={role.initials} className="h-14 w-14 text-lg" tone="signal" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-xl font-bold">{role.person}</p>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Phone className="h-3.5 w-3.5" /> +62 812-••••-4471
-            <Pill tone="success" className="ml-1">
-              Terverifikasi
-            </Pill>
+      {accountQuery.isPending ? (
+        <Panel>
+          <p className="text-sm text-muted-foreground">Memuat profil akun...</p>
+        </Panel>
+      ) : accountQuery.isError ? (
+        <Panel>
+          <p className="text-sm text-destructive">
+            Profil akun gagal dimuat. Coba muat ulang halaman.
           </p>
-        </div>
-      </Panel>
+        </Panel>
+      ) : !account ? (
+        <Panel className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+          <UserRound className="h-8 w-8 text-muted-foreground" />
+          <div className="flex-1">
+            <p className="font-display text-lg font-bold">Masuk untuk mengelola akun</p>
+            <p className="text-sm text-muted-foreground">
+              Profil, peran, dan data hanya tersedia setelah autentikasi.
+            </p>
+          </div>
+          <Link
+            to="/auth"
+            search={{ redirect: "/account" }}
+            className={buttonVariants({ variant: "signal" })}
+          >
+            Masuk / Daftar
+          </Link>
+        </Panel>
+      ) : (
+        <Panel className="flex items-center gap-4">
+          <Avatar
+            initials={(account.profile?.display_name || account.user.email || "A")
+              .slice(0, 2)
+              .toUpperCase()}
+            className="h-14 w-14 text-lg"
+            tone="signal"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-xl font-bold">
+              {account.profile?.display_name || "Nama belum diatur"}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {account.user.email || "Email tidak tersedia"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Telepon: {account.user.phone || "Belum ditambahkan"}
+            </p>
+          </div>
+          {account.user.email_confirmed_at && <Pill tone="success">Email terverifikasi</Pill>}
+        </Panel>
+      )}
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel>
           <SectionTitle eyebrow="Satu akun, banyak peran" title="Peran saya" />
-          <ul className="grid gap-1.5">
-            {roles.map((r) => {
-              const Icon = r.icon;
-              const on = r.id === role.id;
-              return (
-                <li key={r.id}>
-                  <button
-                    onClick={() => pick(r.id)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
-                      on ? "bg-secondary" : "hover:bg-muted",
-                    )}
-                  >
-                    <span
+          {account && activeRoleIds.length > 0 ? (
+            <ul className="grid gap-1.5">
+              {activeRoleIds.map((id) => {
+                const r = roles.find((item) => item.id === id);
+                if (!r) return null;
+                const Icon = r.icon;
+                const on = r.id === role.id;
+                return (
+                  <li key={r.id}>
+                    <button
+                      onClick={() => pick(r.id)}
                       className={cn(
-                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                        on ? "bg-signal text-signal-foreground" : "bg-muted",
+                        "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+                        on ? "bg-secondary" : "hover:bg-muted",
                       )}
                     >
-                      <Icon className="h-[18px] w-[18px]" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold leading-tight">{r.label}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {r.product} · {r.person}
+                      <span
+                        className={cn(
+                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                          on ? "bg-signal text-signal-foreground" : "bg-muted",
+                        )}
+                      >
+                        <Icon className="h-[18px] w-[18px]" />
                       </span>
-                    </span>
-                    {on ? (
-                      <Check className="h-4 w-4 text-primary" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Prototipe: semua peran bisa dicoba. Di aplikasi nyata, hanya peran yang terhubung ke
-            akun Anda yang tampil.
-          </p>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold leading-tight">{r.label}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {r.product} · {r.person}
+                        </span>
+                      </span>
+                      {on ? (
+                        <Check className="h-4 w-4 text-primary" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+              {account
+                ? "Belum ada peran aktif yang terhubung ke akun ini. Hubungi administrator asosiasi atau SSB."
+                : "Masuk untuk melihat peran yang terhubung ke akun Anda."}
+            </p>
+          )}
+          {account && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Hanya peran dan keanggotaan yang terdaftar untuk akun ini yang dapat dipilih.
+            </p>
+          )}
         </Panel>
 
         <div className="space-y-4">
@@ -165,16 +368,51 @@ function AccountPage() {
             <SectionTitle eyebrow="Keamanan & data" title="Privasi" />
             <ul className="divide-y">
               <li>
-                <button
-                  className="flex w-full items-center gap-3 py-2.5 text-left"
-                  onClick={() =>
-                    toast.success("PIN diperbarui", { description: "Contoh di prototipe." })
-                  }
-                >
-                  <KeyRound className="h-4 w-4 text-muted-foreground" />
-                  <span className="flex-1 text-sm font-semibold">Ubah PIN masuk</span>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                </button>
+                <form className="space-y-3 py-3" onSubmit={updatePassword}>
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="h-4 w-4 text-muted-foreground" />
+                    <p className="text-sm font-semibold">Ganti kata sandi</p>
+                  </div>
+                  <label
+                    className="block text-xs font-semibold text-muted-foreground"
+                    htmlFor="new-password"
+                  >
+                    Kata sandi baru
+                  </label>
+                  <input
+                    id="new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  <label
+                    className="block text-xs font-semibold text-muted-foreground"
+                    htmlFor="confirm-password"
+                  >
+                    Konfirmasi kata sandi
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!account || passwordPending}
+                    className={buttonVariants({ variant: "signal", size: "sm" })}
+                  >
+                    {passwordPending ? "Menyimpan..." : "Perbarui kata sandi"}
+                  </button>
+                </form>
               </li>
               <li>
                 <Link to="/parent/consent" className="flex w-full items-center gap-3 py-2.5">
@@ -186,11 +424,8 @@ function AccountPage() {
               <li>
                 <button
                   className="flex w-full items-center gap-3 py-2.5 text-left"
-                  onClick={() =>
-                    toast.success("Permintaan unduh data dikirim", {
-                      description: "Tautan akan dikirim via WhatsApp.",
-                    })
-                  }
+                  onClick={downloadAccountData}
+                  disabled={!account}
                 >
                   <Download className="h-4 w-4 text-muted-foreground" />
                   <span className="flex-1 text-sm font-semibold">Unduh data saya</span>
@@ -200,34 +435,16 @@ function AccountPage() {
             </ul>
           </Panel>
 
-          <SessionPanel />
+          {account && <SessionPanel email={account.user.email ?? ""} />}
         </div>
       </div>
     </div>
   );
 }
 
-function SessionPanel() {
+function SessionPanel({ email }: { email: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [email, setEmail] = useState<string | null | undefined>(undefined);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
-    const { data } = supabase.auth.onAuthStateChange((_e, session) =>
-      setEmail(session?.user?.email ?? null),
-    );
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  if (email === undefined) return null;
-  if (!email) {
-    return (
-      <Link to="/auth" search={{ redirect: "/account" }} className="block">
-        <Btn className="w-full">Masuk ke akun</Btn>
-      </Link>
-    );
-  }
   return (
     <Panel>
       <p className="text-xs text-muted-foreground">Masuk sebagai</p>

@@ -54,7 +54,7 @@ const kindLabel: Record<NoticeKind, string> = {
 
 function NotificationsPage() {
   const { role } = useRole();
-  const list = useNotifications(role.id);
+  const { userId, notices: list, isLoading, isError } = useNotifications(role.id);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const unread = unreadCount(list);
   const shown = filter === "unread" ? list.filter((n) => n.unread) : list;
@@ -67,6 +67,11 @@ function NotificationsPage() {
         </p>
       </PageHeader>
 
+      {isError && (
+        <Panel className="mb-4">
+          <p className="text-sm text-destructive">Notifikasi gagal dimuat dari akun Anda.</p>
+        </Panel>
+      )}
       <div className="mb-4 flex items-center gap-3">
         <Segmented
           className="flex-1"
@@ -81,13 +86,22 @@ function NotificationsPage() {
           variant="outline"
           size="sm"
           disabled={unread === 0}
-          onClick={() => markRead(list.map((n) => n.id))}
+          onClick={() =>
+            markRead(
+              userId,
+              list.map((n) => n.id),
+            )
+          }
         >
           <CheckCheck className="h-3.5 w-3.5" /> Tandai dibaca
         </Btn>
       </div>
 
-      {shown.length === 0 ? (
+      {isLoading ? (
+        <Panel>
+          <p className="text-sm text-muted-foreground">Memuat notifikasi...</p>
+        </Panel>
+      ) : shown.length === 0 ? (
         <Panel className="flex flex-col items-center py-10 text-center">
           <BellOff className="h-8 w-8 text-muted-foreground" />
           <p className="mt-3 font-semibold">Tidak ada notifikasi baru</p>
@@ -135,11 +149,11 @@ function NotificationsPage() {
               return (
                 <li key={n.id}>
                   {n.to ? (
-                    <Link to={n.to} className={cls} onClick={() => markRead([n.id])}>
+                    <Link to={n.to} className={cls} onClick={() => markRead(userId, [n.id])}>
                       {inner}
                     </Link>
                   ) : (
-                    <button className={cls} onClick={() => markRead([n.id])}>
+                    <button className={cls} onClick={() => markRead(userId, [n.id])}>
                       {inner}
                     </button>
                   )}

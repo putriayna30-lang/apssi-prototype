@@ -11,9 +11,17 @@ import { unreadCount, useNotifications } from "@/lib/notifications";
 
 export function Logo({ className, onDark }: { className?: string; onDark?: boolean }) {
   return (
-    <Link to="/" className={cn("flex min-w-0 items-center gap-2.5", className)} aria-label="APSSI BolaID beranda">
+    <Link
+      to="/"
+      className={cn("flex min-w-0 items-center gap-2.5", className)}
+      aria-label="APSSI BolaID beranda"
+    >
       <span className="flex shrink-0 items-center gap-1.5">
-        <img src={pssiLogo} alt="PSSI" className={cn("h-8 w-[58px] object-contain", onDark && "rounded-sm bg-white")} />
+        <img
+          src={pssiLogo}
+          alt="PSSI"
+          className={cn("h-8 w-[58px] object-contain", onDark && "rounded-sm bg-white")}
+        />
         <img src={apssiLogo} alt="APSSI" className="h-9 w-9 object-contain" />
       </span>
       <span
@@ -48,31 +56,67 @@ function LandingNavbar() {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
       <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="flex min-w-0 items-center gap-2.5" aria-label="APSSI BolaID beranda">
+        <Link
+          to="/"
+          className="flex min-w-0 items-center gap-2.5"
+          aria-label="APSSI BolaID beranda"
+        >
           <span className="flex shrink-0 items-center gap-1.5">
             <img src={pssiLogo} alt="PSSI" className="h-8 w-[58px] object-contain" />
             <img src={apssiLogo} alt="APSSI" className="h-9 w-9 object-contain" />
           </span>
           <span className="min-w-0">
-            <span className="block whitespace-nowrap font-display text-sm font-extrabold leading-tight sm:text-base">APSSI BolaID</span>
-            <span className="hidden text-[10px] font-semibold tracking-[0.04em] text-muted-foreground sm:block">Official Grassroots Football Platform</span>
+            <span className="block whitespace-nowrap font-display text-sm font-extrabold leading-tight sm:text-base">
+              APSSI BolaID
+            </span>
+            <span className="hidden text-[10px] font-semibold tracking-[0.04em] text-muted-foreground sm:block">
+              Official Grassroots Football Platform
+            </span>
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-5 text-sm font-semibold text-muted-foreground lg:flex" aria-label="Navigasi publik">
-          <a className="transition-colors hover:text-foreground" href="#ekosistem">Ekosistem</a>
-          <a className="transition-colors hover:text-foreground" href="#pelatih-kta">Pelatih & KTA</a>
-          <a className="transition-colors hover:text-foreground" href="#turnamen">Turnamen</a>
-          <a className="transition-colors hover:text-foreground" href="#verifikasi">Verifikasi</a>
-          <Link className="transition-colors hover:text-foreground" to="/schedule">Jadwal</Link>
+        <nav
+          className="hidden items-center gap-5 text-sm font-semibold text-muted-foreground lg:flex"
+          aria-label="Navigasi publik"
+        >
+          <a className="transition-colors hover:text-foreground" href="#ekosistem">
+            Ekosistem
+          </a>
+          <a className="transition-colors hover:text-foreground" href="#pelatih-kta">
+            Pelatih & KTA
+          </a>
+          <a className="transition-colors hover:text-foreground" href="#turnamen">
+            Turnamen
+          </a>
+          <a className="transition-colors hover:text-foreground" href="#verifikasi">
+            Verifikasi
+          </a>
+          <Link className="transition-colors hover:text-foreground" to="/schedule">
+            Jadwal
+          </Link>
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <Link to="/verify/kta" className="hidden rounded-md border border-primary px-3 py-2 text-xs font-bold text-primary transition-colors hover:bg-secondary sm:inline-flex">Cek KTA</Link>
+          <Link
+            to="/verify/kta"
+            className="hidden rounded-md border border-primary px-3 py-2 text-xs font-bold text-primary transition-colors hover:bg-secondary sm:inline-flex"
+          >
+            Cek KTA
+          </Link>
           {signedIn ? (
-            <Link to="/account" className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90">Buka Portal</Link>
+            <Link
+              to="/account"
+              className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Buka Portal
+            </Link>
           ) : (
-            <Link to="/auth" className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90">Masuk / Daftar</Link>
+            <Link
+              to="/auth"
+              className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Masuk / Daftar
+            </Link>
           )}
         </div>
       </div>
@@ -196,7 +240,8 @@ function ShellInner({ children }: { children: ReactNode }) {
   const { role } = useRole();
   const switchRole = useSwitchRole();
   const current = activeTab(role.tabs, pathname);
-  const unread = unreadCount(useNotifications(role.id));
+  const { notices } = useNotifications(role.id);
+  const unread = unreadCount(notices);
 
   if (isLandingPage) {
     return (
@@ -212,7 +257,9 @@ function ShellInner({ children }: { children: ReactNode }) {
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen flex-col overflow-y-auto bg-sidebar p-5 text-sidebar-foreground lg:flex">
         <Logo onDark />
-        <p className="mt-2 text-xs text-sidebar-foreground/60">Official Grassroots Football Platform</p>
+        <p className="mt-2 text-xs text-sidebar-foreground/60">
+          Official Grassroots Football Platform
+        </p>
 
         <p className="mt-7 font-mono text-[10px] uppercase tracking-[0.18em] text-sidebar-foreground/50">
           {role.label} · {role.product}

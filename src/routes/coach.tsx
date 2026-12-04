@@ -1,5 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   BadgeCheck,
   ClipboardCheck,
   FileText,
@@ -8,20 +11,11 @@ import {
   Users,
   ChevronRight,
 } from "lucide-react";
-import {
-  Avatar,
-  Meter,
-  PageHeader,
-  Panel,
-  Pill,
-  SectionTitle,
-  Stat,
-  buttonVariants,
-} from "@/components/kit";
-import { coach, roster, sessionPlan } from "@/lib/mock-data";
+import { PageHeader, Panel, Pill, SectionTitle, Stat, buttonVariants } from "@/components/kit";
 import { cn } from "@/lib/utils";
 import { CoachApssiKta } from "@/components/coach-apssi-kta";
 import { CoachJobMarket } from "@/components/coach-job-market";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/coach")({
   head: () => ({
@@ -45,130 +39,374 @@ export const Route = createFileRoute("/coach")({
 });
 
 function CoachPage() {
-  const total = sessionPlan.reduce((s, b) => s + b.min, 0);
-  const needs = roster.filter((p) => p.att < 90).slice(0, 3);
+  const [authUserId, setAuthUserId] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUserId(session?.user.id ?? null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  const dashboardQuery = useQuery({
+    queryKey: ["coach-dashboard", authUserId],
+    enabled: typeof window !== "undefined" && authUserId !== undefined,
+    staleTime: 60_000,
+    queryFn: async () => {
+      if (!authUserId) return null;
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user || authData.user.id !== authUserId) return null;
+
+      const user = authData.user;
+      const [profileResult, membershipResult, ktaResult, licenseResult, roleResult] =
+        await Promise.all([
+          supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
+          supabase
+            .from("club_members")
+            .select("club_id, role, club:clubs(id, name, city)")
+            .eq("user_id", user.id)
+            .in("role", ["coach", "admin", "owner", "staff"]),
+          supabase
+            .from("coach_apssi_profiles")
+            .select("full_name, kta_number, registration_status")
+            .eq("coach_user_id", user.id)
+            .maybeSingle(),
+          supabase
+            .from("coach_licenses")
+            .select("license_level, license_number, expiry_date, issued_year")
+            .eq("coach_user_id", user.id)
+            .eq("status", "approved")
+            .order("issued_year", { ascending: false }),
+          supabase.from("user_roles").select("role").eq("user_id", user.id),
+        ]);
+      for (const result of [
+        profileResult,
+        membershipResult,
+        ktaResult,
+        licenseResult,
+        roleResult,
+      ]) {
+        if (result.error) throw result.error;
+      }
+
+      const memberships = membershipResult.data ?? [];
+      const clubIds = [...new Set(memberships.map((membership) => membership.club_id))];
+      const clubNames = [
+        ...new Set(
+          memberships.flatMap((membership) =>
+            membership.club?.name ? [membership.club.name] : [],
+          ),
+        ),
+      ];
+      const now = new Date();
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+      const tomorrowStart = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      ).toISOString();
+
+      const [playersResult, sessionsResult, matchesResult] = await Promise.all([
+        clubIds.length
+          ? supabase.from("players").select("id").in("club_id", clubIds)
+          : Promise.resolve({ data: [], error: null }),
+        clubIds.length
+          ? supabase
+              .from("training_sessions")
+              .select("id, title, starts_at, venue, team")
+              .in("club_id", clubIds)
+              .gte("starts_at", todayStart)
+              .lt("starts_at", tomorrowStart)
+              .order("starts_at")
+          : Promise.resolve({ data: [], error: null }),
+        clubNames.length
+          ? supabase
+              .from("matches")
+              .select(
+                "id, tournament_name, category, home_team, away_team, kickoff_at, venue, status",
+              )
+              .eq("status", "scheduled")
+              .gte("kickoff_at", now.toISOString())
+              .order("kickoff_at")
+              .limit(200)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      for (const result of [playersResult, sessionsResult, matchesResult]) {
+        if (result.error) throw result.error;
+      }
+
+      const upcomingMatches = (matchesResult.data ?? []).filter(
+        (match) => clubNames.includes(match.home_team) || clubNames.includes(match.away_team),
+      );
+      const [homeResults, awayResults] = clubNames.length
+        ? await Promise.all([
+            supabase
+              .from("matches")
+              .select("id")
+              .eq("status", "completed")
+              .in("home_team", clubNames),
+            supabase
+              .from("matches")
+              .select("id")
+              .eq("status", "completed")
+              .in("away_team", clubNames),
+          ])
+        : [
+            { data: [], error: null },
+            { data: [], error: null },
+          ];
+      if (homeResults.error) throw homeResults.error;
+      if (awayResults.error) throw awayResults.error;
+      const completedMatchIds = [
+        ...new Set(
+          [...(homeResults.data ?? []), ...(awayResults.data ?? [])].map((match) => match.id),
+        ),
+      ];
+      const playerIds = (playersResult.data ?? []).map((player) => player.id);
+      const [lineupsResult, evaluationsResult] =
+        completedMatchIds.length && playerIds.length
+          ? await Promise.all([
+              supabase
+                .from("match_lineups")
+                .select("match_id, player_id")
+                .in("match_id", completedMatchIds)
+                .in("player_id", playerIds),
+              supabase
+                .from("match_evaluations")
+                .select("match_id, player_id")
+                .in("match_id", completedMatchIds)
+                .in("player_id", playerIds),
+            ])
+          : [
+              { data: [], error: null },
+              { data: [], error: null },
+            ];
+      if (lineupsResult.error) throw lineupsResult.error;
+      if (evaluationsResult.error) throw evaluationsResult.error;
+      const evaluated = new Set(
+        (evaluationsResult.data ?? []).map((item) => `${item.match_id}:${item.player_id}`),
+      );
+
+      return {
+        user,
+        profile: profileResult.data,
+        memberships,
+        kta: ktaResult.data,
+        licenses: licenseResult.data ?? [],
+        hasCoachRole: roleResult.data?.some((item) => item.role === "coach") ?? false,
+        playerCount: playersResult.data?.length ?? 0,
+        sessions: sessionsResult.data ?? [],
+        upcomingMatches,
+        pendingEvaluations: (lineupsResult.data ?? []).filter(
+          (item) => !evaluated.has(`${item.match_id}:${item.player_id}`),
+        ).length,
+      };
+    },
+  });
+  const dashboard = dashboardQuery.data;
+  const coachName =
+    dashboard?.kta?.full_name ||
+    dashboard?.profile?.display_name ||
+    dashboard?.user.email ||
+    "Dashboard Pelatih";
+  const approvedLicense = dashboard?.licenses[0];
 
   return (
     <div>
-      <PageHeader eyebrow={`${coach.coachId}`} title={coach.name}>
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Pill tone="success">
-            <BadgeCheck className="h-3 w-3" /> {coach.license}
-          </Pill>
-          SSB Garuda Muda · {coach.teams.join(", ")}
-        </p>
+      <PageHeader eyebrow={dashboard?.kta?.kta_number || "Pelatih"} title={coachName}>
+        {dashboard && (
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {approvedLicense && (
+              <Pill tone="success">
+                <BadgeCheck className="h-3 w-3" /> Lisensi {approvedLicense.license_level}
+              </Pill>
+            )}
+            {dashboard.memberships.map((membership) => (
+              <Pill key={membership.club_id}>{membership.club?.name ?? "Klub"}</Pill>
+            ))}
+            {dashboard.kta?.registration_status && (
+              <Pill
+                tone={dashboard.kta.registration_status === "registered" ? "success" : "warning"}
+              >
+                KTA {dashboard.kta.registration_status}
+              </Pill>
+            )}
+          </p>
+        )}
       </PageHeader>
 
       <CoachApssiKta />
       <CoachJobMarket />
 
-      <div className="grid grid-cols-3 gap-3">
-        <Stat label="Tim" value={coach.teams.length} />
-        <Stat label="Pemain" value={coach.players} />
-        <Stat label="Belum dinilai" value={coach.pendingAssessments} />
-      </div>
+      {dashboardQuery.isPending ? (
+        <Panel>
+          <p className="text-sm text-muted-foreground">Memuat data pelatih...</p>
+        </Panel>
+      ) : dashboardQuery.isError ? (
+        <Panel>
+          <p className="text-sm text-destructive">
+            Data dashboard gagal dimuat. Coba muat ulang halaman.
+          </p>
+        </Panel>
+      ) : !dashboard ? (
+        <Panel className="border-warning/40 bg-warning/5">
+          <p className="font-semibold">Pratinjau Demo - Masuk untuk melihat data pelatih Anda</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Data klub, pemain, dan latihan hanya ditampilkan setelah masuk dengan akun yang
+            terdaftar.
+          </p>
+          <Link
+            to="/auth"
+            search={{ redirect: "/coach" }}
+            className={cn(buttonVariants({ variant: "signal" }), "mt-4")}
+          >
+            Masuk ke akun
+          </Link>
+        </Panel>
+      ) : !dashboard.hasCoachRole && dashboard.memberships.length === 0 ? (
+        <Panel>
+          <p className="font-semibold">Belum ada akses pelatih yang terhubung</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Hubungi administrator klub atau asosiasi untuk mengaktifkan keanggotaan pelatih.
+          </p>
+        </Panel>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-3">
+            <Stat label="Klub" value={dashboard.memberships.length} />
+            <Stat label="Pemain terdaftar" value={dashboard.playerCount} />
+            <Stat label="Evaluasi belum diisi" value={dashboard.pendingEvaluations} />
+          </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <div className="space-y-4">
-          {/* Today's session */}
-          <div className="pitch-stripes rounded-3xl p-5 text-pitch-foreground shadow-lift">
-            <div className="flex items-center justify-between">
-              <Pill tone="signal">Hari ini · U10</Pill>
-              <span className="font-mono text-lg font-bold">16.00</span>
-            </div>
-            <h2 className="mt-3 text-xl font-bold leading-tight">
-              First touch & receiving under pressure
-            </h2>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-pitch-foreground/75">
-              <MapPin className="h-4 w-4" /> Lapangan Karebosi · <Timer className="h-4 w-4" />{" "}
-              {total} menit
-            </p>
-            <ol className="mt-4 space-y-1.5">
-              {sessionPlan.map((b, i) => (
-                <li
-                  key={b.title}
-                  className="flex items-center gap-3 rounded-xl bg-pitch-foreground/10 px-3 py-2"
-                >
-                  <span className="font-mono text-xs font-bold text-signal">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{b.title}</p>
-                    <p className="truncate text-[11px] text-pitch-foreground/65">{b.note}</p>
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
+            <div className="space-y-4">
+              <Panel>
+                <SectionTitle eyebrow="Agenda klub" title="Sesi latihan hari ini" />
+                {dashboard.sessions.length ? (
+                  <ul className="space-y-3">
+                    {dashboard.sessions.map((session) => (
+                      <li key={session.id} className="rounded-xl border p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Pill tone="signal">{session.team}</Pill>
+                          <span className="font-mono text-sm font-bold">
+                            {new Date(session.starts_at).toLocaleTimeString("id-ID", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                        <h3 className="mt-3 font-display text-lg font-bold">{session.title}</h3>
+                        <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+                          <MapPin className="h-4 w-4" />
+                          {session.venue || "Lokasi belum ditentukan"}
+                          <Timer className="ml-2 h-4 w-4" />
+                          {new Date(session.starts_at).toLocaleDateString("id-ID", {
+                            day: "numeric",
+                            month: "long",
+                          })}
+                        </p>
+                        <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+                          Rincian blok latihan belum tersimpan pada data sesi ini.
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <Link
+                            to="/ssb/attendance"
+                            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                          >
+                            <Users className="h-4 w-4" />
+                            Absensi
+                          </Link>
+                          <Link
+                            to="/coach/assessment"
+                            className={cn(buttonVariants({ variant: "signal", size: "sm" }))}
+                          >
+                            <ClipboardCheck className="h-4 w-4" />
+                            Penilaian
+                          </Link>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-5">
+                    <p className="text-sm text-muted-foreground">
+                      Belum ada sesi latihan yang dijadwalkan untuk hari ini.
+                    </p>
+                    <Link
+                      to="/ssb/training"
+                      className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                    >
+                      Buat jadwal latihan
+                    </Link>
                   </div>
-                  <span className="font-mono text-xs">{b.min}′</span>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <Link to="/ssb" className={cn(buttonVariants({ variant: "chalk" }))}>
-                <Users className="h-4 w-4" /> Absensi
-              </Link>
-              <Link to="/coach/assessment" className={cn(buttonVariants({ variant: "signal" }))}>
-                <ClipboardCheck className="h-4 w-4" /> Penilaian
+                )}
+              </Panel>
+            </div>
+
+            <div className="space-y-4">
+              <Panel>
+                <SectionTitle eyebrow="Kompetisi" title="Pertandingan terdekat" />
+                {dashboard.upcomingMatches[0] ? (
+                  <div className="rounded-xl bg-muted p-4">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      {dashboard.upcomingMatches[0].tournament_name} ·{" "}
+                      {dashboard.upcomingMatches[0].category}
+                    </p>
+                    <p className="mt-2 text-sm font-bold">
+                      {dashboard.upcomingMatches[0].home_team}{" "}
+                      <span className="px-1 font-mono text-muted-foreground">vs</span>{" "}
+                      {dashboard.upcomingMatches[0].away_team}
+                    </p>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {new Date(dashboard.upcomingMatches[0].kickoff_at).toLocaleString("id-ID", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}{" "}
+                      · {dashboard.upcomingMatches[0].venue || "Venue belum ditentukan"}
+                    </p>
+                    <Link
+                      to="/match/$matchId"
+                      params={{ matchId: dashboard.upcomingMatches[0].id }}
+                      className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary"
+                    >
+                      Lihat match sheet <ChevronRight className="h-4 w-4" />
+                    </Link>
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                    Belum ada pertandingan terjadwal untuk klub Anda.
+                  </p>
+                )}
+              </Panel>
+
+              <Panel>
+                <SectionTitle eyebrow="Status evaluasi" title="Penilaian laga" />
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="mt-0.5 h-5 w-5 text-primary" />
+                  <p className="text-sm text-muted-foreground">
+                    {dashboard.pendingEvaluations
+                      ? `${dashboard.pendingEvaluations} pemain dari laga selesai belum memiliki evaluasi.`
+                      : "Tidak ada evaluasi laga tertunda dari data yang tersedia."}
+                  </p>
+                </div>
+              </Panel>
+
+              <Link
+                to="/coach/assessment"
+                className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-card transition-colors hover:bg-muted"
+              >
+                <FileText className="h-5 w-5 text-primary" />
+                <span className="flex-1">
+                  <span className="block text-sm font-bold">Buka penilaian pemain</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Perbarui evaluasi perkembangan klub Anda
+                  </span>
+                </span>
+                <ChevronRight className="h-5 w-5 text-muted-foreground" />
               </Link>
             </div>
           </div>
-        </div>
-
-        <div className="space-y-4">
-          <Panel>
-            <SectionTitle eyebrow="Sabtu, 14 Nov · 08.30" title="Pertandingan berikutnya" />
-            <div className="flex items-center justify-between rounded-xl bg-muted p-3">
-              <span className="text-sm font-bold">Garuda Muda</span>
-              <span className="font-mono text-xs text-muted-foreground">vs</span>
-              <span className="text-sm font-bold">Bintang Timur</span>
-            </div>
-            <div className="mt-3 flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Line-up dipilih</span>
-              <span className="font-mono font-bold">11/14</span>
-            </div>
-            <Meter value={11} max={14} className="mt-1" />
-          </Panel>
-
-          <Panel>
-            <SectionTitle eyebrow="Perlu perhatian" title="Kehadiran menurun" />
-            <ul className="space-y-2">
-              {needs.map((p) => (
-                <li key={p.id} className="flex items-center gap-3">
-                  <Avatar
-                    initials={p.name
-                      .split(" ")
-                      .map((w) => w[0])
-                      .join("")
-                      .slice(0, 2)}
-                    tone="muted"
-                    className="h-9 w-9 text-xs"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{p.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {p.pos} · hadir {p.att}%
-                    </p>
-                  </div>
-                  <Pill tone="warning">{p.att}%</Pill>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-
-          <Link
-            to="/coach/assessment"
-            className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-card transition-colors hover:bg-muted"
-          >
-            <FileText className="h-5 w-5 text-primary" />
-            <span className="flex-1">
-              <span className="block text-sm font-bold">
-                {coach.pendingAssessments} penilaian Q4 belum selesai
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                Batas hari ini pukul 20.00
-              </span>
-            </span>
-            <ChevronRight className="h-5 w-5 text-muted-foreground" />
-          </Link>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }
