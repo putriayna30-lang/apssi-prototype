@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, CheckCircle2, Sparkles } from "lucide-react";
+import { BellRing, CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, Btn, Meter, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
 import { rupiah, ssb, ssbFinance, teams } from "@/lib/mock-data";
@@ -239,6 +239,22 @@ function RealFinancePage() {
       return (data ?? []).map((invoice: any) => ({ ...invoice, amount: Number(invoice.amount) })) as any[];
     },
   });
+  const invoiceIds = invoicesQ.data?.map((invoice: any) => invoice.id);
+  const paymentsQ = useQuery({
+    queryKey: ["finance-payments", clubId, invoiceIds],
+    enabled: !!clubId && invoicesQ.data !== undefined,
+    queryFn: async () => {
+      if (!invoiceIds?.length) return [];
+      const { data, error } = await supabase
+        .from("invoice_payments")
+        .select("id, invoice_id, amount, payment_date, proof_url, notes, verified_by")
+        .in("invoice_id", invoiceIds)
+        .is("verified_by", null)
+        .order("payment_date", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
 
   const createInvoice = useMutation({
     mutationFn: async (event: FormEvent) => {
@@ -284,6 +300,21 @@ function RealFinancePage() {
     },
     onError: (error: Error) => setMessage(error.message),
   });
+  const verifyPayment = useMutation({
+    mutationFn: async (paymentId: string) => {
+      const { error } = await supabase.rpc("verify_invoice_payment", {
+        p_payment_id: paymentId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Pembayaran diverifikasi");
+      setMessage("Pembayaran disahkan dan status tagihan diperbarui");
+      void qc.invalidateQueries({ queryKey: ["finance-payments", clubId] });
+      void qc.invalidateQueries({ queryKey: ["finance-invoices", clubId] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
 
   if (membershipsQ.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses keuangan…</p>;
   if (!membershipsQ.data?.length) return <Panel><SectionTitle eyebrow="Keuangan SSB" title="Akses staf belum aktif" /><p className="text-sm text-muted-foreground">Akun tidak terdaftar sebagai admin, owner, atau staf klub.</p></Panel>;
@@ -323,6 +354,47 @@ function RealFinancePage() {
       )}
 
       {message && <Pill tone="warning" className="mt-4">{message}</Pill>}
+
+      <Panel className="mt-4">
+        <SectionTitle eyebrow="Menunggu pemeriksaan" title="Verifikasi pembayaran" />
+        {paymentsQ.isLoading ? (
+          <p className="text-sm text-muted-foreground">Memuat pembayaran…</p>
+        ) : paymentsQ.isError ? (
+          <p className="text-sm text-destructive">Pembayaran gagal dimuat.</p>
+        ) : !paymentsQ.data?.length ? (
+          <p className="text-sm text-muted-foreground">Tidak ada pembayaran yang menunggu verifikasi.</p>
+        ) : (
+          <ul className="divide-y">
+            {paymentsQ.data.map((payment) => {
+              const invoice = invoices.find((row: any) => row.id === payment.invoice_id);
+              return (
+                <li key={payment.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{invoice?.title ?? "Tagihan"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {invoice?.player?.full_name ?? "Pemain"} · {formatRp(Number(payment.amount))} · {new Date(payment.payment_date).toLocaleDateString("id-ID")}
+                    </p>
+                    {payment.notes && <p className="mt-1 text-xs text-muted-foreground">{payment.notes}</p>}
+                  </div>
+                  {payment.proof_url && (
+                    <a href={payment.proof_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline">
+                      Bukti bayar <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  <Btn
+                    size="sm"
+                    variant="outline"
+                    disabled={verifyPayment.isPending}
+                    onClick={() => verifyPayment.mutate(payment.id)}
+                  >
+                    {verifyPayment.isPending ? "Memverifikasi…" : "Verifikasi Pembayaran"}
+                  </Btn>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
 
       <Panel className="mt-4">
         <SectionTitle eyebrow="Daftar" title="Tagihan pemain" />

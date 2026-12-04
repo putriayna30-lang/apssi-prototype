@@ -1,32 +1,68 @@
 -- Security hardening from deep scan findings
 
 DROP POLICY IF EXISTS "Club members read assessments" ON public.player_assessments;
+DROP POLICY IF EXISTS "Club coaches and linked parents read assessments" ON public.player_assessments;
+CREATE POLICY "Club coaches and linked parents read assessments" ON public.player_assessments
+FOR SELECT TO authenticated
+USING (
+	EXISTS (
+		SELECT 1 FROM public.players AS p
+		WHERE p.id = player_assessments.player_id
+			AND (
+				public.is_club_member(p.club_id, 'coach')
+				OR public.is_club_member(p.club_id, 'admin')
+				OR public.is_club_member(p.club_id, 'owner')
+				OR EXISTS (
+					SELECT 1 FROM public.player_links AS pl
+					WHERE pl.player_id = p.id
+						AND pl.user_id = (SELECT auth.uid())
+						AND pl.relation IN ('parent', 'guardian')
+				)
+			)
+	)
+);
 
 DROP POLICY IF EXISTS "Club members read training attendance" ON public.training_attendance;
+DROP POLICY IF EXISTS "Linked accounts read attendance" ON public.training_attendance;
+DROP POLICY IF EXISTS "Organizers read training attendance" ON public.training_attendance;
 CREATE POLICY "Club members read training attendance" ON public.training_attendance
 FOR SELECT TO authenticated
 USING (EXISTS (
   SELECT 1 FROM public.players p JOIN public.training_sessions s ON s.id = training_attendance.session_id
   WHERE p.id = training_attendance.player_id AND p.club_id = s.club_id
-    AND (public.is_club_member(s.club_id, 'admin') OR public.is_club_member(s.club_id, 'coach'))
+		AND (
+			public.is_club_member(s.club_id, 'admin')
+			OR public.is_club_member(s.club_id, 'owner')
+			OR public.is_club_member(s.club_id, 'coach')
+			OR EXISTS (
+				SELECT 1 FROM public.player_links AS pl
+				WHERE pl.player_id = p.id
+					AND pl.user_id = (SELECT auth.uid())
+					AND pl.relation IN ('parent', 'guardian')
+			)
+		)
 ));
 
 CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role public.app_role)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT (auth.uid() IS NULL OR _user_id = auth.uid())
+	SELECT auth.uid() IS NOT NULL AND _user_id = auth.uid()
     AND EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role)
 $$;
+REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.is_coach(_user_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT (auth.uid() IS NULL OR _user_id = auth.uid())
+	SELECT auth.uid() IS NOT NULL AND _user_id = auth.uid()
     AND (EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role::text = 'coach')
       OR EXISTS (SELECT 1 FROM public.club_members WHERE user_id = _user_id AND role = 'coach'))
 $$;
+REVOKE EXECUTE ON FUNCTION public.is_coach(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_coach(uuid) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.is_linked_to_club(_user_id uuid, _club_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT (auth.uid() IS NULL OR _user_id = auth.uid())
+	SELECT auth.uid() IS NOT NULL AND _user_id = auth.uid()
     AND EXISTS (SELECT 1 FROM public.player_links l JOIN public.players p ON p.id = l.player_id
                 WHERE l.user_id = _user_id AND p.club_id = _club_id)
 $$;
@@ -37,13 +73,23 @@ DROP POLICY IF EXISTS "Coach or club staff update match evaluations" ON public.m
 CREATE POLICY "Coach or club staff update match evaluations" ON public.match_evaluations
 FOR UPDATE TO authenticated
 USING (
-  (coach_id = (SELECT auth.uid()) AND public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'coach'))
-  OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'admin')
-  OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'owner'))
+	(coach_id = (SELECT auth.uid()) AND public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'coach'))
+	OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'admin')
+	OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'owner')
+	OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'staff'))
 WITH CHECK (
-  (coach_id = (SELECT auth.uid()) AND public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'coach'))
-  OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'admin')
-  OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'owner'));
+       (
+	       (coach_id = (SELECT auth.uid()) AND public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'coach'))
+	       OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'admin')
+	       OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'owner')
+	       OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'staff')
+       )
+       AND EXISTS (
+	       SELECT 1 FROM public.match_lineups AS ml
+	       WHERE ml.match_id = match_evaluations.match_id
+		       AND ml.player_id = match_evaluations.player_id
+       )
+);
 
 DROP POLICY IF EXISTS "Coach or club staff insert match evaluations" ON public.match_evaluations;
 CREATE POLICY "Coach or club staff insert match evaluations" ON public.match_evaluations
@@ -55,6 +101,9 @@ WITH CHECK (
     OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'owner')
     OR public.is_club_member((SELECT p.club_id FROM public.players p WHERE p.id = match_evaluations.player_id), 'staff'))
   AND EXISTS (SELECT 1 FROM public.match_lineups ml WHERE ml.match_id = match_evaluations.match_id AND ml.player_id = match_evaluations.player_id));
+
+REVOKE ALL ON FUNCTION public.upsert_match_evaluations(jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.upsert_match_evaluations(jsonb) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.upsert_match_evaluations(p_evaluations jsonb)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $function$
@@ -145,7 +194,12 @@ BEGIN
 	IF v_uid IS NULL OR NOT (public.is_club_member(v_club, 'admin') OR public.is_club_member(v_club, 'owner') OR public.is_club_member(v_club, 'staff')) THEN
 		RAISE EXCEPTION 'Not authorized to verify this payment' USING ERRCODE = '42501';
 	END IF;
-	UPDATE public.invoice_payments SET verified_by = v_uid WHERE id = p_payment_id AND verified_by IS NULL;
+	UPDATE public.invoice_payments
+	SET verified_by = v_uid
+	WHERE id = p_payment_id AND verified_by IS NULL;
+	IF NOT FOUND THEN
+		RAISE EXCEPTION 'Payment not found or already verified' USING ERRCODE = 'P0002';
+	END IF;
 END;
 $$;
 REVOKE EXECUTE ON FUNCTION public.verify_invoice_payment(uuid) FROM PUBLIC, anon;
@@ -225,7 +279,7 @@ $function$;
 
 REVOKE INSERT, UPDATE ON public.match_lineups FROM anon, authenticated;
 GRANT INSERT (match_id, registration_id, player_id, lineup_type, jersey_number, position, is_captain) ON public.match_lineups TO authenticated;
-GRANT UPDATE (lineup_type, jersey_number, position, is_captain, updated_at) ON public.match_lineups TO authenticated;
+GRANT UPDATE (lineup_type, jersey_number, position, is_captain) ON public.match_lineups TO authenticated;
 
 REVOKE SELECT ON public.matches FROM anon, authenticated;
 GRANT SELECT (id, tournament_name, category, home_team, away_team, kickoff_at, venue, created_at, status, home_score, away_score, referee_id, referee_confirmed_at, match_report_submitted_at, tournament_id, category_id, stage, group_name, round_number, match_order, next_match_id) ON public.matches TO anon, authenticated;
@@ -248,11 +302,13 @@ DO $do$
 DECLARE v_def text;
 BEGIN
 	v_def := pg_get_functiondef('public.get_player_suspension_status(uuid,uuid)'::regprocedure);
-	IF position('OR v_match.referee_id = v_uid' IN v_def) = 0 THEN
-		RAISE EXCEPTION 'get_player_suspension_status referee clause not found';
+	IF position('OR (v_match.referee_id = v_uid AND' IN v_def) = 0 THEN
+		IF position('OR v_match.referee_id = v_uid' IN v_def) = 0 THEN
+			RAISE EXCEPTION 'get_player_suspension_status referee clause not found';
+		END IF;
+		v_def := replace(v_def, 'OR v_match.referee_id = v_uid',
+			'OR (v_match.referee_id = v_uid AND (EXISTS (SELECT 1 FROM public.match_lineups ml WHERE ml.match_id = p_match_id AND ml.player_id = p_player_id) OR EXISTS (SELECT 1 FROM public.match_roster mr WHERE mr.match_id = p_match_id AND mr.player_id = p_player_id)))');
+		EXECUTE v_def;
 	END IF;
-	v_def := replace(v_def, 'OR v_match.referee_id = v_uid',
-		'OR (v_match.referee_id = v_uid AND (EXISTS (SELECT 1 FROM public.match_lineups ml WHERE ml.match_id = p_match_id AND ml.player_id = p_player_id) OR EXISTS (SELECT 1 FROM public.match_roster mr WHERE mr.match_id = p_match_id AND mr.player_id = p_player_id)))');
-	EXECUTE v_def;
 END
 $do$;

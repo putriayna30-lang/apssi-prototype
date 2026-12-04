@@ -34,5 +34,8 @@ dist-ssr
 # Environment variables and secrets
 .env
 .env.*
+*.env
+*.env.*
 !.env.example
-docker.envsupabase/.temp/
+docker.env
+supabase/.temp/
