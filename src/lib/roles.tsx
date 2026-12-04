@@ -4,7 +4,6 @@ import {
   IdCard,
   CalendarDays,
   Trophy,
-  Sparkles,
   Home,
   Wallet,
   Shield,
@@ -45,12 +44,14 @@ export type AppPath =
   | "/association"
   | "/apssi"
   | "/tournament"
+  | "/ssb/jobs"
   | "/parent/consent"
   | "/ssb/roster"
   | "/ssb/training"
   | "/ssb/attendance"
   | "/ssb/tournaments"
   | "/coach/teams"
+  | "/coach/match-lineup"
   | "/coach/report"
   | "/referee/profile"
   | "/organizer/draw"
@@ -105,12 +106,11 @@ export const roles: Role[] = [
     icon: IdCard,
     desc: "Football Passport, riwayat & perkembangan.",
     product: "Football ID",
-    owns: ["/player", "/opportunities"],
+    owns: ["/player"],
     tabs: [
       { to: "/player", label: "Passport", icon: IdCard },
       { to: "/schedule", label: "Jadwal", icon: CalendarDays },
       { to: "/tournament", label: "Turnamen", icon: Trophy },
-      { to: "/opportunities", label: "Peluang", icon: Sparkles },
     ],
   },
   {
@@ -146,10 +146,10 @@ export const roles: Role[] = [
     icon: ClipboardCheck,
     desc: "Sesi latihan, absensi, dan penilaian.",
     product: "Coach",
-    owns: ["/coach", "/coach/assessment", "/coach/teams", "/coach/report"],
+    owns: ["/coach", "/coach/assessment", "/coach/teams", "/coach/match-lineup", "/coach/report"],
     tabs: [
       { to: "/coach", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/coach/teams", label: "Tim", icon: Shirt },
+      { to: "/coach/match-lineup", label: "Line-up & Laga", icon: Shirt },
       { to: "/coach/assessment", label: "Penilaian", icon: ClipboardCheck },
       { to: "/coach/report", label: "Laporan", icon: FileText },
       { to: "/schedule", label: "Jadwal", icon: CalendarDays },
@@ -166,7 +166,6 @@ export const roles: Role[] = [
     owns: ["/referee", "/referee/report", "/referee/profile"],
     tabs: [
       { to: "/referee", label: "Penugasan", icon: Flag },
-      { to: "/referee/report", label: "Laporan", icon: FileText },
       { to: "/schedule", label: "Jadwal", icon: CalendarDays },
       { to: "/referee/profile", label: "Profil", icon: BadgeCheck },
     ],
@@ -198,10 +197,9 @@ export const roles: Role[] = [
     product: "Football Network",
     owns: ["/scout", "/scout/watchlist"],
     tabs: [
-      { to: "/scout", label: "Cari", icon: Search },
+      { to: "/scout", label: "Talent Pool", icon: Users },
       { to: "/scout/watchlist", label: "Watchlist", icon: Star },
       { to: "/tournament", label: "Turnamen", icon: Trophy },
-      { to: "/opportunities", label: "Trial", icon: Sparkles },
     ],
   },
   {
@@ -214,9 +212,9 @@ export const roles: Role[] = [
     product: "Intelligence",
     owns: ["/association", "/association/verification", "/apssi"],
     tabs: [
-      { to: "/association", label: "Dashboard", icon: Landmark },
-      { to: "/association/verification", label: "Verifikasi", icon: BadgeCheck },
-      { to: "/apssi", label: "APSSI Sulsel", icon: Network },
+      { to: "/association/verification", label: "Verifikasi Legalitas", icon: BadgeCheck },
+      { to: "/apssi", label: "Portal APSSI", icon: Network },
+      { to: "/association", label: "Ringkasan", icon: Landmark },
       { to: "/tournament", label: "Kompetisi", icon: Trophy },
     ],
   },

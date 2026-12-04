@@ -445,50 +445,6 @@ export const agenda: {
   },
 ];
 
-// ── Peluang ──────────────────────────────────────────────────────────
-export const opportunities = [
-  {
-    id: "trial-xyz",
-    type: "Trial",
-    title: "Trial Akademi XYZ · U11",
-    org: "Akademi XYZ Makassar",
-    deadline: "30 Nov",
-    fit: 92,
-    slots: 24,
-    invited: true,
-  },
-  {
-    id: "sel-sulsel",
-    type: "Seleksi",
-    title: "Seleksi Regional Sulsel · Tahap 2",
-    org: "Asprov PSSI Sulsel",
-    deadline: "6 Des",
-    fit: 88,
-    slots: 40,
-    invited: false,
-  },
-  {
-    id: "beasiswa",
-    type: "Beasiswa",
-    title: "Beasiswa Pemain Muda 2027",
-    org: "Yayasan Bola Timur",
-    deadline: "20 Des",
-    fit: 74,
-    slots: 10,
-    invited: false,
-  },
-  {
-    id: "camp",
-    type: "Camp",
-    title: "Holiday Football Camp U10–U12",
-    org: "Coaching Clinic Celebes",
-    deadline: "15 Des",
-    fit: 100,
-    slots: 60,
-    invited: false,
-  },
-];
-
 // ── Tagihan orang tua ────────────────────────────────────────────────
 export const parentInvoices = [
   {
@@ -615,29 +571,6 @@ export const assignments = [
     status: "pending" as const,
   },
 ];
-export const reportSquads = {
-  home: {
-    name: "SSB Garuda Muda",
-    players: [
-      ["4", "Fajar N."],
-      ["7", "Rizky P."],
-      ["9", "Daffa R."],
-      ["11", "Andi B."],
-      ["5", "Muh. Alif"],
-    ],
-  },
-  away: {
-    name: "SSB Bintang Timur",
-    players: [
-      ["3", "Ilham S."],
-      ["8", "Yoga P."],
-      ["10", "Arif M."],
-      ["14", "Dimas K."],
-      ["6", "Rafi A."],
-    ],
-  },
-} as const;
-
 // ── Penyelenggara ────────────────────────────────────────────────────
 export const organizerSteps = [
   { label: "Kategori & regulasi", done: 4, total: 4 },
@@ -773,121 +706,6 @@ export const scoutPool = [
     score: 7.9,
     consent: true,
   },
-];
-
-// ── Asosiasi ─────────────────────────────────────────────────────────
-export type Region = {
-  name: string;
-  level: string;
-  players: number;
-  ssb: number;
-  coaches: number;
-  matches: number;
-  children?: Region[];
-};
-export const nationTree: Region = {
-  name: "Indonesia",
-  level: "Nasional",
-  players: 128450,
-  ssb: 1420,
-  coaches: 4830,
-  matches: 18421,
-  children: [
-    {
-      name: "Sulawesi Selatan",
-      level: "Provinsi",
-      players: 31200,
-      ssb: 342,
-      coaches: 1105,
-      matches: 5210,
-      children: [
-        {
-          name: "Kota Makassar",
-          level: "Kab/Kota",
-          players: 12840,
-          ssb: 118,
-          coaches: 402,
-          matches: 2104,
-          children: [
-            {
-              name: "SSB Garuda Muda",
-              level: "SSB",
-              players: 186,
-              ssb: 1,
-              coaches: 12,
-              matches: 142,
-            },
-            { name: "SSB Karebosi", level: "SSB", players: 164, ssb: 1, coaches: 10, matches: 118 },
-            {
-              name: "SSB Hasanuddin",
-              level: "SSB",
-              players: 151,
-              ssb: 1,
-              coaches: 9,
-              matches: 104,
-            },
-          ],
-        },
-        {
-          name: "Kab. Gowa",
-          level: "Kab/Kota",
-          players: 5320,
-          ssb: 61,
-          coaches: 188,
-          matches: 870,
-        },
-        {
-          name: "Kab. Maros",
-          level: "Kab/Kota",
-          players: 3110,
-          ssb: 37,
-          coaches: 104,
-          matches: 512,
-        },
-        { name: "Kab. Bone", level: "Kab/Kota", players: 2860, ssb: 33, coaches: 91, matches: 401 },
-      ],
-    },
-    {
-      name: "Jawa Timur",
-      level: "Provinsi",
-      players: 24310,
-      ssb: 288,
-      coaches: 912,
-      matches: 3820,
-    },
-    {
-      name: "Jawa Barat",
-      level: "Provinsi",
-      players: 21980,
-      ssb: 251,
-      coaches: 840,
-      matches: 3412,
-    },
-    {
-      name: "Sumatera Utara",
-      level: "Provinsi",
-      players: 9870,
-      ssb: 119,
-      coaches: 360,
-      matches: 1390,
-    },
-    {
-      name: "Sulawesi Tengah",
-      level: "Provinsi",
-      players: 4120,
-      ssb: 52,
-      coaches: 140,
-      matches: 610,
-    },
-  ],
-};
-export const growth = [
-  { m: "Jun", v: 61 },
-  { m: "Jul", v: 70 },
-  { m: "Agu", v: 82 },
-  { m: "Sep", v: 95 },
-  { m: "Okt", v: 112 },
-  { m: "Nov", v: 128 },
 ];
 
 export const rupiah = (n: number) =>

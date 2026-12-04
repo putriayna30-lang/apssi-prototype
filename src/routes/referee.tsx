@@ -61,7 +61,9 @@ function RefereePage() {
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("matches")
-        .select("id, tournament_name, category, home_team, away_team, kickoff_at, venue, status, referee_confirmed_at, match_report_submitted_at")
+        .select(
+          "id, tournament_name, category, home_team, away_team, kickoff_at, venue, status, referee_confirmed_at, match_report_submitted_at",
+        )
         .eq("referee_id", userQ.data!.id)
         .order("kickoff_at", { ascending: false });
       if (error) throw error;
@@ -72,15 +74,24 @@ function RefereePage() {
     mutationFn: confirmMatchAssignment,
     onSuccess: () => {
       toast.success("Jadwal penugasan dikonfirmasi.");
-      void queryClient.invalidateQueries({ queryKey: ["referee-dashboard-matches", userQ.data?.id] });
+      void queryClient.invalidateQueries({
+        queryKey: ["referee-dashboard-matches", userQ.data?.id],
+      });
       void queryClient.invalidateQueries({ queryKey: ["referee-match"] });
     },
     onError: (error: Error) => toast.error(error.message || "Konfirmasi jadwal gagal disimpan."),
   });
 
-  if (userQ.isLoading) return <p className="text-sm text-muted-foreground">Memeriksa sesi wasit…</p>;
-  if (userQ.isError) return <DemoRefereePage guestNotice="Sesi belum dapat diverifikasi. Berikut tampilan demo portal wasit." />;
-  if (!userQ.data) return <DemoRefereePage guestNotice="Anda sedang melihat portal demo. Masuk untuk melihat penugasan resmi." />;
+  if (userQ.isLoading)
+    return <p className="text-sm text-muted-foreground">Memeriksa sesi wasit…</p>;
+  if (userQ.isError)
+    return (
+      <DemoRefereePage guestNotice="Sesi belum dapat diverifikasi. Berikut tampilan demo portal wasit." />
+    );
+  if (!userQ.data)
+    return (
+      <DemoRefereePage guestNotice="Anda sedang melihat portal demo. Masuk untuk melihat penugasan resmi." />
+    );
 
   const license = licensesQ.data?.[0];
   const matches = matchesQ.data ?? [];
@@ -89,19 +100,25 @@ function RefereePage() {
   const pendingReports = matches.filter(
     (match: any) => match.status === "completed" && !match.match_report_submitted_at,
   ).length;
-  const displayName = license?.referee_name || userQ.data.user_metadata?.["full_name"] || userQ.data.email || "Wasit";
+  const displayName =
+    license?.referee_name || userQ.data.user_metadata?.["full_name"] || userQ.data.email || "Wasit";
 
   return (
     <div>
       <PageHeader eyebrow={license?.referee_id_code ?? "Referee ID"} title={displayName}>
         {license ? (
           <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <Pill tone="success"><BadgeCheck className="h-3 w-3" /> {license.license_level.replaceAll("_", " ")}</Pill>
+            <Pill tone="success">
+              <BadgeCheck className="h-3 w-3" /> {license.license_level.replaceAll("_", " ")}
+            </Pill>
             {license.region}
-            {license.expiry_date && ` · berlaku s.d. ${new Date(`${license.expiry_date}T00:00:00`).toLocaleDateString("id-ID")}`}
+            {license.expiry_date &&
+              ` · berlaku s.d. ${new Date(`${license.expiry_date}T00:00:00`).toLocaleDateString("id-ID")}`}
           </p>
         ) : (
-          <p className="mt-2 text-sm text-warning">Tidak ditemukan lisensi wasit terverifikasi yang masih berlaku.</p>
+          <p className="mt-2 text-sm text-warning">
+            Tidak ditemukan lisensi wasit terverifikasi yang masih berlaku.
+          </p>
         )}
       </PageHeader>
 
@@ -116,11 +133,23 @@ function RefereePage() {
         <div className="p-4 pb-3 sm:p-5">
           <SectionTitle eyebrow="Penugasan resmi" title="Jadwal pertandingan" />
         </div>
-        {matchesQ.isLoading && <p className="border-t px-5 py-5 text-sm text-muted-foreground">Memuat penugasan…</p>}
-        {matchesQ.isError && <p role="alert" className="border-t px-5 py-5 text-sm text-destructive">Penugasan gagal dimuat.</p>}
-        {licensesQ.isError && <p role="alert" className="border-t px-5 py-3 text-sm text-destructive">Informasi lisensi gagal dimuat.</p>}
+        {matchesQ.isLoading && (
+          <p className="border-t px-5 py-5 text-sm text-muted-foreground">Memuat penugasan…</p>
+        )}
+        {matchesQ.isError && (
+          <p role="alert" className="border-t px-5 py-5 text-sm text-destructive">
+            Penugasan gagal dimuat.
+          </p>
+        )}
+        {licensesQ.isError && (
+          <p role="alert" className="border-t px-5 py-3 text-sm text-destructive">
+            Informasi lisensi gagal dimuat.
+          </p>
+        )}
         {!matchesQ.isLoading && !matchesQ.isError && !matches.length && (
-          <p className="border-t px-5 py-5 text-sm text-muted-foreground">Belum ada laga yang ditugaskan kepada Anda.</p>
+          <p className="border-t px-5 py-5 text-sm text-muted-foreground">
+            Belum ada laga yang ditugaskan kepada Anda.
+          </p>
         )}
         {!!matches.length && (
           <ul className="divide-y border-t">
@@ -130,21 +159,41 @@ function RefereePage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Pill tone="pitch">{match.category}</Pill>
-                      <Pill tone={match.status === "completed" ? "neutral" : "success"}>{match.status}</Pill>
+                      <Pill tone={match.status === "completed" ? "neutral" : "success"}>
+                        {match.status}
+                      </Pill>
                       <Pill tone={match.referee_confirmed_at ? "success" : "warning"}>
                         {match.referee_confirmed_at ? "Terkonfirmasi" : "Menunggu Konfirmasi"}
                       </Pill>
                     </div>
-                    <p className="mt-2 text-sm font-semibold">{match.home_team} <span className="text-muted-foreground">vs</span> {match.away_team}</p>
+                    <p className="mt-2 text-sm font-semibold">
+                      {match.home_team} <span className="text-muted-foreground">vs</span>{" "}
+                      {match.away_team}
+                    </p>
                     <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{new Date(match.kickoff_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span>
-                      {match.venue && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{match.venue}</span>}
+                      <span className="flex items-center gap-1">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                        {new Date(match.kickoff_at).toLocaleString("id-ID", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                      {match.venue && (
+                        <span className="flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5" />
+                          {match.venue}
+                        </span>
+                      )}
                       <span>{match.tournament_name}</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {!match.referee_confirmed_at && match.status !== "completed" && (
-                      <Btn size="sm" disabled={confirmAssignment.isPending} onClick={() => confirmAssignment.mutate(match.id)}>
+                      <Btn
+                        size="sm"
+                        disabled={confirmAssignment.isPending}
+                        onClick={() => confirmAssignment.mutate(match.id)}
+                      >
                         <ClipboardCheck className="h-4 w-4" /> Konfirmasi Jadwal
                       </Btn>
                     )}
@@ -258,8 +307,12 @@ function DemoRefereePage({ guestNotice }: { guestNotice?: string } = {}) {
                   <p className="flex items-center justify-center rounded-full bg-pitch-foreground/10 text-sm font-bold">
                     {status[first.id] === "confirmed" ? "Dikonfirmasi ✓" : "Ditolak"}
                   </p>
-                  <Link to="/referee/report" className={cn(buttonVariants({ variant: "chalk" }))}>
-                    <FileText className="h-4 w-4" /> Laporan
+                  <Link
+                    to="/auth"
+                    search={{ redirect: "/referee" }}
+                    className={cn(buttonVariants({ variant: "chalk" }))}
+                  >
+                    <FileText className="h-4 w-4" /> Masuk untuk match sheet
                   </Link>
                 </>
               )}
