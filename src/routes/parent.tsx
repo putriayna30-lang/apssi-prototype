@@ -26,6 +26,7 @@ import {
 import { children, parentMessages, rupiah } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { ParentLinkClaim } from "@/components/parent-link-claim";
 import { initials } from "@/lib/player-record";
 import {
   Dialog,
@@ -111,7 +112,9 @@ function ParentPage() {
     return <p className="text-sm text-muted-foreground">Memuat data anak…</p>;
   }
   if (links.isError) {
-    return <p className="text-sm text-destructive">Data anak gagal dimuat. Coba muat ulang halaman.</p>;
+    return (
+      <p className="text-sm text-destructive">Data anak gagal dimuat. Coba muat ulang halaman.</p>
+    );
   }
   if (kids.length > 0 && uid) return <RealParent kids={kids} parentId={uid} />;
   if (!uid) {
@@ -125,11 +128,7 @@ function ParentPage() {
   return (
     <div>
       <PageHeader eyebrow="Portal orang tua" title="Belum ada anak tertaut" />
-      <Panel>
-        <p className="text-sm text-muted-foreground">
-          Hubungi admin SSB untuk menautkan akun wali ke profil anak. Data contoh tidak ditampilkan untuk akun yang sudah masuk.
-        </p>
-      </Panel>
+      <ParentLinkClaim userId={uid} />
     </div>
   );
 }
@@ -143,7 +142,9 @@ function RealParent({
 }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState(kids[0]!.id);
-  const [scoutingConsentConfirmation, setScoutingConsentConfirmation] = useState<boolean | null>(null);
+  const [scoutingConsentConfirmation, setScoutingConsentConfirmation] = useState<boolean | null>(
+    null,
+  );
   const [responseTarget, setResponseTarget] = useState<{
     request: ParentScoutContactRequest;
     status: "approved" | "rejected";
@@ -177,7 +178,10 @@ function RealParent({
         .neq("status", "cancelled")
         .order("due_date", { ascending: true });
       if (error) throw error;
-      return (data ?? []).map((invoice) => ({ ...invoice, amount: Number(invoice.amount) })) as any[];
+      return (data ?? []).map((invoice) => ({
+        ...invoice,
+        amount: Number(invoice.amount),
+      })) as any[];
     },
   });
   const confirmPayment = useMutation({
@@ -209,7 +213,9 @@ function RealParent({
             parent_id: parentId,
             [field]: value,
             updated_at: new Date().toISOString(),
-          } as { player_id: string; parent_id: string; updated_at: string } & Partial<Record<ConsentField, boolean>>,
+          } as { player_id: string; parent_id: string; updated_at: string } & Partial<
+            Record<ConsentField, boolean>
+          >,
           { onConflict: "player_id" },
         );
         if (error) throw error;
@@ -226,7 +232,11 @@ function RealParent({
     onError: () => toast.error("Izin gagal disimpan. Coba lagi."),
   });
   const respondToScout = useMutation({
-    mutationFn: ({ requestId, status, note }: {
+    mutationFn: ({
+      requestId,
+      status,
+      note,
+    }: {
       requestId: string;
       status: "approved" | "rejected";
       note: string;
@@ -234,16 +244,30 @@ function RealParent({
     onSuccess: (_result, variables) => {
       setResponseTarget(null);
       setGuardianNotes("");
-      toast.success(variables.status === "approved" ? "Kontak disetujui untuk scout terverifikasi" : "Permohonan ditolak");
+      toast.success(
+        variables.status === "approved"
+          ? "Kontak disetujui untuk scout terverifikasi"
+          : "Permohonan ditolak",
+      );
       void queryClient.invalidateQueries({ queryKey: ["parent-scout-contact-requests", child.id] });
       void queryClient.invalidateQueries({ queryKey: ["scouting-talent-pool"] });
       void queryClient.invalidateQueries({ queryKey: ["scout-contact-requests"] });
     },
-    onError: () => toast.error("Respons gagal disimpan. Permohonan mungkin sudah dijawab atau scout tidak lagi terverifikasi."),
+    onError: () =>
+      toast.error(
+        "Respons gagal disimpan. Permohonan mungkin sudah dijawab atau scout tidak lagi terverifikasi.",
+      ),
   });
   return (
     <div>
-      <PageHeader eyebrow="Portal orang tua" title="Perkembangan anak" />
+      <PageHeader eyebrow="Portal orang tua" title="Perkembangan anak">
+        <Link
+          to="/parent/claim"
+          className="mt-2 inline-flex text-sm font-semibold text-primary underline"
+        >
+          Tautkan anak lain
+        </Link>
+      </PageHeader>
       <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {kids.map((c) => (
           <button
@@ -254,10 +278,16 @@ function RealParent({
               c.id === selected ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
             )}
           >
-            <Avatar initials={initials(c.full_name)} tone={c.id === selected ? "signal" : "muted"} className="h-8 w-8 text-xs" />
+            <Avatar
+              initials={initials(c.full_name)}
+              tone={c.id === selected ? "signal" : "muted"}
+              className="h-8 w-8 text-xs"
+            />
             <span className="text-left">
               <span className="block text-sm font-bold leading-tight">{c.full_name}</span>
-              <span className="block text-[11px] leading-tight opacity-70">{c.category} · {c.team}</span>
+              <span className="block text-[11px] leading-tight opacity-70">
+                {c.category} · {c.team}
+              </span>
             </span>
           </button>
         ))}
@@ -283,7 +313,9 @@ function RealParent({
                   <p className="text-sm font-semibold">{item.title}</p>
                   <p className="text-xs leading-snug text-muted-foreground">{item.desc}</p>
                   {saveConsent.isPending && saveConsent.variables?.field === item.field && (
-                    <p role="status" className="mt-1 text-xs text-primary">Menyimpan…</p>
+                    <p role="status" className="mt-1 text-xs text-primary">
+                      Menyimpan…
+                    </p>
                   )}
                 </div>
                 <Switch
@@ -302,16 +334,21 @@ function RealParent({
       </Panel>
       <Panel className="mb-4">
         <SectionTitle eyebrow="Persetujuan wali" title="Permohonan Pemandu Bakat" />
-        {scoutingRequestsQ.isLoading && <p className="text-sm text-muted-foreground">Memuat permohonan…</p>}
-        {scoutingRequestsQ.isError && <p className="text-sm text-destructive">Permohonan scouting gagal dimuat.</p>}
+        {scoutingRequestsQ.isLoading && (
+          <p className="text-sm text-muted-foreground">Memuat permohonan…</p>
+        )}
+        {scoutingRequestsQ.isError && (
+          <p className="text-sm text-destructive">Permohonan scouting gagal dimuat.</p>
+        )}
         {scoutingRequestsQ.data && (
           <ul className="divide-y">
             {scoutingRequestsQ.data.map((request) => {
-              const status = request.status === "pending"
-                ? { label: "Menunggu persetujuan", tone: "warning" as const }
-                : request.status === "approved"
-                  ? { label: "Disetujui", tone: "success" as const }
-                  : { label: "Ditolak", tone: "danger" as const };
+              const status =
+                request.status === "pending"
+                  ? { label: "Menunggu persetujuan", tone: "warning" as const }
+                  : request.status === "approved"
+                    ? { label: "Disetujui", tone: "success" as const }
+                    : { label: "Ditolak", tone: "danger" as const };
               return (
                 <li key={request.request_id} className="py-4 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -319,11 +356,16 @@ function RealParent({
                       <p className="text-sm font-bold">{request.scout_name}</p>
                       <p className="text-xs text-muted-foreground">
                         {request.scout_organization}
-                        {request.scout_license_number ? ` · Lisensi ${request.scout_license_number}` : ""}
+                        {request.scout_license_number
+                          ? ` · Lisensi ${request.scout_license_number}`
+                          : ""}
                       </p>
                       <p className="mt-2 text-sm font-semibold">{request.purpose}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Diajukan {new Date(request.created_at).toLocaleDateString("id-ID", { dateStyle: "medium" })}
+                        Diajukan{" "}
+                        {new Date(request.created_at).toLocaleDateString("id-ID", {
+                          dateStyle: "medium",
+                        })}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -361,7 +403,9 @@ function RealParent({
               );
             })}
             {!scoutingRequestsQ.data.length && (
-              <li className="py-2 text-sm text-muted-foreground">Belum ada permohonan dari pemandu bakat.</li>
+              <li className="py-2 text-sm text-muted-foreground">
+                Belum ada permohonan dari pemandu bakat.
+              </li>
             )}
           </ul>
         )}
@@ -373,12 +417,17 @@ function RealParent({
         {invoicesQ.data && (
           <ul className="divide-y">
             {invoicesQ.data.map((invoice: any) => {
-              const overdue = invoice.status === "pending" && new Date(`${invoice.due_date}T23:59:59`) < new Date();
+              const overdue =
+                invoice.status === "pending" &&
+                new Date(`${invoice.due_date}T23:59:59`) < new Date();
               return (
                 <li key={invoice.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{invoice.title}</p>
-                    <p className="text-xs text-muted-foreground">Rp{Number(invoice.amount).toLocaleString("id-ID")} · Jatuh tempo {new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Rp{Number(invoice.amount).toLocaleString("id-ID")} · Jatuh tempo{" "}
+                      {new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}
+                    </p>
                     {invoice.category === "denda_kartu" && (
                       <p className="mt-1 text-xs font-semibold text-destructive">
                         Denda Kartu Pertandingan (Wajib lunas sebelum laga berikutnya)
@@ -397,19 +446,43 @@ function RealParent({
                   {invoice.status === "paid" ? (
                     <Pill tone="success">Lunas</Pill>
                   ) : overdue ? (
-                    <><Pill tone="danger">Jatuh Tempo</Pill><Btn size="sm" variant="signal" disabled={confirmPayment.isPending} onClick={() => confirmPayment.mutate(invoice)}>Konfirmasi Bayar</Btn></>
+                    <>
+                      <Pill tone="danger">Jatuh Tempo</Pill>
+                      <Btn
+                        size="sm"
+                        variant="signal"
+                        disabled={confirmPayment.isPending}
+                        onClick={() => confirmPayment.mutate(invoice)}
+                      >
+                        Konfirmasi Bayar
+                      </Btn>
+                    </>
                   ) : (
-                    <><Pill tone="warning">Menunggu Pembayaran</Pill><Btn size="sm" variant="outline" disabled={confirmPayment.isPending} onClick={() => confirmPayment.mutate(invoice)}>Konfirmasi Bayar</Btn></>
+                    <>
+                      <Pill tone="warning">Menunggu Pembayaran</Pill>
+                      <Btn
+                        size="sm"
+                        variant="outline"
+                        disabled={confirmPayment.isPending}
+                        onClick={() => confirmPayment.mutate(invoice)}
+                      >
+                        Konfirmasi Bayar
+                      </Btn>
+                    </>
                   )}
                 </li>
               );
             })}
-            {!invoicesQ.data.length && <p className="text-sm text-muted-foreground">Tidak ada tagihan aktif.</p>}
+            {!invoicesQ.data.length && (
+              <p className="text-sm text-muted-foreground">Tidak ada tagihan aktif.</p>
+            )}
           </ul>
         )}
       </Panel>
       {rec.isLoading && <p className="text-sm text-muted-foreground">Memuat data anak…</p>}
-      {rec.isError && <p className="text-sm text-destructive">Data perkembangan anak gagal dimuat.</p>}
+      {rec.isError && (
+        <p className="text-sm text-destructive">Data perkembangan anak gagal dimuat.</p>
+      )}
       {rec.data && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
           <div className="space-y-4">
@@ -441,7 +514,11 @@ function RealParent({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Btn type="button" variant="outline" onClick={() => setScoutingConsentConfirmation(null)}>
+            <Btn
+              type="button"
+              variant="outline"
+              onClick={() => setScoutingConsentConfirmation(null)}
+            >
               Batal
             </Btn>
             <Btn
@@ -449,7 +526,10 @@ function RealParent({
               disabled={saveConsent.isPending}
               onClick={() => {
                 if (scoutingConsentConfirmation !== null) {
-                  saveConsent.mutate({ field: "scouting_allowed", value: scoutingConsentConfirmation });
+                  saveConsent.mutate({
+                    field: "scouting_allowed",
+                    value: scoutingConsentConfirmation,
+                  });
                 }
               }}
             >
@@ -471,7 +551,9 @@ function RealParent({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {responseTarget?.status === "approved" ? "Setujui permohonan kontak?" : "Tolak permohonan kontak?"}
+              {responseTarget?.status === "approved"
+                ? "Setujui permohonan kontak?"
+                : "Tolak permohonan kontak?"}
             </DialogTitle>
             <DialogDescription>
               {responseTarget?.status === "approved"
@@ -501,15 +583,20 @@ function RealParent({
               type="button"
               variant={responseTarget?.status === "rejected" ? "outline" : "primary"}
               disabled={!responseTarget || respondToScout.isPending}
-              onClick={() => responseTarget && respondToScout.mutate({
-                requestId: responseTarget.request.request_id,
-                status: responseTarget.status,
-                note: guardianNotes.trim(),
-              })}
+              onClick={() =>
+                responseTarget &&
+                respondToScout.mutate({
+                  requestId: responseTarget.request.request_id,
+                  status: responseTarget.status,
+                  note: guardianNotes.trim(),
+                })
+              }
             >
               {respondToScout.isPending
                 ? "Menyimpan…"
-                : responseTarget?.status === "approved" ? "Setujui Kontak" : "Tolak Permohonan"}
+                : responseTarget?.status === "approved"
+                  ? "Setujui Kontak"
+                  : "Tolak Permohonan"}
             </Btn>
           </DialogFooter>
         </DialogContent>
@@ -696,9 +783,13 @@ function DemoParentPage() {
           <Panel>
             <SectionTitle eyebrow="Privasi & persetujuan" title="Kelola izin anak" />
             <p className="text-sm text-muted-foreground">
-              Mode contoh tidak menyimpan izin. Tautkan anak ke akun ini untuk mengelola persetujuan nyata.
+              Mode contoh tidak menyimpan izin. Tautkan anak ke akun ini untuk mengelola persetujuan
+              nyata.
             </p>
-            <Link to="/parent/consent" className="mt-3 inline-block text-sm font-semibold underline">
+            <Link
+              to="/parent/consent"
+              className="mt-3 inline-block text-sm font-semibold underline"
+            >
               Buka pengaturan izin
             </Link>
           </Panel>

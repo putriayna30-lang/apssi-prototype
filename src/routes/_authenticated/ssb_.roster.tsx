@@ -1,7 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
-import { BadgeCheck, ClipboardCheck, Search, ShieldAlert, UserPlus } from "lucide-react";
+import {
+  BadgeCheck,
+  CheckCircle2,
+  ClipboardCheck,
+  Search,
+  ShieldAlert,
+  UserPlus,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
@@ -151,9 +159,13 @@ function Roster({ memberships }: { memberships: ClubMembership[] }) {
     <div>
       <PageHeader eyebrow="SSB · Roster tersimpan" title="Roster pemain">
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <p className="text-sm text-muted-foreground">Data {clubName} hanya tersedia bagi anggota klub yang ditetapkan.</p>
+          <p className="text-sm text-muted-foreground">
+            Data {clubName} hanya tersedia bagi anggota klub yang ditetapkan.
+          </p>
           {membership?.clubs?.verified === true && membership.clubs.legal_status === "verified" ? (
-            <Pill tone="success"><BadgeCheck className="mr-1 h-3.5 w-3.5" /> SSB Terverifikasi Asosiasi</Pill>
+            <Pill tone="success">
+              <BadgeCheck className="mr-1 h-3.5 w-3.5" /> SSB Terverifikasi Asosiasi
+            </Pill>
           ) : (
             <Pill tone="warning">Verifikasi asosiasi belum selesai</Pill>
           )}
@@ -171,6 +183,8 @@ function Roster({ memberships }: { memberships: ClubMembership[] }) {
           }))}
         />
       )}
+
+      {membership?.role === "admin" && <ParentLinkClaimsPanel />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Pemain" value={players.length} />
@@ -263,14 +277,109 @@ function Roster({ memberships }: { memberships: ClubMembership[] }) {
             <li className="p-5 text-sm text-destructive">Roster gagal dimuat.</li>
           )}
           {!playersQ.isLoading && !playersQ.isError && !players.length && (
-            <li className="p-5 text-sm text-muted-foreground">Belum ada pemain terdaftar di klub ini.</li>
+            <li className="p-5 text-sm text-muted-foreground">
+              Belum ada pemain terdaftar di klub ini.
+            </li>
           )}
           {!playersQ.isLoading && !playersQ.isError && players.length > 0 && !filtered.length && (
-            <li className="p-5 text-sm text-muted-foreground">Tidak ada pemain yang cocok dengan filter ini.</li>
+            <li className="p-5 text-sm text-muted-foreground">
+              Tidak ada pemain yang cocok dengan filter ini.
+            </li>
           )}
         </ul>
       </Panel>
     </div>
+  );
+}
+
+function ParentLinkClaimsPanel() {
+  const queryClient = useQueryClient();
+  const claimsQ = useQuery({
+    queryKey: ["ssb-parent-link-claims"],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("get_pending_parent_link_claims");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const reviewClaim = useMutation({
+    mutationFn: async ({
+      claimId,
+      decision,
+    }: {
+      claimId: string;
+      decision: "approved" | "rejected";
+    }) => {
+      const { error } = await db.rpc("review_parent_link_claim", {
+        p_claim_id: claimId,
+        p_decision: decision,
+        ...(decision === "rejected"
+          ? { p_note: "Identitas wali tidak dapat diverifikasi oleh admin SSB." }
+          : {}),
+      });
+      if (error) throw error;
+      return decision;
+    },
+    onSuccess: async (decision) => {
+      toast.success(decision === "approved" ? "Akun wali tertaut" : "Permintaan tautan ditolak");
+      await queryClient.invalidateQueries({ queryKey: ["ssb-parent-link-claims"] });
+    },
+    onError: (error: Error) => toast.error(error.message || "Permintaan gagal ditinjau."),
+  });
+
+  return (
+    <Panel className="mt-4">
+      <SectionTitle eyebrow="Verifikasi manual" title="Permintaan tautan wali" />
+      {claimsQ.isLoading && <p className="text-sm text-muted-foreground">Memuat permintaan…</p>}
+      {claimsQ.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Antrean permintaan gagal dimuat.
+        </p>
+      )}
+      {claimsQ.data && claimsQ.data.length === 0 && (
+        <p className="text-sm text-muted-foreground">Tidak ada permintaan tautan yang menunggu.</p>
+      )}
+      {!!claimsQ.data?.length && (
+        <ul className="divide-y">
+          {claimsQ.data.map((claim) => (
+            <li
+              key={claim.claim_id}
+              className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">
+                  {claim.player_name} · {claim.football_id}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {claim.club_name} · {claim.claimant_email} ·{" "}
+                  {new Date(claim.created_at).toLocaleDateString("id-ID")}
+                </p>
+              </div>
+              <Btn
+                size="sm"
+                disabled={reviewClaim.isPending}
+                onClick={() =>
+                  reviewClaim.mutate({ claimId: claim.claim_id, decision: "approved" })
+                }
+              >
+                <CheckCircle2 className="h-4 w-4" /> Setujui
+              </Btn>
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={reviewClaim.isPending}
+                onClick={() =>
+                  reviewClaim.mutate({ claimId: claim.claim_id, decision: "rejected" })
+                }
+              >
+                <XCircle className="h-4 w-4" /> Tolak
+              </Btn>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 

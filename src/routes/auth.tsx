@@ -4,21 +4,19 @@ import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Segmented } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
-
-function safeRedirect(value: unknown) {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//")
-    ? value
-    : "/account";
-}
+import { authCallbackUrl, safeAuthRedirect } from "@/lib/auth-redirect";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => ({
-    redirect: typeof search['redirect'] === "string" ? search['redirect'] : undefined,
+    redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
   }),
   head: () => ({
     meta: [
       { title: "Masuk · BolaID" },
-      { name: "description", content: "Masuk ke akun BolaID untuk panitia, pelatih, dan orang tua." },
+      {
+        name: "description",
+        content: "Masuk ke akun BolaID untuk panitia, pelatih, dan orang tua.",
+      },
       { property: "og:title", content: "Masuk · BolaID" },
       { property: "og:description", content: "Masuk atau daftar akun BolaID." },
       { property: "og:type", content: "website" },
@@ -33,14 +31,14 @@ const REDIRECT_KEY = "bolaid.after-auth";
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const target = safeRedirect(search.redirect);
+  const target = safeAuthRedirect(search.redirect);
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const go = (to: string) => navigate({ to: safeRedirect(to) as "/account", replace: true });
+    const go = (to: string) => navigate({ to: safeAuthRedirect(to) as "/account", replace: true });
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
         const stored = window.sessionStorage.getItem(REDIRECT_KEY);
@@ -66,14 +64,17 @@ function AuthPage() {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       } else {
+        window.sessionStorage.setItem(REDIRECT_KEY, target);
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin + "/auth" },
+          options: { emailRedirectTo: authCallbackUrl(window.location.origin) },
         });
         if (error) throw error;
         if (!data.session) {
-          toast.success("Cek email Anda", { description: "Klik tautan konfirmasi untuk mengaktifkan akun." });
+          toast.success("Cek email Anda", {
+            description: "Klik tautan konfirmasi untuk mengaktifkan akun.",
+          });
         }
       }
     } catch (err) {
@@ -86,9 +87,10 @@ function AuthPage() {
   async function oauth(provider: "google" | "lovable") {
     window.sessionStorage.setItem(REDIRECT_KEY, target);
     const result = await lovable.auth.signInWithOAuth(provider, {
-      redirect_uri: window.location.origin + "/auth",
+      redirect_uri: authCallbackUrl(window.location.origin),
     });
-    if (result.error) toast.error("Gagal masuk", { description: String(result.error.message ?? result.error) });
+    if (result.error)
+      toast.error("Gagal masuk", { description: String(result.error.message ?? result.error) });
   }
 
   return (
@@ -104,7 +106,8 @@ function AuthPage() {
           </Btn>
         </div>
         <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="h-px flex-1 bg-border" /> atau email <span className="h-px flex-1 bg-border" />
+          <span className="h-px flex-1 bg-border" /> atau email{" "}
+          <span className="h-px flex-1 bg-border" />
         </div>
         <Segmented
           value={mode}
