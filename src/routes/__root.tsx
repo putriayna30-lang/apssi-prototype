@@ -83,17 +83,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "theme-color", content: "#1d3a2c" },
-      { title: "BolaID — Ekosistem Sepak Bola Usia Dini" },
+      { title: "APSSI BolaID — Platform Digital Pembinaan & Ekosistem Sepak Bola Usia Dini" },
       {
         name: "description",
         content:
-          "Satu Football ID untuk seluruh perjalanan sepak bola anak: pemain, orang tua, SSB, dan turnamen.",
+          "Sinergi resmi PSSI & APSSI dalam standardisasi kepelatihan, legalitas SSB, lisensi wasit, kompetisi, dan Football Passport anak.",
       },
-      { property: "og:title", content: "BolaID — Ekosistem Sepak Bola Usia Dini" },
+      { property: "og:title", content: "APSSI BolaID — Platform Digital Pembinaan & Ekosistem Sepak Bola Usia Dini" },
       {
         property: "og:description",
         content:
-          "Satu Football ID untuk seluruh perjalanan sepak bola anak: pemain, orang tua, SSB, dan turnamen.",
+          "Sinergi resmi PSSI & APSSI dalam standardisasi kepelatihan, legalitas SSB, lisensi wasit, kompetisi, dan Football Passport anak.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

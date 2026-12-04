@@ -1,27 +1,82 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Bell, Check, ChevronDown, UserCircle } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
+import apssiLogo from "@/assets/logo-apssi.png";
+import pssiLogo from "@/assets/logo-pssi.png";
+import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { activeTab, RoleProvider, roles, useRole, type RoleId } from "@/lib/roles";
 import { unreadCount, useNotifications } from "@/lib/notifications";
 
 export function Logo({ className, onDark }: { className?: string; onDark?: boolean }) {
   return (
-    <Link to="/" className={cn("flex items-center gap-2", className)} aria-label="BolaID beranda">
-      <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-signal">
-        <span className="h-3.5 w-3.5 rounded-full border-2 border-pitch-deep" />
-        <span className="absolute inset-y-1.5 left-1/2 w-0.5 -translate-x-1/2 bg-pitch-deep/80" />
+    <Link to="/" className={cn("flex min-w-0 items-center gap-2.5", className)} aria-label="APSSI BolaID beranda">
+      <span className="flex shrink-0 items-center gap-1.5">
+        <img src={pssiLogo} alt="PSSI" className={cn("h-8 w-[58px] object-contain", onDark && "rounded-sm bg-white")} />
+        <img src={apssiLogo} alt="APSSI" className="h-9 w-9 object-contain" />
       </span>
       <span
         className={cn(
-          "font-display text-lg font-extrabold tracking-tight",
+          "font-display text-base font-extrabold leading-tight",
           onDark ? "text-sidebar-foreground" : "text-foreground",
         )}
       >
-        Bola<span className={onDark ? "text-signal" : "text-primary"}>ID</span>
+        APSSI <span className={onDark ? "text-signal" : "text-primary"}>BolaID</span>
       </span>
     </Link>
+  );
+}
+
+function LandingNavbar() {
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setSignedIn(Boolean(session));
+    });
+    void supabase.auth.getSession().then(({ data: sessionData }) => {
+      if (active) setSignedIn(Boolean(sessionData.session));
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
+      <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <Link to="/" className="flex min-w-0 items-center gap-2.5" aria-label="APSSI BolaID beranda">
+          <span className="flex shrink-0 items-center gap-1.5">
+            <img src={pssiLogo} alt="PSSI" className="h-8 w-[58px] object-contain" />
+            <img src={apssiLogo} alt="APSSI" className="h-9 w-9 object-contain" />
+          </span>
+          <span className="min-w-0">
+            <span className="block whitespace-nowrap font-display text-sm font-extrabold leading-tight sm:text-base">APSSI BolaID</span>
+            <span className="hidden text-[10px] font-semibold tracking-[0.04em] text-muted-foreground sm:block">Official Grassroots Football Platform</span>
+          </span>
+        </Link>
+
+        <nav className="hidden items-center gap-5 text-sm font-semibold text-muted-foreground lg:flex" aria-label="Navigasi publik">
+          <a className="transition-colors hover:text-foreground" href="#ekosistem">Ekosistem</a>
+          <a className="transition-colors hover:text-foreground" href="#pelatih-kta">Pelatih & KTA</a>
+          <a className="transition-colors hover:text-foreground" href="#turnamen">Turnamen</a>
+          <a className="transition-colors hover:text-foreground" href="#verifikasi">Verifikasi</a>
+          <Link className="transition-colors hover:text-foreground" to="/schedule">Jadwal</Link>
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <Link to="/verify/kta" className="hidden rounded-md border border-primary px-3 py-2 text-xs font-bold text-primary transition-colors hover:bg-secondary sm:inline-flex">Cek KTA</Link>
+          {signedIn ? (
+            <Link to="/account" className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90">Buka Portal</Link>
+          ) : (
+            <Link to="/auth" className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90">Masuk / Daftar</Link>
+          )}
+        </div>
+      </div>
+    </header>
   );
 }
 
@@ -137,19 +192,27 @@ function MobileRoleSwitcher() {
 
 function ShellInner({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isLandingPage = pathname === "/";
   const { role } = useRole();
   const switchRole = useSwitchRole();
   const current = activeTab(role.tabs, pathname);
   const unread = unreadCount(useNotifications(role.id));
+
+  if (isLandingPage) {
+    return (
+      <div className="min-h-screen w-full">
+        <LandingNavbar />
+        <main className="w-full">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[256px_1fr]">
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen flex-col overflow-y-auto bg-sidebar p-5 text-sidebar-foreground lg:flex">
         <Logo onDark />
-        <p className="mt-2 text-xs text-sidebar-foreground/60">
-          Every player has a football journey.
-        </p>
+        <p className="mt-2 text-xs text-sidebar-foreground/60">Official Grassroots Football Platform</p>
 
         <p className="mt-7 font-mono text-[10px] uppercase tracking-[0.18em] text-sidebar-foreground/50">
           {role.label} · {role.product}
