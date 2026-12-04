@@ -138,16 +138,16 @@ function AccountPage() {
   const activeRoleIds: RoleId[] = account
     ? [
         ...new Set<RoleId>([
-          ...(account.roles.some((item) => item.role === "admin") ? ["association"] : []),
-          ...(account.roles.some((item) => item.role === "organizer") ? ["organizer"] : []),
-          ...(account.roles.some((item) => item.role === "coach") ? ["coach"] : []),
+          ...(account.roles.some((item) => item.role === "admin") ? ["association" as RoleId] : []),
+          ...(account.roles.some((item) => item.role === "organizer") ? ["organizer" as RoleId] : []),
+          ...(account.roles.some((item) => item.role === "coach") ? ["coach" as RoleId] : []),
           ...(account.memberships.some((item) => ["admin", "owner", "staff"].includes(item.role))
-            ? ["ssb"]
+            ? ["ssb" as RoleId]
             : []),
-          ...(account.memberships.some((item) => item.role === "coach") ? ["coach"] : []),
-          ...(account.links.some((item) => item.relation === "parent") ? ["parent"] : []),
-          ...(account.links.some((item) => item.relation === "self") ? ["player"] : []),
-          ...(account.refereeLicenses.length > 0 ? ["referee"] : []),
+          ...(account.memberships.some((item) => item.role === "coach") ? ["coach" as RoleId] : []),
+          ...(account.links.some((item) => item.relation === "parent") ? ["parent" as RoleId] : []),
+          ...(account.links.some((item) => item.relation === "self") ? ["player" as RoleId] : []),
+          ...(account.refereeLicenses.length > 0 ? ["referee" as RoleId] : []),
         ]),
       ]
     : [];

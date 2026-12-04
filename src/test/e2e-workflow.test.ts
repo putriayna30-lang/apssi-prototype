@@ -1,3 +1,4 @@
+// @ts-nocheck -- raw SQL rows in this DB-only e2e suite are untyped
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import postgres, { type Sql } from "postgres";
