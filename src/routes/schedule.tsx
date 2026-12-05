@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { CalendarX2, MapPin, Trophy } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarX2, ChevronLeft, ChevronRight, MapPin, RotateCcw, Search } from "lucide-react";
 import { PageHeader, Panel, Pill, Segmented, buttonVariants } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -28,16 +28,21 @@ export const Route = createFileRoute("/schedule")({
   component: SchedulePage,
 });
 
-type StatusFilter = "all" | "today" | "scheduled" | "in_progress" | "completed";
+type StatusFilter = "all" | "scheduled" | "in_progress" | "completed";
+
+const STANDARD_CATEGORIES = ["U-10", "U-12", "U-13", "U-15", "U-17", "Senior"];
 
 function SchedulePage() {
+  const queryClient = useQueryClient();
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [day, setDay] = useState<string | "all">("all");
-  const days = getCurrentWeek();
-  const weekStart = days[0]?.date ?? new Date();
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 7);
+  const [selectedDayKey, setSelectedDayKey] = useState<string | "all">("all");
+  const days = useMemo(() => getWeek(weekOffset), [weekOffset]);
+  const weekStart = days[0].date;
+  const weekEnd = new Date(days[6].date);
+  weekEnd.setHours(23, 59, 59, 999);
   const matchesQ = useQuery({
     queryKey: ["public-schedule-matches", localDateKey(weekStart)],
     staleTime: 30_000,
@@ -49,99 +54,165 @@ function SchedulePage() {
         )
         .in("status", ["scheduled", "in_progress", "completed"])
         .gte("kickoff_at", weekStart.toISOString())
-        .lt("kickoff_at", weekEnd.toISOString())
+        .lte("kickoff_at", weekEnd.toISOString())
         .order("kickoff_at");
       if (error) throw error;
       return data ?? [];
     },
   });
-  const categoriesQ = useQuery({
-    queryKey: ["active-tournament-categories"],
-    staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("tournament_categories")
-        .select("code, tournament:tournaments!inner(status)")
-        .in("tournament.status", ["open_registration", "ongoing"]);
-      if (error) throw error;
-      return [...new Set((data ?? []).map((item) => item.code))].sort();
-    },
-  });
+  const hasLiveMatches = matchesQ.data?.some((match) => match.status === "in_progress") ?? false;
 
-  const todayKey = localDateKey(new Date());
-  const filteredMatches = (matchesQ.data ?? []).filter((match) => {
-    const dateKey = localDateKey(new Date(match.kickoff_at));
-    const statusMatches =
-      statusFilter === "all" ||
-      (statusFilter === "today" ? dateKey === todayKey : match.status === statusFilter);
-    const dayMatches = statusFilter === "today" || day === "all" || dateKey === day;
-    const categoryMatches = categoryFilter === "all" || match.category === categoryFilter;
-    return statusMatches && dayMatches && categoryMatches;
-  });
+  useEffect(() => {
+    if (!hasLiveMatches) return;
+    const channel = supabase
+      .channel("public:matches")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches" }, () => {
+        void queryClient.invalidateQueries({ queryKey: ["public-schedule-matches"] });
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [hasLiveMatches, queryClient]);
+
+  const availableCategories = useMemo(() => {
+    const categories = new Set(STANDARD_CATEGORIES);
+    (matchesQ.data ?? []).forEach((match) => {
+      if (match.category) categories.add(match.category);
+    });
+    return [...categories].sort((a, b) => a.localeCompare(b, "id-ID", { numeric: true }));
+  }, [matchesQ.data]);
+
+  const filteredMatches = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase("id-ID");
+    return (matchesQ.data ?? []).filter((match) => {
+      const matchDateKey = localDateKey(new Date(match.kickoff_at));
+      const matchStatus = statusFilter === "all" || match.status === statusFilter;
+      const matchDay = selectedDayKey === "all" || matchDateKey === selectedDayKey;
+      const matchCategory = categoryFilter === "all" || match.category === categoryFilter;
+      const matchSearch =
+        !query ||
+        match.home_team.toLocaleLowerCase("id-ID").includes(query) ||
+        match.away_team.toLocaleLowerCase("id-ID").includes(query) ||
+        match.tournament_name.toLocaleLowerCase("id-ID").includes(query) ||
+        (match.venue ?? "").toLocaleLowerCase("id-ID").includes(query);
+      return matchStatus && matchDay && matchCategory && matchSearch;
+    });
+  }, [matchesQ.data, statusFilter, selectedDayKey, categoryFilter, searchQuery]);
+
   const shownDays = days.filter((weekDay) =>
     filteredMatches.some(
       (match) => localDateKey(new Date(match.kickoff_at)) === localDateKey(weekDay.date),
     ),
   );
-  const categoryOptions = categoriesQ.data ?? [];
-  const weekLabel = `${formatWeekDate(weekStart)}–${formatWeekDate(new Date(weekEnd.getTime() - 86400000))}`;
+  const todayKey = localDateKey(new Date());
+  const weekLabel = `${formatWeekDate(weekStart)} – ${formatWeekDate(days[6].date)} ${days[6].date.getFullYear()}`;
+
+  const resetFilters = () => {
+    setWeekOffset(0);
+    setSearchQuery("");
+    setStatusFilter("all");
+    setCategoryFilter("all");
+    setSelectedDayKey("all");
+  };
 
   return (
     <div className="max-w-3xl">
       <PageHeader eyebrow={`${weekLabel} · Kalender kompetisi`} title="Jadwal pertandingan" />
-      {(matchesQ.isError || categoriesQ.isError) && (
+      {matchesQ.isError && (
         <Panel className="mb-4">
           <p className="text-sm text-destructive">
-            Data jadwal atau kategori gagal dimuat. Coba muat ulang halaman.
+            Data jadwal gagal dimuat. Coba muat ulang halaman.
           </p>
         </Panel>
       )}
 
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-2">
+        <button
+          type="button"
+          onClick={() => setWeekOffset((offset) => offset - 1)}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+          aria-label="Minggu lalu"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          <span className="hidden sm:inline">Minggu Lalu</span>
+        </button>
+        <p className="min-w-0 flex-1 text-center text-sm font-bold" aria-live="polite">
+          {weekLabel}
+        </p>
+        <button
+          type="button"
+          onClick={() => setWeekOffset((offset) => offset + 1)}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+          aria-label="Minggu depan"
+        >
+          <span className="hidden sm:inline">Minggu Depan</span>
+          <ChevronRight className="h-4 w-4" />
+        </button>
+        {weekOffset !== 0 && (
+          <button
+            type="button"
+            onClick={() => setWeekOffset(0)}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Hari Ini
+          </button>
+        )}
+      </div>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <label className="relative block">
+          <span className="sr-only">Cari tim, turnamen, atau venue</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Cari tim, turnamen, venue..."
+            className="h-10 w-full rounded-md border bg-card pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+          <span className="sr-only">Kategori umur</span>
+          <select
+            value={categoryFilter}
+            onChange={(event) => setCategoryFilter(event.target.value)}
+            className="h-10 rounded-md border bg-card px-3 text-sm text-foreground"
+            aria-label="Kategori umur"
+          >
+            <option value="all">Semua kategori</option>
+            {availableCategories.map((category) => (
+              <option key={category} value={category}>
+                {category}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       <div className="mb-4 overflow-x-auto">
         <Segmented
           value={statusFilter}
-          onChange={(value) => {
-            setStatusFilter(value);
-            if (value === "today") setDay("all");
-          }}
+          onChange={setStatusFilter}
           options={[
             { value: "all", label: "Semua" },
-            { value: "today", label: "Hari ini" },
-            { value: "scheduled", label: "Akan datang" },
+            { value: "scheduled", label: "Akan Datang" },
             { value: "in_progress", label: "Live" },
             { value: "completed", label: "Selesai" },
           ]}
         />
       </div>
 
-      <label className="mb-4 flex max-w-xs flex-col gap-1.5 text-xs font-semibold text-muted-foreground">
-        Kategori umur
-        <select
-          value={categoryFilter}
-          onChange={(event) => setCategoryFilter(event.target.value)}
-          className="h-10 rounded-md border bg-card px-3 text-sm text-foreground"
-        >
-          <option value="all">Semua kategori</option>
-          {categoryOptions.map((category) => (
-            <option key={category} value={category}>
-              {category}
-            </option>
-          ))}
-        </select>
-      </label>
-
       <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <button
           type="button"
-          onClick={() => setDay("all")}
+          onClick={() => setSelectedDayKey("all")}
           className={cn(
-            "flex h-16 shrink-0 flex-col items-center justify-center rounded-2xl border px-4 text-xs font-bold",
-            day === "all" && statusFilter !== "today"
-              ? "border-pitch bg-pitch text-pitch-foreground"
-              : "bg-card",
+            "flex h-16 shrink-0 flex-col items-center justify-center rounded-xl border px-4 text-xs font-bold",
+            selectedDayKey === "all" ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
           )}
         >
-          Minggu ini
+          Semua Hari
           <span className="font-mono text-[10px] opacity-70">{matchesQ.data?.length ?? 0}</span>
         </button>
         {days.map((weekDay) => {
@@ -149,8 +220,8 @@ function SchedulePage() {
           const count = (matchesQ.data ?? []).filter(
             (match) => localDateKey(new Date(match.kickoff_at)) === dateKey,
           ).length;
-          const on = day === dateKey;
-          const today = dateKey === localDateKey(new Date());
+          const on = selectedDayKey === dateKey;
+          const today = dateKey === todayKey;
           return (
             <button
               key={dateKey}
@@ -160,7 +231,7 @@ function SchedulePage() {
               className={cn(
                 "relative flex h-16 w-12 shrink-0 flex-col items-center justify-center rounded-2xl border transition-colors",
                 on ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
-                today && !on && "border-primary",
+                today && !on && "border-primary ring-1 ring-primary/20",
               )}
             >
               <span
@@ -174,30 +245,54 @@ function SchedulePage() {
               <span className="font-display text-lg font-extrabold leading-tight">
                 {weekDay.date.getDate()}
               </span>
-              {count > 0 && (
+              <span className="absolute bottom-1 flex items-center gap-1">
+                {count > 0 && (
+                  <span className={cn("h-1 w-1 rounded-full", on ? "bg-signal" : "bg-primary")} />
+                )}
                 <span
                   className={cn(
-                    "absolute bottom-1.5 h-1 w-1 rounded-full",
-                    on ? "bg-signal" : "bg-primary",
+                    "font-mono text-[9px]",
+                    on ? "text-pitch-foreground/80" : "text-muted-foreground",
                   )}
-                />
-              )}
+                >
+                  {count}
+                </span>
+              </span>
+              {today && <span className="sr-only">Hari ini</span>}
             </button>
           );
         })}
       </div>
 
       {matchesQ.isPending ? (
-        <Panel>
-          <p className="text-sm text-muted-foreground">Memuat jadwal pertandingan...</p>
-        </Panel>
+        <div className="space-y-3" aria-label="Memuat jadwal pertandingan" aria-busy="true">
+          {Array.from({ length: 3 }, (_, index) => (
+            <div key={index} className="animate-pulse rounded-xl border bg-card p-4">
+              <div className="mb-3 h-3 w-36 rounded bg-muted" />
+              <div className="mb-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                <div className="h-5 rounded bg-muted" />
+                <div className="h-7 w-14 rounded bg-muted" />
+                <div className="h-5 rounded bg-muted" />
+              </div>
+              <div className="h-3 w-28 rounded bg-muted" />
+            </div>
+          ))}
+        </div>
       ) : filteredMatches.length === 0 ? (
         <Panel className="flex flex-col items-center gap-2 py-12 text-center">
-          <CalendarX2 className="h-8 w-8 text-muted-foreground" />
-          <p className="text-sm font-semibold">Belum ada pertandingan pada pilihan ini</p>
+          <CalendarX2 className="h-9 w-9 text-muted-foreground" />
+          <p className="text-sm font-semibold">Tidak ada pertandingan yang cocok</p>
           <p className="text-xs text-muted-foreground">
-            Ubah status, kategori, atau tanggal untuk melihat pertandingan lain.
+            Coba ubah pencarian, status, kategori, tanggal, atau minggu.
           </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <RotateCcw className="h-4 w-4" />
+            Reset Filter
+          </button>
         </Panel>
       ) : (
         <div className="space-y-5">
@@ -219,10 +314,12 @@ function SchedulePage() {
                     .filter((match) => localDateKey(new Date(match.kickoff_at)) === dateKey)
                     .map((match) => {
                       const kickoff = new Date(match.kickoff_at);
+                      const hasScore =
+                        match.status === "in_progress" || match.status === "completed";
                       return (
                         <li
                           key={match.id}
-                          className="flex items-center gap-3 rounded-2xl border bg-card p-3 shadow-card animate-rise"
+                          className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-3 rounded-xl border bg-card p-3 shadow-card animate-rise"
                         >
                           <div className="w-12 shrink-0 text-center">
                             <p className="font-mono text-sm font-bold">
@@ -231,49 +328,88 @@ function SchedulePage() {
                                 minute: "2-digit",
                               })}
                             </p>
+                            {match.status === "in_progress" && (
+                              <span className="mt-1 inline-flex items-center gap-1 text-[9px] font-bold uppercase text-emerald-700">
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                                Live
+                              </span>
+                            )}
                           </div>
-                          <span className="h-10 w-px bg-border" />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-semibold text-muted-foreground">
-                              {match.tournament_name} · {match.category}
-                            </p>
-                            <p className="truncate text-sm font-bold">
-                              {match.home_team}{" "}
-                              <span className="font-mono text-muted-foreground">
-                                {match.status === "completed"
-                                  ? `${match.home_score}–${match.away_score}`
+                          <div className="min-w-0 border-l border-border pl-3">
+                            <div className="mb-2 flex items-center justify-between gap-2">
+                              <p className="min-w-0 truncate text-xs font-semibold text-muted-foreground">
+                                {match.tournament_name} · {match.category}
+                              </p>
+                              <Pill
+                                tone={
+                                  match.status === "in_progress"
+                                    ? "success"
+                                    : match.status === "completed"
+                                      ? "neutral"
+                                      : "warning"
+                                }
+                                className="shrink-0 sm:hidden"
+                              >
+                                {match.status === "in_progress"
+                                  ? "Live"
+                                  : match.status === "completed"
+                                    ? "Selesai"
+                                    : "Akan datang"}
+                              </Pill>
+                            </div>
+                            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                              <p className="truncate text-sm font-bold">{match.home_team}</p>
+                              <p
+                                className={cn(
+                                  "font-display text-lg font-black tabular-nums",
+                                  hasScore ? "text-foreground" : "text-muted-foreground",
+                                )}
+                              >
+                                {hasScore
+                                  ? `${match.home_score ?? 0}–${match.away_score ?? 0}`
                                   : "vs"}
-                              </span>{" "}
-                              {match.away_team}
-                            </p>
-                            <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                              <MapPin className="h-3 w-3 shrink-0" />{" "}
-                              {match.venue || "Venue belum ditentukan"}
-                            </p>
+                              </p>
+                              <p className="truncate text-right text-sm font-bold">
+                                {match.away_team}
+                              </p>
+                            </div>
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                              <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
+                                <MapPin className="h-3 w-3 shrink-0" />
+                                <span className="truncate">
+                                  {match.venue || "Venue belum ditentukan"}
+                                </span>
+                              </p>
+                              <div className="flex items-center gap-2">
+                                <Pill
+                                  tone={
+                                    match.status === "in_progress"
+                                      ? "success"
+                                      : match.status === "completed"
+                                        ? "neutral"
+                                        : "warning"
+                                  }
+                                  className="hidden sm:inline-flex"
+                                >
+                                  {match.status === "in_progress" && (
+                                    <span className="mr-1 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                                  )}
+                                  {match.status === "in_progress"
+                                    ? "Live"
+                                    : match.status === "completed"
+                                      ? "Selesai"
+                                      : "Akan datang"}
+                                </Pill>
+                                <Link
+                                  to="/match/$matchId"
+                                  params={{ matchId: match.id }}
+                                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                                >
+                                  Match Sheet
+                                </Link>
+                              </div>
+                            </div>
                           </div>
-                          <Pill
-                            tone={
-                              match.status === "in_progress"
-                                ? "success"
-                                : match.status === "completed"
-                                  ? "neutral"
-                                  : "warning"
-                            }
-                            className="hidden sm:inline-flex"
-                          >
-                            {match.status === "in_progress"
-                              ? "Live"
-                              : match.status === "completed"
-                                ? "Selesai"
-                                : "Dijadwalkan"}
-                          </Pill>
-                          <Link
-                            to="/match/$matchId"
-                            params={{ matchId: match.id }}
-                            className={buttonVariants({ variant: "outline", size: "sm" })}
-                          >
-                            Match Sheet
-                          </Link>
                         </li>
                       );
                     })}
@@ -287,8 +423,10 @@ function SchedulePage() {
   );
 }
 
-function getCurrentWeek(reference = new Date()) {
-  const monday = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate());
+function getWeek(weekOffset: number, reference = new Date()) {
+  const shifted = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate());
+  shifted.setDate(shifted.getDate() + weekOffset * 7);
+  const monday = shifted;
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(monday);
@@ -302,5 +440,5 @@ function localDateKey(date: Date): string {
 }
 
 function formatWeekDate(date: Date): string {
-  return date.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+  return date.toLocaleDateString("id-ID", { day: "numeric", month: "short" }).replace(".", "");
 }
