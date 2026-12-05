@@ -1,4 +1,5 @@
 -- Baseline source: .\drizzle\migrations\0000_match_qr_checkin.sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 CREATE TYPE public.app_role AS ENUM ('organizer', 'admin');
 
 CREATE TABLE public.profiles (
@@ -80,7 +81,7 @@ CREATE TABLE public.players (
   full_name text NOT NULL,
   team text NOT NULL,
   category text NOT NULL,
-  passport_token text NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(12), 'hex'),
+  passport_token text NOT NULL UNIQUE DEFAULT encode(extensions.gen_random_bytes(12), 'hex'),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 GRANT SELECT ON public.players TO authenticated;
