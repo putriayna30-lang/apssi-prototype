@@ -26,16 +26,17 @@ describe("role-aware navigation", () => {
         .tabs.slice(0, 2)
         .map((tab) => tab.to),
     ).toEqual(["/association/verification", "/association"]);
-    expect(roleById("association").owns).toEqual([
-      "/association",
-      "/association/verification",
-    ]);
+    expect(roleById("association").owns).toEqual(["/association", "/association/verification"]);
     expect(roleById("apssi_officer").label).toBe("Pengurus APSSI");
     expect(roleById("apssi_officer").tabs.map((tab) => tab.search?.section)).toEqual([
       "chapters",
       "kta",
       "coaches",
       "discipline",
+      "officials",
+      "letters",
+      "events",
+      "intelligence",
     ]);
   });
 

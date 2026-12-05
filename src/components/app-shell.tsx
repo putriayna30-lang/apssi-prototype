@@ -1,12 +1,29 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Bell, Check, ChevronDown, UserCircle } from "lucide-react";
+import { Bell, Check, ChevronDown, MoreHorizontal, UserCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
+import {
+  Drawer as UiDrawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer";
 import apssiLogo from "@/assets/logo-apssi.png";
 import pssiLogo from "@/assets/logo-pssi.png";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { activeTab, RoleProvider, roles, useRole, type RoleId } from "@/lib/roles";
+import {
+  activeTab,
+  getMobileTabs,
+  RoleProvider,
+  roles,
+  useRole,
+  type NavTab,
+  type Role,
+  type RoleId,
+} from "@/lib/roles";
 import { unreadCount, useNotifications } from "@/lib/notifications";
 
 export function Logo({ className, onDark }: { className?: string; onDark?: boolean }) {
@@ -235,6 +252,115 @@ function MobileRoleSwitcher() {
   );
 }
 
+function MobileMoreDrawer({
+  role,
+  secondaryTabs,
+  active,
+  unread,
+  onSwitchRole,
+}: {
+  role: Role;
+  secondaryTabs: NavTab[];
+  active: boolean;
+  unread: number;
+  onSwitchRole: (id: RoleId) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <UiDrawer open={open} onOpenChange={setOpen}>
+      <DrawerTrigger asChild>
+        <button
+          type="button"
+          aria-label="Buka menu lainnya"
+          aria-expanded={open}
+          className={cn(
+            "flex min-h-[48px] w-full flex-col items-center justify-center px-1 py-1.5 text-[10px] font-medium tracking-tight active:scale-95 transition-transform",
+            active ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          <span
+            className={cn(
+              "relative flex h-8 w-12 items-center justify-center rounded-full",
+              active && "bg-signal text-signal-foreground",
+            )}
+          >
+            <MoreHorizontal className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
+            {unread > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-destructive" />
+            )}
+          </span>
+          <span className="line-clamp-1 w-full truncate text-center">Lainnya</span>
+        </button>
+      </DrawerTrigger>
+      <DrawerContent className="safe-bottom px-4 pb-4">
+        <DrawerHeader className="px-0 pb-3 text-left">
+          <DrawerTitle>Menu Lainnya</DrawerTitle>
+          <DrawerDescription>
+            Peran aktif: <span className="font-semibold text-foreground">{role.label}</span>
+          </DrawerDescription>
+        </DrawerHeader>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {secondaryTabs.map((tab) => {
+            const Icon = tab.icon;
+            const linkProps = tab.search
+              ? { to: "/apssi" as const, search: tab.search }
+              : { to: tab.to };
+            return (
+              <Link
+                key={`${tab.to}:${tab.search?.section ?? tab.label}`}
+                {...linkProps}
+                onClick={() => setOpen(false)}
+                className="flex min-h-[88px] flex-col justify-between rounded-xl border bg-card p-3 text-left transition-colors active:scale-[0.98] active:bg-muted"
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-primary">
+                  <Icon className="h-[18px] w-[18px]" />
+                </span>
+                <span className="mt-2 min-w-0">
+                  <span className="block line-clamp-1 text-sm font-bold">
+                    {tab.shortLabel ?? tab.label}
+                  </span>
+                  {tab.description && (
+                    <span className="mt-0.5 block line-clamp-1 text-[10px] text-muted-foreground">
+                      {tab.description}
+                    </span>
+                  )}
+                </span>
+              </Link>
+            );
+          })}
+
+          <Link
+            to="/account"
+            onClick={() => setOpen(false)}
+            className="flex min-h-[88px] flex-col justify-between rounded-xl border bg-card p-3 text-left transition-colors active:scale-[0.98] active:bg-muted"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-primary">
+              <UserCircle className="h-[18px] w-[18px]" />
+            </span>
+            <span className="mt-2">
+              <span className="block text-sm font-bold">Profil & Akun</span>
+              <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                Status dan pengaturan akun
+              </span>
+            </span>
+          </Link>
+        </div>
+
+        <div className="mt-4 border-t pt-3">
+          <p className="mb-2 text-xs font-semibold text-muted-foreground">Ganti peran</p>
+          <RoleList
+            onPick={(id) => {
+              setOpen(false);
+              onSwitchRole(id);
+            }}
+          />
+        </div>
+      </DrawerContent>
+    </UiDrawer>
+  );
+}
+
 const dashboardPrefixes = [
   "/ssb",
   "/coach",
@@ -436,46 +562,72 @@ function DashboardShell({ pathname, children }: { pathname: string; children: Re
           {children}
         </main>
 
-        {/* Mobile bottom tab bar — tabs follow the active role */}
-        <nav
-          className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-2 pt-1.5 backdrop-blur-md lg:hidden"
-          aria-label={`Navigasi ${role.label}`}
-        >
-          <ul
-            className="mx-auto grid max-w-md"
-            style={{ gridTemplateColumns: `repeat(${role.tabs.length}, minmax(0, 1fr))` }}
-          >
-            {role.tabs.map((tab) => {
-              const { to, label, icon: Icon, search: targetSearch } = tab;
-              const active = current === tab;
-              const linkProps = targetSearch
-                ? { to: "/apssi" as const, search: targetSearch }
-                : { to };
-              return (
-                <li key={`${to}:${targetSearch?.section ?? label}`}>
-                  <Link
-                    {...linkProps}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10.5px] font-semibold transition-colors",
-                      active ? "text-foreground" : "text-muted-foreground",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex h-8 w-12 items-center justify-center rounded-full transition-colors",
-                        active && "bg-signal",
-                      )}
-                    >
-                      <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.4 : 2} />
-                    </span>
-                    {label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        {/* Mobile bottom tab bar — maximum 4 primary tabs plus More */}
+        {(() => {
+          const {
+            primary: mobilePrimary,
+            secondary: mobileSecondary,
+            showMore,
+          } = getMobileTabs(role);
+          const moreActive = mobileSecondary.some((tab) => current === tab);
+          const totalItems = mobilePrimary.length + (showMore ? 1 : 0);
+
+          return (
+            <nav
+              className="safe-bottom fixed inset-x-0 bottom-0 z-40 min-h-[56px] border-t bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur-md lg:hidden"
+              aria-label={`Navigasi ${role.label}`}
+            >
+              <ul
+                className="mx-auto grid max-w-md"
+                style={{ gridTemplateColumns: `repeat(${totalItems}, minmax(0, 1fr))` }}
+              >
+                {mobilePrimary.map((tab) => {
+                  const { to, label, shortLabel, icon: Icon, search: targetSearch } = tab;
+                  const active = current === tab;
+                  const linkProps = targetSearch
+                    ? { to: "/apssi" as const, search: targetSearch }
+                    : { to };
+                  return (
+                    <li key={`${to}:${targetSearch?.section ?? label}`}>
+                      <Link
+                        {...linkProps}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-[48px] w-full flex-col items-center justify-center px-1 py-1.5 text-[10px] font-medium tracking-tight transition-transform active:scale-95",
+                          active ? "text-foreground" : "text-muted-foreground",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "relative flex h-8 w-12 items-center justify-center rounded-full transition-colors",
+                            active && "bg-signal text-signal-foreground",
+                          )}
+                        >
+                          <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.4 : 2} />
+                        </span>
+                        <span className="line-clamp-1 w-full truncate text-center">
+                          {shortLabel ?? label}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+
+                {showMore && (
+                  <li>
+                    <MobileMoreDrawer
+                      role={role}
+                      secondaryTabs={mobileSecondary}
+                      active={moreActive}
+                      unread={unread}
+                      onSwitchRole={switchRole}
+                    />
+                  </li>
+                )}
+              </ul>
+            </nav>
+          );
+        })()}
       </div>
     </div>
   );

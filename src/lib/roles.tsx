@@ -80,8 +80,21 @@ export type RoleId =
 export type NavTab = {
   to: AppPath;
   label: string;
+  shortLabel?: string;
+  mobilePriority?: "primary" | "secondary";
+  description?: string;
   icon: LucideIcon;
-  search?: { section: "chapters" | "kta" | "coaches" | "discipline" | "officials" };
+  search?: {
+    section:
+      | "chapters"
+      | "kta"
+      | "coaches"
+      | "discipline"
+      | "officials"
+      | "letters"
+      | "events"
+      | "intelligence";
+  };
 };
 
 export type Role = {
@@ -108,11 +121,41 @@ export const roles: Role[] = [
     product: "Keluarga",
     owns: ["/parent", "/payments", "/parent/consent"],
     tabs: [
-      { to: "/parent", label: "Beranda", icon: Home },
-      { to: "/schedule", label: "Jadwal", icon: CalendarDays },
-      { to: "/payments", label: "Tagihan", icon: Wallet },
-      { to: "/parent/consent", label: "Izin", icon: ShieldCheck },
-      { to: "/player", label: "Passport", icon: IdCard },
+      {
+        to: "/parent",
+        label: "Beranda",
+        shortLabel: "Beranda",
+        icon: Home,
+        description: "Ringkasan keluarga",
+      },
+      {
+        to: "/schedule",
+        label: "Jadwal",
+        shortLabel: "Jadwal",
+        icon: CalendarDays,
+        description: "Jadwal anak dan klub",
+      },
+      {
+        to: "/payments",
+        label: "Tagihan",
+        shortLabel: "Tagihan",
+        icon: Wallet,
+        description: "Tagihan dan pembayaran",
+      },
+      {
+        to: "/parent/consent",
+        label: "Izin",
+        shortLabel: "Izin",
+        icon: ShieldCheck,
+        description: "Persetujuan data pemain",
+      },
+      {
+        to: "/player",
+        label: "Passport",
+        shortLabel: "Passport",
+        icon: IdCard,
+        description: "Football Passport anak",
+      },
     ],
   },
   {
@@ -125,9 +168,27 @@ export const roles: Role[] = [
     product: "Football ID",
     owns: ["/player"],
     tabs: [
-      { to: "/player", label: "Passport", icon: IdCard },
-      { to: "/schedule", label: "Jadwal", icon: CalendarDays },
-      { to: "/tournament", label: "Turnamen", icon: Trophy },
+      {
+        to: "/player",
+        label: "Passport",
+        shortLabel: "Passport",
+        icon: IdCard,
+        description: "Football Passport pemain",
+      },
+      {
+        to: "/schedule",
+        label: "Jadwal",
+        shortLabel: "Jadwal",
+        icon: CalendarDays,
+        description: "Jadwal latihan dan laga",
+      },
+      {
+        to: "/tournament",
+        label: "Turnamen",
+        shortLabel: "Turnamen",
+        icon: Trophy,
+        description: "Jadwal dan klasemen",
+      },
     ],
   },
   {
@@ -147,12 +208,54 @@ export const roles: Role[] = [
       "/ssb/tournaments",
     ],
     tabs: [
-      { to: "/ssb", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/ssb/roster", label: "Roster", icon: Users },
-      { to: "/ssb/training", label: "Latihan", icon: CalendarDays },
-      { to: "/ssb/attendance", label: "Absen QR", icon: ScanLine },
-      { to: "/ssb/tournaments", label: "Turnamen", icon: Trophy },
-      { to: "/ssb/finance", label: "Keuangan", icon: LineChart },
+      {
+        to: "/ssb",
+        label: "Dashboard",
+        shortLabel: "Beranda",
+        icon: LayoutDashboard,
+        mobilePriority: "primary",
+        description: "Ringkasan aktivitas klub",
+      },
+      {
+        to: "/ssb/roster",
+        label: "Roster",
+        shortLabel: "Roster",
+        icon: Users,
+        mobilePriority: "primary",
+        description: "Kelola pemain SSB",
+      },
+      {
+        to: "/ssb/training",
+        label: "Latihan",
+        shortLabel: "Latihan",
+        icon: CalendarDays,
+        mobilePriority: "primary",
+        description: "Jadwal dan rencana latihan",
+      },
+      {
+        to: "/ssb/attendance",
+        label: "Absen QR",
+        shortLabel: "Absen",
+        icon: ScanLine,
+        mobilePriority: "primary",
+        description: "Presensi QR sesi latihan",
+      },
+      {
+        to: "/ssb/tournaments",
+        label: "Turnamen",
+        shortLabel: "Turnamen",
+        icon: Trophy,
+        mobilePriority: "secondary",
+        description: "Kompetisi dan kategori usia",
+      },
+      {
+        to: "/ssb/finance",
+        label: "Keuangan",
+        shortLabel: "Keuangan",
+        icon: LineChart,
+        mobilePriority: "secondary",
+        description: "Tagihan dan keuangan klub",
+      },
     ],
   },
   {
@@ -163,15 +266,72 @@ export const roles: Role[] = [
     icon: ClipboardCheck,
     desc: "Sesi latihan, absensi, dan penilaian.",
     product: "Coach",
-    owns: ["/coach", "/coach/assessment", "/coach/teams", "/coach/match-lineup", "/coach/report", "/coach/knowledge", "/coach/community"],
+    owns: [
+      "/coach",
+      "/coach/assessment",
+      "/coach/teams",
+      "/coach/match-lineup",
+      "/coach/report",
+      "/coach/knowledge",
+      "/coach/community",
+    ],
     tabs: [
-      { to: "/coach", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/coach/match-lineup", label: "Line-up & Laga", icon: Shirt },
-      { to: "/coach/assessment", label: "Penilaian", icon: ClipboardCheck },
-      { to: "/coach/report", label: "Laporan", icon: FileText },
-      { to: "/coach/knowledge", label: "Knowledge Hub", icon: BookOpen },
-      { to: "/coach/community", label: "Komunitas", icon: MessageSquare },
-      { to: "/schedule", label: "Jadwal", icon: CalendarDays },
+      {
+        to: "/coach",
+        label: "Dashboard",
+        shortLabel: "Beranda",
+        icon: LayoutDashboard,
+        mobilePriority: "primary",
+        description: "Agenda dan ringkasan pelatih",
+      },
+      {
+        to: "/coach/match-lineup",
+        label: "Line-up & Laga",
+        shortLabel: "Laga",
+        icon: Shirt,
+        mobilePriority: "primary",
+        description: "Susun line-up dan laga",
+      },
+      {
+        to: "/coach/assessment",
+        label: "Penilaian",
+        shortLabel: "Nilai",
+        icon: ClipboardCheck,
+        mobilePriority: "primary",
+        description: "Evaluasi perkembangan pemain",
+      },
+      {
+        to: "/coach/report",
+        label: "Laporan",
+        shortLabel: "Laporan",
+        icon: FileText,
+        mobilePriority: "secondary",
+        description: "Laporan evaluasi pelatih",
+      },
+      {
+        to: "/coach/knowledge",
+        label: "Knowledge Hub",
+        shortLabel: "Materi",
+        icon: BookOpen,
+        mobilePriority: "primary",
+        description: "Rencana sesi dan materi latihan",
+      },
+      {
+        to: "/coach/community",
+        label: "Komunitas",
+        shortLabel: "Komunitas",
+        icon: MessageSquare,
+        mobilePriority: "secondary",
+        description: "Diskusi sesama pelatih",
+      },
+      {
+        to: "/schedule",
+        label: "Jadwal",
+        shortLabel: "Jadwal",
+        icon: CalendarDays,
+        mobilePriority: "secondary",
+        description: "Agenda klub dan pertandingan",
+      },
     ],
   },
   {
@@ -184,9 +344,27 @@ export const roles: Role[] = [
     product: "Referee",
     owns: ["/referee", "/referee/report", "/referee/profile"],
     tabs: [
-      { to: "/referee", label: "Penugasan", icon: Flag },
-      { to: "/schedule", label: "Jadwal", icon: CalendarDays },
-      { to: "/referee/profile", label: "Profil", icon: BadgeCheck },
+      {
+        to: "/referee",
+        label: "Penugasan",
+        shortLabel: "Tugas",
+        icon: Flag,
+        description: "Penugasan pertandingan",
+      },
+      {
+        to: "/schedule",
+        label: "Jadwal",
+        shortLabel: "Jadwal",
+        icon: CalendarDays,
+        description: "Jadwal wasit",
+      },
+      {
+        to: "/referee/profile",
+        label: "Profil",
+        shortLabel: "Profil",
+        icon: BadgeCheck,
+        description: "Profil dan lisensi wasit",
+      },
     ],
   },
   {
@@ -199,11 +377,46 @@ export const roles: Role[] = [
     product: "Competition",
     owns: ["/organizer", "/organizer/checkin", "/organizer/draw", "/organizer/results"],
     tabs: [
-      { to: "/organizer", label: "Kelola", icon: Settings2 },
-      { to: "/organizer/checkin", label: "Check-in", icon: ScanLine },
-      { to: "/organizer/draw", label: "Drawing", icon: Network },
-      { to: "/organizer/results", label: "Hasil", icon: BarChart3 },
-      { to: "/tournament", label: "Klasemen", icon: Trophy },
+      {
+        to: "/organizer",
+        label: "Kelola",
+        shortLabel: "Kelola",
+        icon: Settings2,
+        mobilePriority: "primary",
+        description: "Operasional turnamen",
+      },
+      {
+        to: "/organizer/checkin",
+        label: "Check-in",
+        shortLabel: "Check-in",
+        icon: ScanLine,
+        mobilePriority: "primary",
+        description: "Check-in peserta",
+      },
+      {
+        to: "/organizer/draw",
+        label: "Drawing",
+        shortLabel: "Bagan",
+        icon: Network,
+        mobilePriority: "primary",
+        description: "Drawing dan pembagian grup",
+      },
+      {
+        to: "/organizer/results",
+        label: "Hasil",
+        shortLabel: "Hasil",
+        icon: BarChart3,
+        mobilePriority: "primary",
+        description: "Input dan hasil pertandingan",
+      },
+      {
+        to: "/tournament",
+        label: "Klasemen",
+        shortLabel: "Klasemen",
+        icon: Trophy,
+        mobilePriority: "secondary",
+        description: "Klasemen turnamen publik",
+      },
     ],
   },
   {
@@ -216,9 +429,27 @@ export const roles: Role[] = [
     product: "Football Network",
     owns: ["/scout", "/scout/watchlist"],
     tabs: [
-      { to: "/scout", label: "Talent Pool", icon: Users },
-      { to: "/scout/watchlist", label: "Watchlist", icon: Star },
-      { to: "/tournament", label: "Turnamen", icon: Trophy },
+      {
+        to: "/scout",
+        label: "Talent Pool",
+        shortLabel: "Talent",
+        icon: Users,
+        description: "Pencarian pemain muda",
+      },
+      {
+        to: "/scout/watchlist",
+        label: "Watchlist",
+        shortLabel: "Watchlist",
+        icon: Star,
+        description: "Daftar pemain favorit",
+      },
+      {
+        to: "/tournament",
+        label: "Turnamen",
+        shortLabel: "Turnamen",
+        icon: Trophy,
+        description: "Klasemen kompetisi",
+      },
     ],
   },
   {
@@ -231,10 +462,78 @@ export const roles: Role[] = [
     product: "Organisasi APSSI",
     owns: ["/apssi"],
     tabs: [
-      { to: "/apssi", search: { section: "chapters" }, label: "Beranda Organisasi", icon: Home },
-      { to: "/apssi", search: { section: "kta" }, label: "Verifikasi Wilayah", icon: ShieldCheck },
-      { to: "/apssi", search: { section: "coaches" }, label: "Direktori Pelatih", icon: Users },
-      { to: "/apssi", search: { section: "discipline" }, label: "Komdis Wilayah", icon: Shield },
+      {
+        to: "/apssi",
+        search: { section: "chapters" },
+        label: "Beranda Organisasi",
+        shortLabel: "Organisasi",
+        icon: Home,
+        mobilePriority: "primary",
+        description: "Struktur wilayah APSSI",
+      },
+      {
+        to: "/apssi",
+        search: { section: "kta" },
+        label: "Verifikasi Wilayah",
+        shortLabel: "Verifikasi",
+        icon: ShieldCheck,
+        mobilePriority: "primary",
+        description: "Verifikasi KTA wilayah",
+      },
+      {
+        to: "/apssi",
+        search: { section: "coaches" },
+        label: "Direktori Pelatih",
+        shortLabel: "Pelatih",
+        icon: Users,
+        mobilePriority: "primary",
+        description: "Direktori pelatih terdaftar",
+      },
+      {
+        to: "/apssi",
+        search: { section: "discipline" },
+        label: "Komdis Wilayah",
+        shortLabel: "Komdis",
+        icon: Shield,
+        mobilePriority: "primary",
+        description: "Sanksi dan disiplin wilayah",
+      },
+      {
+        to: "/apssi",
+        search: { section: "officials" },
+        label: "Susunan Pengurus",
+        shortLabel: "Pengurus",
+        icon: Network,
+        mobilePriority: "secondary",
+        description: "Susunan kepengurusan aktif",
+      },
+      {
+        to: "/apssi",
+        search: { section: "letters" },
+        label: "Persuratan & SK",
+        shortLabel: "Surat",
+        icon: FileText,
+        mobilePriority: "secondary",
+        description: "Surat keputusan dan persuratan",
+      },
+      {
+        to: "/apssi",
+        search: { section: "events" },
+        label: "Agenda & Event",
+        shortLabel: "Agenda",
+        icon: CalendarDays,
+        mobilePriority: "secondary",
+        description: "Agenda, presensi, dan event",
+      },
+      {
+        to: "/apssi",
+        search: { section: "intelligence" },
+        label: "Football Intelligence",
+        shortLabel: "Intelijen",
+        icon: BarChart3,
+        mobilePriority: "secondary",
+        description: "Statistik ekosistem pelatih",
+      },
     ],
   },
   {
@@ -247,11 +546,47 @@ export const roles: Role[] = [
     product: "Regulator PSSI",
     owns: ["/association", "/association/verification"],
     tabs: [
-      { to: "/association/verification", label: "Verifikasi Legalitas Klub", icon: BadgeCheck },
-      { to: "/association", label: "Regulasi Kompetisi & Wasit", icon: Landmark },
+      {
+        to: "/association/verification",
+        label: "Verifikasi Legalitas Klub",
+        shortLabel: "Legalitas",
+        icon: BadgeCheck,
+        mobilePriority: "primary",
+        description: "Verifikasi SSB dan lisensi",
+      },
+      {
+        to: "/association",
+        label: "Regulasi Kompetisi & Wasit",
+        shortLabel: "Regulasi",
+        icon: Landmark,
+        mobilePriority: "primary",
+        description: "Regulasi kompetisi dan wasit",
+      },
     ],
   },
 ];
+
+export function getMobileTabs(role: Role) {
+  const prioritized = role.tabs.filter((tab) => tab.mobilePriority === "primary");
+  const markedSecondary = role.tabs.filter((tab) => tab.mobilePriority === "secondary");
+
+  if (!prioritized.length && !markedSecondary.length) {
+    if (role.tabs.length <= 5) {
+      return { primary: role.tabs, secondary: [] as NavTab[], showMore: false };
+    }
+    return {
+      primary: role.tabs.slice(0, 4),
+      secondary: role.tabs.slice(4),
+      showMore: true,
+    };
+  }
+
+  return {
+    primary: prioritized.slice(0, 4),
+    secondary: markedSecondary,
+    showMore: markedSecondary.length > 0,
+  };
+}
 
 export const roleById = (id: RoleId) => {
   const role = roles.find((r) => r.id === id) ?? roles[0];
@@ -299,7 +634,8 @@ const RoleContext = createContext<Ctx | null>(null);
 export function RoleProvider({ children }: { children: ReactNode }) {
   const location = useRouterState({ select: (s) => s.location });
   const pathname = location.pathname;
-  const section = typeof location.search["section"] === "string" ? location.search["section"] : undefined;
+  const section =
+    typeof location.search["section"] === "string" ? location.search["section"] : undefined;
   // Derived from the URL only, so server and client render the same first frame.
   const [roleId, setRoleId] = useState<RoleId>(() => ownerOf(pathname) ?? DEFAULT_ROLE);
 
