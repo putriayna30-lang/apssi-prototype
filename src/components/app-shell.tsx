@@ -562,15 +562,51 @@ function DashboardShell({ pathname, children }: { pathname: string; children: Re
           {children}
         </main>
 
-        {/* Mobile bottom tab bar — maximum 4 primary tabs plus More */}
+        {/* Mobile bottom tab bar */}
         {(() => {
           const {
-            primary: mobilePrimary,
+            left: mobileLeft,
+            center: mobileCenter,
+            right: mobileRight,
             secondary: mobileSecondary,
             showMore,
+            isElevated,
           } = getMobileTabs(role);
           const moreActive = mobileSecondary.some((tab) => current === tab);
+          const mobilePrimary = [...mobileLeft, ...mobileRight];
           const totalItems = mobilePrimary.length + (showMore ? 1 : 0);
+
+          const renderTab = (tab: NavTab, positionClass?: string) => {
+            const { to, label, shortLabel, icon: Icon, search: targetSearch } = tab;
+            const active = current === tab;
+            const linkProps = targetSearch
+              ? { to: "/apssi" as const, search: targetSearch }
+              : { to };
+            return (
+              <li key={`${to}:${targetSearch?.section ?? label}`} className={positionClass}>
+                <Link
+                  {...linkProps}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-[48px] w-full flex-col items-center justify-center px-1 py-1.5 text-[10px] font-medium tracking-tight transition-transform active:scale-95",
+                    active ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "relative flex h-8 w-12 items-center justify-center rounded-full transition-colors",
+                      active && "bg-signal text-signal-foreground",
+                    )}
+                  >
+                    <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.4 : 2} />
+                  </span>
+                  <span className="line-clamp-1 w-full truncate text-center">
+                    {shortLabel ?? label}
+                  </span>
+                </Link>
+              </li>
+            );
+          };
 
           return (
             <nav
@@ -578,43 +614,49 @@ function DashboardShell({ pathname, children }: { pathname: string; children: Re
               aria-label={`Navigasi ${role.label}`}
             >
               <ul
-                className="mx-auto grid max-w-md"
-                style={{ gridTemplateColumns: `repeat(${totalItems}, minmax(0, 1fr))` }}
+                className={cn("mx-auto grid max-w-md", isElevated ? "grid-cols-5 items-end" : "")}
+                style={isElevated ? undefined : { gridTemplateColumns: `repeat(${totalItems}, minmax(0, 1fr))` }}
               >
-                {mobilePrimary.map((tab) => {
-                  const { to, label, shortLabel, icon: Icon, search: targetSearch } = tab;
-                  const active = current === tab;
-                  const linkProps = targetSearch
-                    ? { to: "/apssi" as const, search: targetSearch }
-                    : { to };
-                  return (
-                    <li key={`${to}:${targetSearch?.section ?? label}`}>
-                      <Link
-                        {...linkProps}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "flex min-h-[48px] w-full flex-col items-center justify-center px-1 py-1.5 text-[10px] font-medium tracking-tight transition-transform active:scale-95",
-                          active ? "text-foreground" : "text-muted-foreground",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "relative flex h-8 w-12 items-center justify-center rounded-full transition-colors",
-                            active && "bg-signal text-signal-foreground",
-                          )}
-                        >
-                          <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.4 : 2} />
-                        </span>
-                        <span className="line-clamp-1 w-full truncate text-center">
-                          {shortLabel ?? label}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
+                {isElevated ? (
+                  <>
+                    {mobileLeft.map((tab, index) => renderTab(tab, index === 0 ? "col-start-1" : "col-start-2"))}
+                    {mobileCenter && (() => {
+                      const Icon = mobileCenter.icon;
+                      const active = current === mobileCenter;
+                      const linkProps = mobileCenter.search
+                        ? { to: "/apssi" as const, search: mobileCenter.search }
+                        : { to: mobileCenter.to };
+                      return (
+                        <li key={`${mobileCenter.to}:${mobileCenter.label}`} className="col-start-3 row-start-1 z-10">
+                          <Link
+                            {...linkProps}
+                            aria-label={`Aksi cepat: ${mobileCenter.label}`}
+                            aria-current={active ? "page" : undefined}
+                            className="relative -top-3 flex flex-col items-center justify-center text-center group"
+                          >
+                            <span className={cn(
+                              "flex h-13 w-13 items-center justify-center rounded-full shadow-lg ring-4 ring-card transition-all active:scale-90",
+                              active
+                                ? "bg-primary text-primary-foreground shadow-primary/30"
+                                : "bg-signal text-signal-foreground shadow-signal/30 hover:scale-105",
+                            )}>
+                              <Icon className="h-6 w-6" strokeWidth={2.4} />
+                            </span>
+                            <span className="mt-1 line-clamp-1 text-[10px] font-bold text-foreground">
+                              {mobileCenter.shortLabel ?? mobileCenter.label}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })()}
+                    {mobileRight.map((tab, index) => renderTab(tab, index === 0 ? "col-start-4" : "col-start-5"))}
+                  </>
+                ) : (
+                  mobilePrimary.map((tab) => renderTab(tab))
+                )}
 
                 {showMore && (
-                  <li>
+                  <li className={isElevated ? "col-start-5 row-start-1" : undefined}>
                     <MobileMoreDrawer
                       role={role}
                       secondaryTabs={mobileSecondary}

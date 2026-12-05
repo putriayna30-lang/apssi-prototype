@@ -82,6 +82,7 @@ export type NavTab = {
   label: string;
   shortLabel?: string;
   mobilePriority?: "primary" | "secondary";
+  isCenterAction?: boolean;
   description?: string;
   icon: LucideIcon;
   search?: {
@@ -210,7 +211,7 @@ export const roles: Role[] = [
     tabs: [
       {
         to: "/ssb",
-        label: "Dashboard",
+        label: "Beranda",
         shortLabel: "Beranda",
         icon: LayoutDashboard,
         mobilePriority: "primary",
@@ -225,20 +226,21 @@ export const roles: Role[] = [
         description: "Kelola pemain SSB",
       },
       {
+        to: "/ssb/attendance",
+        label: "Absen QR",
+        shortLabel: "Absen",
+        icon: ScanLine,
+        mobilePriority: "primary",
+        isCenterAction: true,
+        description: "Presensi QR sesi latihan",
+      },
+      {
         to: "/ssb/training",
         label: "Latihan",
         shortLabel: "Latihan",
         icon: CalendarDays,
         mobilePriority: "primary",
         description: "Jadwal dan rencana latihan",
-      },
-      {
-        to: "/ssb/attendance",
-        label: "Absen QR",
-        shortLabel: "Absen",
-        icon: ScanLine,
-        mobilePriority: "primary",
-        description: "Presensi QR sesi latihan",
       },
       {
         to: "/ssb/tournaments",
@@ -386,20 +388,21 @@ export const roles: Role[] = [
         description: "Operasional turnamen",
       },
       {
-        to: "/organizer/checkin",
-        label: "Check-in",
-        shortLabel: "Check-in",
-        icon: ScanLine,
-        mobilePriority: "primary",
-        description: "Check-in peserta",
-      },
-      {
         to: "/organizer/draw",
         label: "Drawing",
         shortLabel: "Bagan",
         icon: Network,
         mobilePriority: "primary",
         description: "Drawing dan pembagian grup",
+      },
+      {
+        to: "/organizer/checkin",
+        label: "Check-in",
+        shortLabel: "Check-in",
+        icon: ScanLine,
+        mobilePriority: "primary",
+        isCenterAction: true,
+        description: "Check-in peserta",
       },
       {
         to: "/organizer/results",
@@ -566,25 +569,59 @@ export const roles: Role[] = [
   },
 ];
 
-export function getMobileTabs(role: Role) {
+export function getMobileTabs(role: Role): {
+  left: NavTab[];
+  center?: NavTab;
+  right: NavTab[];
+  secondary: NavTab[];
+  showMore: boolean;
+  isElevated: boolean;
+} {
   const prioritized = role.tabs.filter((tab) => tab.mobilePriority === "primary");
-  const markedSecondary = role.tabs.filter((tab) => tab.mobilePriority === "secondary");
+  const secondary = role.tabs.filter((tab) => tab.mobilePriority === "secondary");
+  const center = prioritized.find((tab) => tab.isCenterAction);
 
-  if (!prioritized.length && !markedSecondary.length) {
-    if (role.tabs.length <= 5) {
-      return { primary: role.tabs, secondary: [] as NavTab[], showMore: false };
-    }
+  if (center) {
+    const operational = prioritized.filter((tab) => tab !== center);
+    const visible = operational.slice(0, 3);
     return {
-      primary: role.tabs.slice(0, 4),
-      secondary: role.tabs.slice(4),
+      left: visible.slice(0, 2),
+      center,
+      right: visible.slice(2),
+      secondary: [...secondary, ...operational.slice(3)],
       showMore: true,
+      isElevated: true,
     };
   }
 
+  if (!prioritized.length && !secondary.length) {
+    if (role.tabs.length <= 4) {
+      return {
+        left: role.tabs.slice(0, 2),
+        right: role.tabs.slice(2),
+        secondary: [],
+        showMore: false,
+        isElevated: false,
+      };
+    }
+    const visible = role.tabs.slice(0, 4);
+    return {
+      left: visible.slice(0, 2),
+      right: visible.slice(2),
+      secondary: role.tabs.slice(4),
+      showMore: true,
+      isElevated: false,
+    };
+  }
+
+  const visible = prioritized.slice(0, 4);
+  const overflow = prioritized.slice(4);
   return {
-    primary: prioritized.slice(0, 4),
-    secondary: markedSecondary,
-    showMore: markedSecondary.length > 0,
+    left: visible.slice(0, 2),
+    right: visible.slice(2),
+    secondary: [...secondary, ...overflow],
+    showMore: secondary.length + overflow.length > 0,
+    isElevated: false,
   };
 }
 

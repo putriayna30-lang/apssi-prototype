@@ -2,18 +2,32 @@ import { describe, expect, it } from "vitest";
 import { activeTab, getMobileTabs, resolveRole, roleById } from "@/lib/roles";
 
 describe("mobile bottom navigation", () => {
-  it("limits Coach, SSB, Organizer, and APSSI to 4 primary tabs plus More", () => {
+  it("uses elevated center actions for SSB and Organizer", () => {
+    const ssb = getMobileTabs(roleById("ssb"));
+    expect(ssb.isElevated).toBe(true);
+    expect(ssb.center?.shortLabel).toBe("Absen");
+    expect(ssb.left.map((tab) => tab.shortLabel)).toEqual(["Beranda", "Roster"]);
+    expect(ssb.right.map((tab) => tab.shortLabel)).toEqual(["Latihan"]);
+
+    const organizer = getMobileTabs(roleById("organizer"));
+    expect(organizer.isElevated).toBe(true);
+    expect(organizer.center?.shortLabel).toBe("Check-in");
+    expect(organizer.left.map((tab) => tab.shortLabel)).toEqual(["Kelola", "Bagan"]);
+    expect(organizer.right.map((tab) => tab.shortLabel)).toEqual(["Hasil"]);
+  });
+
+  it("limits each mobile bar to five items and keeps Coach flat", () => {
     for (const roleId of ["coach", "ssb", "organizer", "apssi_officer"] as const) {
       const role = roleById(roleId);
       const mobile = getMobileTabs(role);
-      expect(mobile.primary.length).toBeLessThanOrEqual(4);
-      if (role.tabs.length > 4) {
-        expect(mobile.showMore).toBe(true);
-        expect(mobile.primary.length + 1).toBeLessThanOrEqual(5);
-      }
+      const itemCount = mobile.left.length + mobile.right.length + Number(!!mobile.center) + Number(mobile.showMore);
+      expect(itemCount).toBeLessThanOrEqual(5);
+      if (role.tabs.length > 4) expect(mobile.showMore).toBe(true);
     }
 
-    expect(getMobileTabs(roleById("coach")).primary.map((tab) => tab.shortLabel)).toEqual([
+    const coach = getMobileTabs(roleById("coach"));
+    expect(coach.isElevated).toBe(false);
+    expect([...coach.left, ...coach.right].map((tab) => tab.shortLabel)).toEqual([
       "Beranda",
       "Laga",
       "Nilai",
@@ -25,8 +39,8 @@ describe("mobile bottom navigation", () => {
     for (const roleId of ["parent", "player", "referee", "scout", "association"] as const) {
       const role = roleById(roleId);
       const mobile = getMobileTabs(role);
-      expect(mobile.primary.length).toBeLessThanOrEqual(5);
-      expect(mobile.showMore).toBe(false);
+      expect(mobile.left.length + mobile.right.length).toBeLessThanOrEqual(4);
+      expect(mobile.showMore).toBe(role.tabs.length > 4);
     }
   });
 
