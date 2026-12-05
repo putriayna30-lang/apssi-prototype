@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AlertTriangle, BadgeCheck, CalendarDays, ShieldAlert } from "lucide-react";
-import logo from "@/assets/apssi-logo.png.asset.json";
+import logo from "@/assets/logo-apssi.png";
 import { verifyCoachKtaByToken } from "@/lib/apssi";
 
 export const Route = createFileRoute("/verify_/kta")({
@@ -44,7 +44,7 @@ function VerifyKtaPage() {
   return (
     <main className="mx-auto min-h-[100dvh] w-full max-w-lg px-4 py-8">
       <header className="mb-5 flex items-center gap-3 border-b border-border pb-4">
-        <img src={logo.url} alt="Logo APSSI" className="h-12 w-12 object-contain" />
+        <img src={logo} alt="Logo APSSI" className="h-12 w-12 object-contain" />
         <div>
           <p className="text-xs font-semibold text-primary">APSSI SULAWESI SELATAN</p>
           <h1 className="mt-1 text-xl font-bold">Verifikasi KTA Digital</h1>

@@ -3,7 +3,7 @@ import { ArrowLeftRight, Download, FileDown, LoaderCircle, Shield, UserRound } f
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { Btn } from "@/components/kit";
-import logo from "@/assets/apssi-logo.png.asset.json";
+import logo from "@/assets/logo-apssi.png";
 import type { ApssiKtaDetails } from "@/lib/apssi-kta";
 import { generateKtaVerificationUrl } from "@/lib/apssi-kta";
 
@@ -28,9 +28,9 @@ function KtaFace({ details, back = false }: { details: ApssiKtaDetails; back?: b
       className={`apssi-kta ${back ? "apssi-kta-back" : ""}`}
       aria-label={back ? "Sisi belakang KTA APSSI" : "Sisi depan KTA APSSI"}
     >
-      <img src={logo.url} alt="" className="kta-watermark" aria-hidden="true" />
+      <img src={logo} alt="" className="kta-watermark" aria-hidden="true" />
       <header className="kta-header">
-        <img src={logo.url} alt="Logo resmi APSSI" className="kta-logo" crossOrigin="anonymous" />
+        <img src={logo} alt="Logo resmi APSSI" className="kta-logo" crossOrigin="anonymous" />
         <div className="kta-brand">
           <strong>APSSI</strong>
           <span>
