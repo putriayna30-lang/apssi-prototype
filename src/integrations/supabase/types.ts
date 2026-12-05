@@ -10,52 +10,10 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
-      apssi_chapters: {
-        Row: {
-          city_regency: string
-          code: string
-          created_at: string
-          id: string
-          level: string
-          name: string
-          parent_id: string | null
-          province: string
-        }
-        ComputedFields: never
-        Insert: {
-          city_regency: string
-          code: string
-          created_at?: string
-          id?: string
-          level: string
-          name: string
-          parent_id?: string | null
-          province?: string
-        }
-        Update: {
-          city_regency?: string
-          code?: string
-          created_at?: string
-          id?: string
-          level?: string
-          name?: string
-          parent_id?: string | null
-          province?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "apssi_chapters_parent_id_fkey"
-            columns: ["parent_id"]
-            isOneToOne: false
-            referencedRelation: "apssi_chapters"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       club_members: {
         Row: {
           club_id: string
@@ -93,12 +51,10 @@ export type Database = {
         Row: {
           city: string
           created_at: string
-          document_url: string | null
           id: string
-          legal_status: string
+          legal_doc_url: string | null
           name: string
-          registration_number: string | null
-          rejection_reason: string | null
+          verification_notes: string | null
           verification_status: string
           verified: boolean
           verified_at: string | null
@@ -108,12 +64,10 @@ export type Database = {
         Insert: {
           city?: string
           created_at?: string
-          document_url?: string | null
           id?: string
-          legal_status?: string
+          legal_doc_url?: string | null
           name: string
-          registration_number?: string | null
-          rejection_reason?: string | null
+          verification_notes?: string | null
           verification_status?: string
           verified?: boolean
           verified_at?: string | null
@@ -122,12 +76,10 @@ export type Database = {
         Update: {
           city?: string
           created_at?: string
-          document_url?: string | null
           id?: string
-          legal_status?: string
+          legal_doc_url?: string | null
           name?: string
-          registration_number?: string | null
-          rejection_reason?: string | null
+          verification_notes?: string | null
           verification_status?: string
           verified?: boolean
           verified_at?: string | null
@@ -135,207 +87,21 @@ export type Database = {
         }
         Relationships: []
       }
-      coach_apssi_profiles: {
-        Row: {
-          chapter_id: string
-          coach_user_id: string
-          created_at: string
-          draft_name: string | null
-          full_name: string
-          id: string
-          issued_at: string | null
-          kta_number: string | null
-          registration_status: string
-          rejection_reason: string | null
-          updated_at: string
-          valid_until: string | null
-          verification_token: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          chapter_id: string
-          coach_user_id: string
-          created_at?: string
-          draft_name?: string | null
-          full_name: string
-          id?: string
-          issued_at?: string | null
-          kta_number?: string | null
-          registration_status?: string
-          rejection_reason?: string | null
-          updated_at?: string
-          valid_until?: string | null
-          verification_token?: string | null
-        }
-        Update: {
-          chapter_id?: string
-          coach_user_id?: string
-          created_at?: string
-          draft_name?: string | null
-          full_name?: string
-          id?: string
-          issued_at?: string | null
-          kta_number?: string | null
-          registration_status?: string
-          rejection_reason?: string | null
-          updated_at?: string
-          valid_until?: string | null
-          verification_token?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "coach_apssi_profiles_chapter_id_fkey"
-            columns: ["chapter_id"]
-            isOneToOne: false
-            referencedRelation: "apssi_chapters"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      coach_job_applications: {
-        Row: {
-          applied_license_level: string
-          coach_user_id: string
-          cover_letter: string
-          created_at: string
-          id: string
-          job_id: string
-          kta_profile_id: string | null
-          portfolio_summary: string | null
-          review_notes: string | null
-          status: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          applied_license_level: string
-          coach_user_id: string
-          cover_letter: string
-          created_at?: string
-          id?: string
-          job_id: string
-          kta_profile_id?: string | null
-          portfolio_summary?: string | null
-          review_notes?: string | null
-          status?: string
-          updated_at?: string
-        }
-        Update: {
-          applied_license_level?: string
-          coach_user_id?: string
-          cover_letter?: string
-          created_at?: string
-          id?: string
-          job_id?: string
-          kta_profile_id?: string | null
-          portfolio_summary?: string | null
-          review_notes?: string | null
-          status?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "coach_job_applications_job_id_fkey"
-            columns: ["job_id"]
-            isOneToOne: false
-            referencedRelation: "coach_job_postings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "coach_job_applications_kta_profile_id_fkey"
-            columns: ["kta_profile_id"]
-            isOneToOne: false
-            referencedRelation: "coach_apssi_profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      coach_job_postings: {
-        Row: {
-          age_groups: string[]
-          club_id: string
-          created_at: string
-          created_by: string
-          deadline: string
-          description: string
-          employment_type: string
-          id: string
-          location_details: string
-          min_license: string
-          preferred_chapter_id: string | null
-          requirements: string | null
-          salary_range: string | null
-          status: string
-          title: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          age_groups?: string[]
-          club_id: string
-          created_at?: string
-          created_by: string
-          deadline: string
-          description: string
-          employment_type: string
-          id?: string
-          location_details?: string
-          min_license: string
-          preferred_chapter_id?: string | null
-          requirements?: string | null
-          salary_range?: string | null
-          status?: string
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          age_groups?: string[]
-          club_id?: string
-          created_at?: string
-          created_by?: string
-          deadline?: string
-          description?: string
-          employment_type?: string
-          id?: string
-          location_details?: string
-          min_license?: string
-          preferred_chapter_id?: string | null
-          requirements?: string | null
-          salary_range?: string | null
-          status?: string
-          title?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "coach_job_postings_club_id_fkey"
-            columns: ["club_id"]
-            isOneToOne: false
-            referencedRelation: "clubs"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "coach_job_postings_preferred_chapter_id_fkey"
-            columns: ["preferred_chapter_id"]
-            isOneToOne: false
-            referencedRelation: "apssi_chapters"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       coach_licenses: {
         Row: {
           club_id: string | null
           coach_name: string
-          coach_user_id: string
           created_at: string
-          expiry_date: string | null
+          document_url: string | null
           id: string
-          issued_year: number
-          license_level: string
+          issuer: string
           license_number: string
-          rejection_reason: string | null
+          license_type: string
           status: string
+          updated_at: string
+          user_id: string
+          valid_until: string | null
+          verification_notes: string | null
           verified_at: string | null
           verified_by: string | null
         }
@@ -343,30 +109,34 @@ export type Database = {
         Insert: {
           club_id?: string | null
           coach_name: string
-          coach_user_id: string
           created_at?: string
-          expiry_date?: string | null
+          document_url?: string | null
           id?: string
-          issued_year: number
-          license_level: string
+          issuer?: string
           license_number: string
-          rejection_reason?: string | null
+          license_type: string
           status?: string
+          updated_at?: string
+          user_id: string
+          valid_until?: string | null
+          verification_notes?: string | null
           verified_at?: string | null
           verified_by?: string | null
         }
         Update: {
           club_id?: string | null
           coach_name?: string
-          coach_user_id?: string
           created_at?: string
-          expiry_date?: string | null
+          document_url?: string | null
           id?: string
-          issued_year?: number
-          license_level?: string
+          issuer?: string
           license_number?: string
-          rejection_reason?: string | null
+          license_type?: string
           status?: string
+          updated_at?: string
+          user_id?: string
+          valid_until?: string | null
+          verification_notes?: string | null
           verified_at?: string | null
           verified_by?: string | null
         }
@@ -426,64 +196,6 @@ export type Database = {
           },
         ]
       }
-      disciplinary_sanctions: {
-        Row: {
-          created_at: string
-          created_by: string
-          end_date: string | null
-          id: string
-          issuer_org: string
-          reason: string
-          revoke_reason: string | null
-          sanction_type: string
-          sk_decision_number: string
-          start_date: string
-          status: string
-          target_id: string
-          target_name: string
-          target_type: string
-          updated_at: string
-          violation_category: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          created_by: string
-          end_date?: string | null
-          id?: string
-          issuer_org: string
-          reason: string
-          revoke_reason?: string | null
-          sanction_type: string
-          sk_decision_number: string
-          start_date?: string
-          status?: string
-          target_id: string
-          target_name: string
-          target_type: string
-          updated_at?: string
-          violation_category: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string
-          end_date?: string | null
-          id?: string
-          issuer_org?: string
-          reason?: string
-          revoke_reason?: string | null
-          sanction_type?: string
-          sk_decision_number?: string
-          start_date?: string
-          status?: string
-          target_id?: string
-          target_name?: string
-          target_type?: string
-          updated_at?: string
-          violation_category?: string
-        }
-        Relationships: []
-      }
       invoice_payments: {
         Row: {
           amount: number
@@ -537,13 +249,10 @@ export type Database = {
           created_at: string
           due_date: string
           id: string
-          invoice_no: string | null
-          match_id: string | null
           notes: string | null
           player_id: string
           status: string
           title: string
-          tournament_id: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -554,13 +263,10 @@ export type Database = {
           created_at?: string
           due_date: string
           id?: string
-          invoice_no?: string | null
-          match_id?: string | null
           notes?: string | null
           player_id: string
           status?: string
           title: string
-          tournament_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -570,13 +276,10 @@ export type Database = {
           created_at?: string
           due_date?: string
           id?: string
-          invoice_no?: string | null
-          match_id?: string | null
           notes?: string | null
           player_id?: string
           status?: string
           title?: string
-          tournament_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -588,24 +291,10 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "invoices_match_id_fkey"
-            columns: ["match_id"]
-            isOneToOne: false
-            referencedRelation: "matches"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "invoices_player_id_fkey"
             columns: ["player_id"]
             isOneToOne: false
             referencedRelation: "players"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "invoices_tournament_id_fkey"
-            columns: ["tournament_id"]
-            isOneToOne: false
-            referencedRelation: "tournaments"
             referencedColumns: ["id"]
           },
         ]
@@ -906,24 +595,13 @@ export type Database = {
           away_score: number
           away_team: string
           category: string
-          category_id: string | null
           created_at: string
-          group_name: string | null
           home_score: number
           home_team: string
           id: string
-          incident_report: string | null
           kickoff_at: string
-          match_order: number | null
-          match_report_submitted_at: string | null
-          next_match_id: string | null
-          referee_confirmed_at: string | null
           referee_id: string | null
-          referee_notes: string | null
-          round_number: number
-          stage: string
           status: string
-          tournament_id: string | null
           tournament_name: string
           venue: string
         }
@@ -932,24 +610,13 @@ export type Database = {
           away_score?: number
           away_team: string
           category: string
-          category_id?: string | null
           created_at?: string
-          group_name?: string | null
           home_score?: number
           home_team: string
           id?: string
-          incident_report?: string | null
           kickoff_at: string
-          match_order?: number | null
-          match_report_submitted_at?: string | null
-          next_match_id?: string | null
-          referee_confirmed_at?: string | null
           referee_id?: string | null
-          referee_notes?: string | null
-          round_number?: number
-          stage?: string
           status?: string
-          tournament_id?: string | null
           tournament_name: string
           venue?: string
         }
@@ -957,92 +624,17 @@ export type Database = {
           away_score?: number
           away_team?: string
           category?: string
-          category_id?: string | null
           created_at?: string
-          group_name?: string | null
           home_score?: number
           home_team?: string
           id?: string
-          incident_report?: string | null
           kickoff_at?: string
-          match_order?: number | null
-          match_report_submitted_at?: string | null
-          next_match_id?: string | null
-          referee_confirmed_at?: string | null
           referee_id?: string | null
-          referee_notes?: string | null
-          round_number?: number
-          stage?: string
           status?: string
-          tournament_id?: string | null
           tournament_name?: string
           venue?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "matches_category_id_fkey"
-            columns: ["category_id"]
-            isOneToOne: false
-            referencedRelation: "tournament_categories"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "matches_next_match_id_fkey"
-            columns: ["next_match_id"]
-            isOneToOne: false
-            referencedRelation: "matches"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "matches_tournament_id_fkey"
-            columns: ["tournament_id"]
-            isOneToOne: false
-            referencedRelation: "tournaments"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      parent_link_claims: {
-        Row: {
-          claimant_user_id: string
-          created_at: string
-          id: string
-          player_id: string
-          review_note: string | null
-          reviewed_at: string | null
-          reviewed_by: string | null
-          status: string
-        }
-        ComputedFields: never
-        Insert: {
-          claimant_user_id: string
-          created_at?: string
-          id?: string
-          player_id: string
-          review_note?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          status?: string
-        }
-        Update: {
-          claimant_user_id?: string
-          created_at?: string
-          id?: string
-          player_id?: string
-          review_note?: string | null
-          reviewed_at?: string | null
-          reviewed_by?: string | null
-          status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "parent_link_claims_player_id_fkey"
-            columns: ["player_id"]
-            isOneToOne: false
-            referencedRelation: "players"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       player_assessments: {
         Row: {
@@ -1259,7 +851,6 @@ export type Database = {
           category: string
           club_id: string
           created_at: string
-          dominant_foot: string | null
           football_id: string
           full_name: string
           id: string
@@ -1273,7 +864,6 @@ export type Database = {
           category: string
           club_id: string
           created_at?: string
-          dominant_foot?: string | null
           football_id: string
           full_name: string
           id?: string
@@ -1286,7 +876,6 @@ export type Database = {
           category?: string
           club_id?: string
           created_at?: string
-          dominant_foot?: string | null
           football_id?: string
           full_name?: string
           id?: string
@@ -1374,130 +963,6 @@ export type Database = {
           verified_by?: string | null
         }
         Relationships: []
-      }
-      scout_contact_requests: {
-        Row: {
-          created_at: string
-          guardian_contact_email: string | null
-          id: string
-          message: string
-          player_id: string
-          purpose: string
-          responded_at: string | null
-          response_note: string | null
-          scout_user_id: string
-          status: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          guardian_contact_email?: string | null
-          id?: string
-          message: string
-          player_id: string
-          purpose: string
-          responded_at?: string | null
-          response_note?: string | null
-          scout_user_id: string
-          status?: string
-        }
-        Update: {
-          created_at?: string
-          guardian_contact_email?: string | null
-          id?: string
-          message?: string
-          player_id?: string
-          purpose?: string
-          responded_at?: string | null
-          response_note?: string | null
-          scout_user_id?: string
-          status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "scout_contact_requests_player_id_fkey"
-            columns: ["player_id"]
-            isOneToOne: false
-            referencedRelation: "players"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      scout_profiles: {
-        Row: {
-          created_at: string
-          full_name: string
-          id: string
-          license_number: string | null
-          organization_name: string
-          phone: string | null
-          updated_at: string
-          user_id: string
-          verification_status: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          full_name: string
-          id?: string
-          license_number?: string | null
-          organization_name: string
-          phone?: string | null
-          updated_at?: string
-          user_id: string
-          verification_status?: string
-        }
-        Update: {
-          created_at?: string
-          full_name?: string
-          id?: string
-          license_number?: string | null
-          organization_name?: string
-          phone?: string | null
-          updated_at?: string
-          user_id?: string
-          verification_status?: string
-        }
-        Relationships: []
-      }
-      scout_watchlists: {
-        Row: {
-          created_at: string
-          id: string
-          notes: string
-          player_id: string
-          priority: string
-          scout_user_id: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          id?: string
-          notes?: string
-          player_id: string
-          priority?: string
-          scout_user_id: string
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          notes?: string
-          player_id?: string
-          priority?: string
-          scout_user_id?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "scout_watchlists_player_id_fkey"
-            columns: ["player_id"]
-            isOneToOne: false
-            referencedRelation: "players"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       tournament_awards: {
         Row: {
@@ -1598,58 +1063,6 @@ export type Database = {
           },
         ]
       }
-      tournament_draws: {
-        Row: {
-          category_id: string
-          drawn_at: string
-          drawn_by: string
-          format: string
-          id: string
-          settings: NonNullable<Json>
-          status: string
-          total_teams: number
-          tournament_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          category_id: string
-          drawn_at?: string
-          drawn_by: string
-          format: string
-          id?: string
-          settings?: NonNullable<Json>
-          status?: string
-          total_teams: number
-          tournament_id: string
-        }
-        Update: {
-          category_id?: string
-          drawn_at?: string
-          drawn_by?: string
-          format?: string
-          id?: string
-          settings?: NonNullable<Json>
-          status?: string
-          total_teams?: number
-          tournament_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "tournament_draws_category_id_fkey"
-            columns: ["category_id"]
-            isOneToOne: false
-            referencedRelation: "tournament_categories"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "tournament_draws_tournament_id_fkey"
-            columns: ["tournament_id"]
-            isOneToOne: false
-            referencedRelation: "tournaments"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       tournament_registrations: {
         Row: {
           category_id: string
@@ -1703,72 +1116,6 @@ export type Database = {
           },
         ]
       }
-      tournament_rules: {
-        Row: {
-          bank_account_holder: string | null
-          bank_account_number: string | null
-          bank_name: string | null
-          contact_whatsapp: string | null
-          created_at: string | null
-          enforce_fine_suspension: boolean
-          extra_rules: Json | null
-          half_duration_minutes: number
-          id: string
-          payment_deadline_type: string
-          qris_image_url: string | null
-          red_card_fine: number
-          tournament_id: string
-          two_yellow_fine: number
-          updated_at: string | null
-          yellow_card_fine: number
-        }
-        ComputedFields: never
-        Insert: {
-          bank_account_holder?: string | null
-          bank_account_number?: string | null
-          bank_name?: string | null
-          contact_whatsapp?: string | null
-          created_at?: string | null
-          enforce_fine_suspension?: boolean
-          extra_rules?: Json | null
-          half_duration_minutes?: number
-          id?: string
-          payment_deadline_type?: string
-          qris_image_url?: string | null
-          red_card_fine?: number
-          tournament_id: string
-          two_yellow_fine?: number
-          updated_at?: string | null
-          yellow_card_fine?: number
-        }
-        Update: {
-          bank_account_holder?: string | null
-          bank_account_number?: string | null
-          bank_name?: string | null
-          contact_whatsapp?: string | null
-          created_at?: string | null
-          enforce_fine_suspension?: boolean
-          extra_rules?: Json | null
-          half_duration_minutes?: number
-          id?: string
-          payment_deadline_type?: string
-          qris_image_url?: string | null
-          red_card_fine?: number
-          tournament_id?: string
-          two_yellow_fine?: number
-          updated_at?: string | null
-          yellow_card_fine?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "tournament_rules_tournament_id_fkey"
-            columns: ["tournament_id"]
-            isOneToOne: true
-            referencedRelation: "tournaments"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       tournament_squad: {
         Row: {
           id: string
@@ -1816,7 +1163,6 @@ export type Database = {
           end_date: string
           id: string
           name: string
-          referee_assignment_authority: string
           rejection_reason: string | null
           sanction_letter_url: string | null
           sanction_number: string | null
@@ -1834,7 +1180,6 @@ export type Database = {
           end_date: string
           id?: string
           name: string
-          referee_assignment_authority?: string
           rejection_reason?: string | null
           sanction_letter_url?: string | null
           sanction_number?: string | null
@@ -1851,7 +1196,6 @@ export type Database = {
           end_date?: string
           id?: string
           name?: string
-          referee_assignment_authority?: string
           rejection_reason?: string | null
           sanction_letter_url?: string | null
           sanction_number?: string | null
@@ -1973,117 +1317,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      apply_coach_job: {
-        Args: {
-          _cover_letter: string
-          _job_id: string
-          _portfolio_summary?: string
-        }
-        Returns: Json
-      }
-      assign_match_referee: {
-        Args: { p_match_id: string; p_referee_user_id: string }
-        Returns: undefined
-      }
-      can_record_match_event: {
-        Args: {
-          p_assisted_by_player_id: string
-          p_event_type: string
-          p_match_id: string
-          p_player_id: string
-          p_sub_in_player_id: string
-          p_team_id: string
-        }
-        Returns: boolean
-      }
-      check_entity_ban_status: {
-        Args: { p_target_id: string; p_target_type: string }
-        Returns: {
-          end_date: string
-          is_banned: boolean
-          sanction_type: string
-          sk_decision_number: string
-          violation_category: string
-        }[]
-      }
       check_in_player: {
         Args: { _code: string; _match_id: string; _method?: string }
         Returns: Json
-      }
-      confirm_match_assignment: {
-        Args: { p_match_id: string }
-        Returns: undefined
-      }
-      generate_tournament_draw: {
-        Args: {
-          p_category_id: string
-          p_format: string
-          p_settings?: Json
-          p_tournament_id: string
-        }
-        Returns: string
-      }
-      get_club_verification_queue: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          city: string
-          created_at: string
-          document_url: string
-          id: string
-          legal_status: string
-          name: string
-          registration_number: string
-          verified: boolean
-        }[]
-      }
-      get_match_referee_reports: {
-        Args: { p_match_ids: string[] }
-        Returns: {
-          id: string
-          incident_report: string
-          referee_notes: string
-        }[]
-      }
-      get_my_parent_link_claims: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          claim_id: string
-          created_at: string
-          player_id: string
-          review_note: string
-          reviewed_at: string
-          status: string
-        }[]
-      }
-      get_parent_scout_contact_requests: {
-        Args: { p_player_id: string }
-        Returns: {
-          created_at: string
-          message: string
-          player_id: string
-          purpose: string
-          request_id: string
-          responded_at: string
-          scout_license_number: string
-          scout_name: string
-          scout_organization: string
-          scout_verified: boolean
-          status: string
-        }[]
-      }
-      get_pending_parent_link_claims: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          claim_id: string
-          claimant_email: string
-          claimant_user_id: string
-          club_id: string
-          club_name: string
-          created_at: string
-          football_id: string
-          player_id: string
-          player_name: string
-        }[]
       }
       get_player_career_stats: {
         Args: { p_player_id: string }
@@ -2099,34 +1335,6 @@ export type Database = {
       get_player_suspension_status: {
         Args: { p_match_id: string; p_player_id: string }
         Returns: Json
-      }
-      get_scouting_talent_pool: {
-        Args: {
-          p_age_group: string
-          p_dominant_foot: string
-          p_min_matches: number
-          p_position: string
-        }
-        Returns: {
-          age: number
-          birth_year: number
-          category: string
-          club_name: string
-          contact_request_status: string
-          development_score: number
-          dominant_foot: string
-          goals_count: number
-          initials: string
-          is_in_watchlist: boolean
-          masked_football_id: string
-          official_matches_count: number
-          player_id: string
-          position: string
-          red_cards_count: number
-          region: string
-          trend: string
-          yellow_cards_count: number
-        }[]
       }
       get_tournament_standings: {
         Args: { p_category?: string; p_tournament_id: string }
@@ -2178,20 +1386,6 @@ export type Database = {
         Args: { _player_id: string; _user_id: string }
         Returns: boolean
       }
-      issue_disciplinary_sanction: {
-        Args: {
-          p_end_date?: string
-          p_issuer_org: string
-          p_reason: string
-          p_sanction_type: string
-          p_sk_decision_number: string
-          p_target_id: string
-          p_target_name: string
-          p_target_type: string
-          p_violation_category: string
-        }
-        Returns: string
-      }
       issue_participation_certificates: {
         Args: { p_tournament_id: string }
         Returns: number
@@ -2200,7 +1394,6 @@ export type Database = {
         Args: { p_action: string; p_details: Json; p_player_id: string }
         Returns: undefined
       }
-      next_coach_kta_number: { Args: { _chapter_id: string }; Returns: string }
       recalculate_match_score: {
         Args: { p_match_id: string }
         Returns: undefined
@@ -2214,10 +1407,6 @@ export type Database = {
           p_payment_method?: string
           p_proof_url?: string
         }
-        Returns: string
-      }
-      record_tournament_fine_cash_payment: {
-        Args: { p_invoice_id: string }
         Returns: string
       }
       record_training_attendance: {
@@ -2243,47 +1432,6 @@ export type Database = {
         }
         Returns: Json
       }
-      request_parent_link_claim: {
-        Args: { p_birth_date: string; p_football_id: string }
-        Returns: Json
-      }
-      request_scout_contact: {
-        Args: { p_message: string; p_player_id: string; p_purpose: string }
-        Returns: string
-      }
-      reset_tournament_draw: { Args: { p_draw_id: string }; Returns: undefined }
-      respond_scout_contact: {
-        Args: { p_note: string; p_request_id: string; p_status: string }
-        Returns: undefined
-      }
-      review_club_verification: {
-        Args: { p_club_id: string; p_reason?: string; p_status: string }
-        Returns: undefined
-      }
-      review_coach_job_application: {
-        Args: {
-          _application_id: string
-          _new_status: string
-          _review_notes?: string
-        }
-        Returns: Json
-      }
-      review_coach_kta_application: {
-        Args: {
-          _decision: string
-          _profile_id: string
-          _rejection_reason?: string
-        }
-        Returns: Json
-      }
-      review_coach_license: {
-        Args: { p_license_id: string; p_reason?: string; p_status: string }
-        Returns: undefined
-      }
-      review_parent_link_claim: {
-        Args: { p_claim_id: string; p_decision: string; p_note?: string }
-        Returns: undefined
-      }
       review_referee_license: {
         Args: { p_license_id: string; p_reason?: string; p_status: string }
         Returns: undefined
@@ -2291,45 +1439,34 @@ export type Database = {
       review_tournament_sanction: {
         Args: {
           p_reason?: string
-          p_referee_assignment_authority?: string
           p_sanction_number?: string
           p_status: string
           p_tournament_id: string
         }
         Returns: undefined
       }
-      revoke_disciplinary_sanction: {
-        Args: { p_revoke_reason: string; p_sanction_id: string }
-        Returns: undefined
-      }
-      submit_coach_kta_application: {
-        Args: { _chapter_id: string; _full_name: string }
-        Returns: Json
-      }
-      submit_match_referee_report: {
+      submit_coach_license: {
         Args: {
-          p_incident_report: string
-          p_match_id: string
-          p_referee_notes: string
+          _club_id?: string
+          _coach_name: string
+          _doc_url?: string
+          _license_number: string
+          _license_type: string
+          _valid_until?: string
         }
-        Returns: undefined
-      }
-      toggle_scout_watchlist: {
-        Args: { p_notes: string; p_player_id: string; p_priority: string }
-        Returns: boolean
-      }
-      update_tournament_referee_delegation: {
-        Args: { p_authority: string; p_tournament_id: string }
-        Returns: undefined
+        Returns: Json
       }
       upsert_match_evaluations: {
         Args: { p_evaluations: Json }
         Returns: number
       }
-      verify_coach_kta: { Args: { _token: string }; Returns: Json }
-      verify_invoice_payment: {
-        Args: { p_payment_id: string }
-        Returns: undefined
+      verify_club_status: {
+        Args: { _club_id: string; _notes?: string; _status: string }
+        Returns: Json
+      }
+      verify_coach_license: {
+        Args: { _license_id: string; _notes?: string; _status: string }
+        Returns: Json
       }
     }
     Enums: {
