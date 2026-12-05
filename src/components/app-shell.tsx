@@ -234,16 +234,65 @@ function MobileRoleSwitcher() {
   );
 }
 
+const dashboardPrefixes = [
+  "/ssb",
+  "/coach",
+  "/parent",
+  "/player",
+  "/organizer",
+  "/referee",
+  "/apssi",
+  "/association",
+  "/scout",
+  "/payments",
+  "/opportunities",
+];
+
+const publicPrefixes = ["/auth", "/auth_/callback", "/tournament", "/match"];
+
+function matchesRoute(pathname: string, route: string) {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+export function isPublicRoute(pathname: string) {
+  return (
+    pathname === "/" ||
+    pathname === "/verify/kta" ||
+    pathname === "/schedule" ||
+    publicPrefixes.some((route) => matchesRoute(pathname, route))
+  );
+}
+
+export function isDashboardRoute(pathname: string) {
+  return dashboardPrefixes.some((route) => matchesRoute(pathname, route));
+}
+
+function isUtilityRoute(pathname: string) {
+  return pathname === "/account" || pathname === "/notifications";
+}
+
+function UtilityNavbar() {
+  return (
+    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
+      <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <Logo />
+        <nav className="flex items-center gap-4 text-sm font-semibold text-muted-foreground">
+          <Link className="transition-colors hover:text-foreground" to="/">
+            Beranda
+          </Link>
+          <Link className="transition-colors hover:text-foreground" to="/schedule">
+            Jadwal
+          </Link>
+        </nav>
+      </div>
+    </header>
+  );
+}
+
 function ShellInner({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isLandingPage = pathname === "/";
-  const { role } = useRole();
-  const switchRole = useSwitchRole();
-  const current = activeTab(role.tabs, pathname);
-  const { notices } = useNotifications(role.id);
-  const unread = unreadCount(notices);
 
-  if (isLandingPage) {
+  if (isPublicRoute(pathname)) {
     return (
       <div className="min-h-screen w-full">
         <LandingNavbar />
@@ -251,6 +300,27 @@ function ShellInner({ children }: { children: ReactNode }) {
       </div>
     );
   }
+
+  if (isUtilityRoute(pathname) || !isDashboardRoute(pathname)) {
+    return (
+      <div className="flex min-h-screen w-full flex-col">
+        <UtilityNavbar />
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  return <DashboardShell pathname={pathname}>{children}</DashboardShell>;
+}
+
+function DashboardShell({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const { role } = useRole();
+  const switchRole = useSwitchRole();
+  const current = activeTab(role.tabs, pathname);
+  const { notices } = useNotifications(role.id);
+  const unread = unreadCount(notices);
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[256px_1fr]">

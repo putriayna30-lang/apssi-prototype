@@ -3,7 +3,11 @@ import { useEffect, useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { PageHeader, Panel } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
-import { safeAuthRedirect } from "@/lib/auth-redirect";
+import {
+  isSafeAuthRedirect,
+  resolveSmartRedirect,
+  safeAuthRedirect,
+} from "@/lib/auth-redirect";
 
 const REDIRECT_KEY = "bolaid.after-auth";
 
@@ -23,18 +27,28 @@ function AuthCallbackPage() {
   useEffect(() => {
     let active = true;
     let completed = false;
-    const finish = () => {
+    const finish = (userId: string, recovery = false) => {
       if (completed) return;
       completed = true;
       const storedTarget = window.sessionStorage.getItem(REDIRECT_KEY);
       window.sessionStorage.removeItem(REDIRECT_KEY);
-      void navigate({
-        to: safeAuthRedirect(storedTarget ?? redirect) as "/account",
-        replace: true,
-      });
+      const hashType = new URLSearchParams(window.location.hash.slice(1)).get("type");
+      if (recovery || hashType === "recovery") {
+        void navigate({
+          to: "/auth",
+          search: { mode: "reset", recovery: true },
+          replace: true,
+        });
+        return;
+      }
+      const requestedTarget = [redirect, storedTarget].find(isSafeAuthRedirect);
+      void (async () => {
+        const destination = requestedTarget ?? (await resolveSmartRedirect(userId));
+        await navigate({ to: safeAuthRedirect(destination) as "/account", replace: true });
+      })();
     };
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) finish();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session) finish(session.user.id, event === "PASSWORD_RECOVERY");
     });
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
@@ -42,7 +56,7 @@ function AuthCallbackPage() {
         setFailed(true);
         return;
       }
-      finish();
+      finish(data.session.user.id);
     });
 
     return () => {
@@ -65,7 +79,7 @@ function AuthCallbackPage() {
               Sesi tidak dapat diverifikasi.{" "}
               <Link
                 to="/auth"
-                search={{ redirect: safeAuthRedirect(redirect) }}
+                search={{ redirect: isSafeAuthRedirect(redirect) ? redirect : undefined }}
                 className="font-semibold underline"
               >
                 Kembali ke halaman masuk

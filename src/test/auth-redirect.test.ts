@@ -1,5 +1,34 @@
-import { describe, expect, it } from "vitest";
-import { authCallbackUrl, safeAuthRedirect } from "@/lib/auth-redirect";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rows: new Map<string, unknown>() }));
+
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+
+import { authCallbackUrl, isSafeAuthRedirect, resolveSmartRedirect, safeAuthRedirect } from "@/lib/auth-redirect";
+
+beforeEach(() => {
+  mocks.rows.clear();
+  mocks.from.mockImplementation((table: string) => {
+    let roleFilter: string | undefined;
+    const query = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      limit: vi.fn(),
+      maybeSingle: vi.fn(),
+    };
+    query.select.mockReturnValue(query);
+    query.eq.mockImplementation((column: string, value: string) => {
+      if (column === "role") roleFilter = value;
+      return query;
+    });
+    query.limit.mockReturnValue(query);
+    query.maybeSingle.mockImplementation(async () => ({
+      data: mocks.rows.get(`${table}:${roleFilter ?? ""}`) ?? mocks.rows.get(table) ?? null,
+      error: null,
+    }));
+    return query;
+  });
+});
 
 describe("auth callback redirects", () => {
   it("builds the callback on the current origin", () => {
@@ -10,8 +39,41 @@ describe("auth callback redirects", () => {
 
   it("allows local return paths and rejects external redirect targets", () => {
     expect(safeAuthRedirect("/parent/claim")).toBe("/parent/claim");
+    expect(isSafeAuthRedirect("/parent/claim")).toBe(true);
+    expect(isSafeAuthRedirect("/\\evil.example")).toBe(false);
     expect(safeAuthRedirect("//evil.example/steal")).toBe("/account");
     expect(safeAuthRedirect("https://evil.example/steal")).toBe("/account");
     expect(safeAuthRedirect(undefined)).toBe("/account");
+  });
+
+  it("resolves the highest-priority database role", async () => {
+    mocks.rows.set("coach_apssi_profiles", { id: "coach-profile" });
+    mocks.rows.set("club_members", { id: "club-membership" });
+
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/coach");
+  });
+
+  it("checks parent links and role assignments before falling back to account", async () => {
+    mocks.rows.set("player_links", { id: "parent-link" });
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/parent");
+
+    mocks.rows.clear();
+    mocks.rows.set("club_members", { id: "club-membership" });
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/ssb");
+
+    mocks.rows.clear();
+    mocks.rows.set("referee_licenses", { id: "referee-license" });
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/referee");
+
+    mocks.rows.clear();
+    mocks.rows.set("user_roles:organizer", { id: "organizer-role" });
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/organizer");
+
+    mocks.rows.clear();
+    mocks.rows.set("user_roles:association_admin", { id: "association-role" });
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/association");
+
+    mocks.rows.clear();
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/account");
   });
 });
