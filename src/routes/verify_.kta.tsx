@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AlertTriangle, BadgeCheck, CalendarDays, ShieldAlert } from "lucide-react";
 import logo from "@/assets/logo-apssi.png";
-import { verifyCoachKtaByToken } from "@/lib/apssi";
+import { fetchPublicCoachCV, verifyCoachKtaByToken } from "@/lib/apssi";
 
 export const Route = createFileRoute("/verify_/kta")({
   ssr: false,
@@ -40,6 +40,11 @@ function VerifyKtaPage() {
   });
 
   const result = verification.data;
+  const portfolio = useQuery({
+    queryKey: ["public-coach-cv", token],
+    enabled: Boolean(token && result?.valid && !result.is_expired && result.registration_status === "registered"),
+    queryFn: () => fetchPublicCoachCV(token),
+  });
 
   return (
     <main className="mx-auto min-h-[100dvh] w-full max-w-lg px-4 py-8">
@@ -79,6 +84,7 @@ function VerifyKtaPage() {
           </div>
         </div>
       ) : result ? (
+        <>
         <article className="overflow-hidden rounded-lg border border-border bg-card">
           <div className="border-b border-border p-5">
             <div className="flex items-center gap-2">
@@ -132,6 +138,57 @@ function VerifyKtaPage() {
             </dl>
           </div>
         </article>
+        {result.valid && !result.is_expired && result.registration_status === "registered" && (
+          <section className="mt-5 rounded-lg border border-border bg-card p-5" aria-label="Portofolio dan pengalaman pelatih">
+            <p className="text-xs font-semibold text-primary">PORTOFOLIO & PENGALAMAN PELATIH</p>
+            {portfolio.isPending ? (
+              <p className="mt-3 text-sm text-muted-foreground">Memuat portofolio publik…</p>
+            ) : portfolio.isError ? (
+              <p className="mt-3 text-sm text-muted-foreground">Portofolio belum dapat dimuat.</p>
+            ) : portfolio.data ? (
+              <>
+                <h2 className="mt-2 text-lg font-bold">{portfolio.data.headline || "Profil Pelatih APSSI"}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{portfolio.data.domicile}</p>
+                {portfolio.data.bio && <p className="mt-4 whitespace-pre-wrap text-sm">{portfolio.data.bio}</p>}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {portfolio.data.specializations.map((item) => <span key={item} className="rounded-md border border-border px-2 py-1 text-xs">{item}</span>)}
+                  {portfolio.data.target_age_groups.map((item) => <span key={item} className="rounded-md bg-muted px-2 py-1 text-xs">{item}</span>)}
+                </div>
+                <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <h3 className="text-sm font-bold">Lisensi aktif</h3>
+                    <p className="mt-2 text-sm text-muted-foreground">{portfolio.data.license_level?.replaceAll("_", " ") ?? "Lisensi belum tercatat"}</p>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold">Riwayat melatih</h3>
+                    {portfolio.data.experiences.length ? (
+                      <ul className="mt-2 space-y-3">
+                        {portfolio.data.experiences.map((experience) => (
+                          <li key={experience.id}>
+                            <p className="text-sm font-semibold">{experience.role_title} · {experience.organization_name}</p>
+                            <p className="text-xs text-muted-foreground">{experience.start_year}–{experience.is_current ? "Sekarang" : experience.end_year ?? "-"}{experience.age_group ? ` · ${experience.age_group}` : ""}</p>
+                            {experience.achievements && <p className="mt-1 text-xs text-muted-foreground">{experience.achievements}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="mt-2 text-sm text-muted-foreground">Belum ada riwayat pengalaman.</p>}
+                  </div>
+                </div>
+                {!!portfolio.data.achievements.length && (
+                  <div className="mt-5 border-t border-border pt-4">
+                    <h3 className="text-sm font-bold">Prestasi & sertifikasi</h3>
+                    <ul className="mt-2 space-y-2">
+                      {portfolio.data.achievements.map((achievement) => (
+                        <li key={achievement.id} className="text-sm">{achievement.title} · {achievement.year}{achievement.description ? <span className="text-muted-foreground"> · {achievement.description}</span> : null}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            ) : null}
+          </section>
+        )}
+        </>
       ) : null}
     </main>
   );

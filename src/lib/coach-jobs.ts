@@ -9,6 +9,7 @@ export type JobPosting = {
   age_groups: string[];
   min_license: string;
   preferred_chapter_id: string | null;
+  preferred_chapter_name?: string | null;
   location_details: string;
   salary_range: string | null;
   description: string;
@@ -39,7 +40,59 @@ export type JobFilter = {
   employmentType?: JobPosting["employment_type"];
   ageGroup?: string;
   chapterId?: string;
+  minLicense?: string;
 };
+
+const licenseRank: Record<string, number> = {
+  GRASSROOTS: 0,
+  PSSI_D: 1,
+  AFC_C: 2,
+  AFC_B: 3,
+  AFC_A: 4,
+  AFC_PRO: 5,
+};
+
+export function filterCoachJobPostings(postings: JobPosting[], filter: JobFilter = {}) {
+  const query = filter.query?.trim().toLocaleLowerCase("id-ID");
+  const minimumRank = filter.minLicense ? licenseRank[filter.minLicense] : undefined;
+  return postings.filter((posting) => {
+    if (filter.employmentType && posting.employment_type !== filter.employmentType) return false;
+    if (filter.chapterId && posting.preferred_chapter_id !== filter.chapterId) return false;
+    if (minimumRank !== undefined && (licenseRank[posting.min_license] ?? -1) < minimumRank) return false;
+    return !query || [posting.title, posting.location_details, posting.description]
+      .some((value) => value.toLocaleLowerCase("id-ID").includes(query));
+  });
+}
+
+export function buildCoachApplicationSnapshot(input: {
+  ktaNumber: string | null;
+  headline: string;
+  bio: string;
+  domicile: string;
+  specializations: string[];
+  targetAgeGroups: string[];
+  verifiedLicenses: { license_level: string; license_number: string; expiry_date: string | null }[];
+  experiences: {
+    organization_name: string;
+    role_title: string;
+    age_group: string | null;
+    start_year: number;
+    end_year: number | null;
+  }[];
+  achievements: { title: string; year: number; description: string | null }[];
+}) {
+  return JSON.stringify({
+    kta_number: input.ktaNumber,
+    headline: input.headline,
+    bio: input.bio,
+    domicile: input.domicile,
+    specializations: input.specializations,
+    target_age_groups: input.targetAgeGroups,
+    verified_licenses: input.verifiedLicenses,
+    experiences: input.experiences,
+    achievements: input.achievements,
+  });
+}
 
 export type ApplicationWithCoachDetail = JobApplication & {
   coach_name: string;
@@ -107,9 +160,9 @@ export function isValidCoachJobRecruitmentStatus(status: string): status is "sho
 }
 
 export async function fetchActiveJobPostings(filter?: JobFilter): Promise<JobPosting[]> {
-  let query = disciplineSupabase
+  let query = (disciplineSupabase as any)
     .from("coach_job_postings")
-    .select("*")
+    .select("*, chapter:apssi_chapters(name, city_regency)")
     .eq("status", "open")
     .gte("deadline", new Date().toISOString().slice(0, 10))
     .order("deadline", { ascending: true });
@@ -121,16 +174,11 @@ export async function fetchActiveJobPostings(filter?: JobFilter): Promise<JobPos
   const { data, error } = await query;
   if (error) throw error;
 
-  let postings = (data ?? []) as unknown as JobPosting[];
-  if (filter?.query?.trim()) {
-    const queryText = filter.query.trim().toLowerCase();
-    postings = postings.filter((posting) =>
-      posting.title.toLowerCase().includes(queryText)
-      || posting.location_details.toLowerCase().includes(queryText)
-      || posting.description.toLowerCase().includes(queryText),
-    );
-  }
-  return postings;
+  const postings = (data ?? []).map((posting: any) => ({
+    ...posting,
+    preferred_chapter_name: posting.chapter?.city_regency ?? posting.chapter?.name ?? null,
+  })) as JobPosting[];
+  return filterCoachJobPostings(postings, filter);
 }
 
 export async function fetchClubJobPostings(clubId: string): Promise<JobPosting[]> {
@@ -266,7 +314,7 @@ export async function applyCoachJob(jobId: string, coverLetter: string, portfoli
   const { data, error } = await disciplineSupabase.rpc("apply_coach_job", {
     _job_id: jobId,
     _cover_letter: coverLetter,
-    ...(portfolioSummary === undefined ? {} : { _portfolio_summary: portfolioSummary }),
+    _portfolio_summary: portfolioSummary?.trim() || null,
   });
   if (error) throw error;
   return data as unknown as { success: boolean; application_id: string };

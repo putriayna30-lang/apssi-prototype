@@ -1,4 +1,5 @@
 import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
+import { supabase as appSupabase } from "@/integrations/supabase/client";
 
 export const southSulawesiApssiChapters = [
   {
@@ -207,6 +208,181 @@ export type CoachApssiProfile = {
   license_level: string | null;
   license_status: string | null;
 };
+
+export type CoachExperience = {
+  id: string;
+  coach_user_id: string;
+  organization_name: string;
+  role_title: string;
+  age_group: string | null;
+  start_year: number;
+  end_year: number | null;
+  is_current: boolean;
+  achievements: string | null;
+  created_at: string;
+};
+
+export type CoachAchievement = {
+  id: string;
+  coach_user_id: string;
+  title: string;
+  year: number;
+  description: string | null;
+  created_at: string;
+};
+
+export type CoachFullProfile = CoachApssiProfile & {
+  headline: string;
+  bio: string;
+  domicile: string;
+  phone_contact: string;
+  specializations: string[];
+  target_age_groups: string[];
+  cv_slug: string | null;
+  experiences: CoachExperience[];
+  achievements: CoachAchievement[];
+  verified_licenses: {
+    license_level: string;
+    license_number: string;
+    expiry_date: string | null;
+  }[];
+};
+
+export type PublicCoachCV = Pick<
+  CoachFullProfile,
+  | "full_name"
+  | "kta_number"
+  | "headline"
+  | "bio"
+  | "domicile"
+  | "specializations"
+  | "target_age_groups"
+  | "experiences"
+  | "achievements"
+> & { license_level: string | null };
+
+export function validateCoachCvCompleteness(input: {
+  headline?: string | null;
+  bio?: string | null;
+  domicile?: string | null;
+  specializations?: string[] | null;
+  targetAgeGroups?: string[] | null;
+  experienceCount?: number;
+  hasVerifiedLicense?: boolean;
+}) {
+  const checks = [
+    ["headline", Boolean(input.headline?.trim())],
+    ["bio", Boolean(input.bio?.trim())],
+    ["domicile", Boolean(input.domicile?.trim())],
+    ["specializations", Boolean(input.specializations?.length)],
+    ["target_age_groups", Boolean(input.targetAgeGroups?.length)],
+    ["experience", Boolean(input.experienceCount)],
+    ["verified_license", Boolean(input.hasVerifiedLicense)],
+  ] as const;
+  const missing = checks.filter(([, complete]) => !complete).map(([field]) => field);
+  return {
+    complete: missing.length === 0,
+    percentage: Math.round(((checks.length - missing.length) / checks.length) * 100),
+    missing,
+  };
+}
+
+export async function fetchCoachFullCV(coachUserId: string): Promise<CoachFullProfile | null> {
+  const db = appSupabase as any;
+  const [profileResult, experienceResult, achievementResult, licenseResult] = await Promise.all([
+    db.from("coach_apssi_profiles")
+      .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, created_at, headline, bio, domicile, phone_contact, specializations, target_age_groups, cv_slug")
+      .eq("coach_user_id", coachUserId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    db.from("coach_experiences")
+      .select("id, coach_user_id, organization_name, role_title, age_group, start_year, end_year, is_current, achievements, created_at")
+      .eq("coach_user_id", coachUserId)
+      .order("start_year", { ascending: false }),
+    db.from("coach_achievements")
+      .select("id, coach_user_id, title, year, description, created_at")
+      .eq("coach_user_id", coachUserId)
+      .order("year", { ascending: false }),
+    db.from("coach_licenses")
+      .select("license_level, license_number, expiry_date")
+      .eq("coach_user_id", coachUserId)
+      .eq("status", "verified")
+      .order("verified_at", { ascending: false, nullsFirst: false }),
+  ]);
+  for (const result of [profileResult, experienceResult, achievementResult, licenseResult]) {
+    if (result.error) throw result.error;
+  }
+  if (!profileResult.data) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    ...profileResult.data,
+    specializations: profileResult.data.specializations ?? [],
+    target_age_groups: profileResult.data.target_age_groups ?? [],
+    experiences: experienceResult.data ?? [],
+    achievements: achievementResult.data ?? [],
+    verified_licenses: (licenseResult.data ?? []).filter(
+      (license: CoachFullProfile["verified_licenses"][number]) => !license.expiry_date || license.expiry_date >= today,
+    ),
+  } as CoachFullProfile;
+}
+
+export async function fetchPublicCoachCV(ktaToken: string): Promise<PublicCoachCV | null> {
+  const { data, error } = await (appSupabase as any).rpc("get_public_coach_cv", {
+    p_kta_token: ktaToken,
+  });
+  if (error) throw error;
+  return (data as PublicCoachCV | null) ?? null;
+}
+
+export async function updateCoachBioAndSpecializations(
+  coachUserId: string,
+  input: Pick<CoachFullProfile, "headline" | "bio" | "domicile" | "phone_contact" | "specializations" | "target_age_groups">,
+) {
+  const { data, error } = await (appSupabase as any)
+    .from("coach_apssi_profiles")
+    .update(input)
+    .eq("coach_user_id", coachUserId)
+    .select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("Profil KTA tidak ditemukan atau tidak dapat diperbarui.");
+}
+
+export type CoachExperienceInput = Omit<CoachExperience, "id" | "coach_user_id" | "created_at"> & {
+  id?: string;
+};
+
+export async function upsertCoachExperience(coachUserId: string, input: CoachExperienceInput) {
+  const { data, error } = await (appSupabase as any)
+    .from("coach_experiences")
+    .upsert({ ...input, coach_user_id: coachUserId }, { onConflict: "id" })
+    .select("id, coach_user_id, organization_name, role_title, age_group, start_year, end_year, is_current, achievements, created_at")
+    .single();
+  if (error) throw error;
+  return data as CoachExperience;
+}
+
+export async function deleteCoachExperience(coachUserId: string, experienceId: string) {
+  const { error } = await (appSupabase as any)
+    .from("coach_experiences")
+    .delete()
+    .eq("id", experienceId)
+    .eq("coach_user_id", coachUserId);
+  if (error) throw error;
+}
+
+export async function upsertCoachAchievement(
+  coachUserId: string,
+  input: Omit<CoachAchievement, "id" | "coach_user_id" | "created_at"> & { id?: string },
+) {
+  const { data, error } = await (appSupabase as any)
+    .from("coach_achievements")
+    .upsert({ ...input, coach_user_id: coachUserId }, { onConflict: "id" })
+    .select("id, coach_user_id, title, year, description, created_at")
+    .single();
+  if (error) throw error;
+  return data as CoachAchievement;
+}
 
 export type CoachDirectoryFilters = {
   chapterId?: string;

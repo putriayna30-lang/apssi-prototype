@@ -15,6 +15,7 @@ import { PageHeader, Panel, Pill, SectionTitle, Stat, buttonVariants } from "@/c
 import { cn } from "@/lib/utils";
 import { CoachApssiKta } from "@/components/coach-apssi-kta";
 import { CoachJobMarket } from "@/components/coach-job-market";
+import { CoachCvEditor } from "@/components/coach-cv-editor";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/coach")({
@@ -235,6 +236,7 @@ function CoachPage() {
       </PageHeader>
 
       <CoachApssiKta />
+      {dashboard && <CoachCvEditor coachUserId={dashboard.user.id} />}
       <CoachJobMarket />
 
       {dashboardQuery.isPending ? (
