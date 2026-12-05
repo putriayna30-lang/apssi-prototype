@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { Building2, MapPinned, Network, Search, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Building2, CalendarDays, FileText, MapPinned, Network, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
 import { ApssiKtaCard } from "@/components/apssi-kta-card";
@@ -16,6 +16,22 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { QrScanner } from "@/components/qr-scanner";
+import {
+  checkInEventParticipant,
+  assertApssiEventInput,
+  fetchUpcomingApssiEvents,
+  type ApssiEvent,
+} from "@/lib/apssi-events";
+import {
+  createApssiLetter,
+  fetchChapterLetters,
+  getLetterSignedUrl,
+  LETTER_TYPES,
+  uploadLetterDocument,
+  type ApssiLetter,
+  type LetterType,
+} from "@/lib/apssi-letters";
 import { dispatchNotification } from "@/lib/notifications.service";
 import {
   fetchApssiChapters,
@@ -43,13 +59,13 @@ import {
   type SanctionType,
 } from "@/lib/discipline";
 
-type PortalTab = "chapters" | "coaches" | "kta" | "discipline" | "officials";
+type PortalTab = "chapters" | "coaches" | "kta" | "discipline" | "officials" | "letters" | "events";
 
 export const Route = createFileRoute("/apssi")({
   ssr: false,
   validateSearch: (search: Record<string, unknown>) => {
     const section = search["section"];
-    const validSections = ["chapters", "kta", "coaches", "discipline", "officials"];
+    const validSections = ["chapters", "kta", "coaches", "discipline", "officials", "letters", "events"];
     return {
       section: typeof section === "string" && validSections.includes(section)
         ? section as PortalTab
@@ -242,6 +258,8 @@ function ApssiPortal() {
               ["coaches", "Direktori Pelatih"],
               ["discipline", "Komdis Wilayah"],
               ["officials", "Susunan Pengurus Wilayah"],
+              ["letters", "Persuratan & SK"],
+              ["events", "Agenda & Event"],
             ] as const
           ).map(([id, label]) => (
             <Btn
@@ -368,6 +386,14 @@ function ApssiPortal() {
         />
       )}
 
+      {authorized && tab === "letters" && (
+        <ApssiLettersPanel chapterId={activeChapterFilter || context?.chapter_id || province?.id || ""} />
+      )}
+
+      {authorized && tab === "events" && (
+        <ApssiEventsPanel chapterId={activeChapterFilter || context?.chapter_id || province?.id || ""} />
+      )}
+
       {authorized && tab === "officials" && (
         <OfficialsPanel
           officials={officialsQ.data ?? []}
@@ -377,6 +403,120 @@ function ApssiPortal() {
         />
       )}
     </main>
+  );
+}
+
+function ApssiLettersPanel({ chapterId }: { chapterId: string }) {
+  const queryClient = useQueryClient();
+  const [letterType, setLetterType] = useState<LetterType | "all">("all");
+  const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [documentPath, setDocumentPath] = useState("");
+  const [form, setForm] = useState({
+    letter_number: "",
+    title: "",
+    letter_type: "sk_kepengurusan" as LetterType,
+    recipient: "",
+    issue_date: new Date().toISOString().slice(0, 10),
+    signer_name: "",
+    signer_position: "",
+  });
+  const lettersQ = useQuery({
+    queryKey: ["apssi-letters", chapterId],
+    queryFn: () => fetchChapterLetters(chapterId),
+    enabled: Boolean(chapterId),
+  });
+  const createLetter = useMutation({
+    mutationFn: () => createApssiLetter({
+      chapter_id: chapterId,
+      letter_number: form.letter_number,
+      title: form.title,
+      letter_type: form.letter_type,
+      recipient: form.recipient,
+      issue_date: form.issue_date,
+      document_path: documentPath,
+      signer_name: form.signer_name,
+      signer_position: form.signer_position,
+    }),
+    onSuccess: () => {
+      toast.success("Surat organisasi berhasil dibuat.");
+      setOpen(false);
+      setDocumentPath("");
+      void queryClient.invalidateQueries({ queryKey: ["apssi-letters", chapterId] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Surat gagal disimpan."),
+  });
+
+  const letters = (lettersQ.data ?? []).filter((letter) => letterType === "all" || letter.letter_type === letterType);
+  return (
+    <section className="pt-5" role="tabpanel" aria-label="Persuratan dan SK">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionTitle eyebrow="Administrasi organisasi" title="Persuratan & SK" />
+        <Btn onClick={() => setOpen(true)} disabled={!chapterId}><FileText className="h-4 w-4" />Tambah surat baru</Btn>
+      </div>
+      <div className="mb-4 flex gap-2 overflow-x-auto">
+        <button type="button" onClick={() => setLetterType("all")} className="shrink-0 rounded-full border px-3 py-1.5 text-xs">Semua jenis</button>
+        {LETTER_TYPES.map((type) => <button key={type.value} type="button" onClick={() => setLetterType(type.value)} className="shrink-0 rounded-full border px-3 py-1.5 text-xs">{type.label}</button>)}
+      </div>
+      {lettersQ.isLoading ? <p className="text-sm text-muted-foreground">Memuat arsip surat…</p> : lettersQ.isError ? <p className="text-sm text-destructive">Arsip surat gagal dimuat.</p> : !letters.length ? <Panel><p className="text-sm text-muted-foreground">Belum ada dokumen persuratan pada filter ini.</p></Panel> : (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {letters.map((letter) => (
+            <article key={letter.id} className="rounded-lg border bg-card p-4">
+              <div className="flex items-start justify-between gap-3"><Pill tone="pitch">{LETTER_TYPES.find((type) => type.value === letter.letter_type)?.label}</Pill><Pill tone={letter.status === "published" ? "success" : "neutral"}>{letter.status}</Pill></div>
+              <h3 className="mt-3 text-sm font-semibold">{letter.title}</h3>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">{letter.letter_number}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{letter.signer_name} · {letter.signer_position}</p>
+              {letter.document_path && <button type="button" onClick={async () => { try { window.open(await getLetterSignedUrl(letter.document_path!), "_blank", "noopener,noreferrer"); } catch (error) { toast.error(error instanceof Error ? error.message : "Dokumen gagal dibuka."); } }} className="mt-3 text-xs font-semibold text-primary underline">Pratinjau PDF berkas</button>}
+            </article>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Tambah Surat / SK</DialogTitle><DialogDescription>Nomor surat, penandatangan, dan berkas akan tercatat pada wilayah terpilih.</DialogDescription></DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold">Nomor surat<input value={form.letter_number} onChange={(event) => setForm({ ...form, letter_number: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Tanggal terbit<input type="date" value={form.issue_date} onChange={(event) => setForm({ ...form, issue_date: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold sm:col-span-2">Judul surat<input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Jenis surat<select value={form.letter_type} onChange={(event) => setForm({ ...form, letter_type: event.target.value as LetterType })} className={fieldClass}>{LETTER_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+            <label className="text-xs font-semibold">Penerima<input value={form.recipient} onChange={(event) => setForm({ ...form, recipient: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Nama penandatangan<input value={form.signer_name} onChange={(event) => setForm({ ...form, signer_name: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Jabatan penandatangan<input value={form.signer_position} onChange={(event) => setForm({ ...form, signer_position: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold sm:col-span-2">Berkas dokumen (PDF/JPG/PNG)<input type="file" accept="application/pdf,image/jpeg,image/png" disabled={uploading} onChange={async (event) => { const file=event.target.files?.[0]; if (!file) return; setUploading(true); try { setDocumentPath(await uploadLetterDocument(chapterId,file)); toast.success("Berkas surat diunggah."); } catch(error) { toast.error(error instanceof Error ? error.message : "Unggah gagal."); } finally { setUploading(false); } }} className="mt-1 block w-full text-xs" /></label>
+          </div>
+          <DialogFooter><Btn variant="outline" onClick={() => setOpen(false)}>Batal</Btn><Btn disabled={createLetter.isPending || uploading} onClick={() => createLetter.mutate()}>{createLetter.isPending ? "Menyimpan…" : "Simpan Surat"}</Btn></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+function ApssiEventsPanel({ chapterId }: { chapterId: string }) {
+  const queryClient = useQueryClient();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [eventId, setEventId] = useState("");
+  const [manualToken, setManualToken] = useState("");
+  const [form, setForm] = useState({ title:"", event_type:"coaching_clinic", venue:"", start_date:"", end_date:"", quota:"50", cpd_points:"0", fee_type:"free", fee_amount:"0", instructor_name:"" });
+  const eventsQ = useQuery({ queryKey:["apssi-events",chapterId], queryFn:()=>fetchUpcomingApssiEvents({ chapterId }), enabled:Boolean(chapterId) });
+  const createEvent=useMutation({ mutationFn:async()=>{
+    const { data:userData,error:userError}=await supabase.auth.getUser(); if(userError) throw userError; if(!userData.user) throw new Error("Autentikasi diperlukan.");
+    assertApssiEventInput({ title:form.title, venue:form.venue, start_date:form.start_date, end_date:form.end_date, quota:Number(form.quota), cpd_points:Number(form.cpd_points) });
+    const payload={ chapter_id:chapterId, title:form.title.trim(), slug:form.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""), event_type:form.event_type, venue:form.venue.trim(), start_date:new Date(form.start_date).toISOString(), end_date:new Date(form.end_date).toISOString(), quota:Number(form.quota), cpd_points:Number(form.cpd_points), fee_type:form.fee_type, fee_amount:Number(form.fee_amount), instructor_name:form.instructor_name.trim()||null, status:"open", created_by:userData.user.id };
+    const { error}=await (supabase as any).from("apssi_events").insert(payload); if(error) throw error;
+  },onSuccess:()=>{toast.success("Agenda APSSI dibuat dan dibuka.");setCreateOpen(false);void queryClient.invalidateQueries({queryKey:["apssi-events",chapterId]});},onError:(error)=>toast.error(error instanceof Error?error.message:"Event gagal dibuat.") });
+  const checkin=useMutation({ mutationFn:(token:string)=>checkInEventParticipant(eventId,token),onSuccess:(data)=>toast.success(`Presensi berhasil: ${data.participant_name}`),onError:(error)=>toast.error(error instanceof Error?error.message:"Presensi gagal.") });
+
+  return (
+    <section className="pt-5" role="tabpanel" aria-label="Agenda dan event">
+      <div className="flex flex-wrap items-center justify-between gap-3"><SectionTitle eyebrow="Kalender organisasi" title="Agenda & Event" /><div className="flex gap-2"><Btn variant="outline" onClick={()=>setScannerOpen(true)} disabled={!eventsQ.data?.length}>Scanner Presensi QR</Btn><Btn onClick={()=>setCreateOpen(true)} disabled={!chapterId}><CalendarDays className="h-4 w-4" />Buat Event</Btn></div></div>
+      {eventsQ.isLoading?<p className="text-sm text-muted-foreground">Memuat agenda…</p>:eventsQ.isError?<p className="text-sm text-destructive">Agenda gagal dimuat.</p>:!eventsQ.data?.length?<Panel><p className="text-sm text-muted-foreground">Belum ada agenda APSSI pada wilayah ini.</p></Panel>:<div className="mt-4 grid gap-3 lg:grid-cols-2">{eventsQ.data.map((event:ApssiEvent)=><article key={event.id} className="rounded-lg border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-2"><Pill tone="pitch">{event.event_type.replaceAll("_"," ")}</Pill><Pill tone={event.registered_count>=event.quota?"warning":"success"}>{event.registered_count}/{event.quota} peserta</Pill></div><h3 className="mt-3 font-semibold">{event.title}</h3><p className="mt-1 text-xs text-muted-foreground">{event.venue} · {new Date(event.start_date).toLocaleString("id-ID")}</p><p className="mt-2 text-xs">{event.cpd_points} jam/kredit CPD · {event.fee_type==="free"?"Gratis":`Rp ${Number(event.fee_amount).toLocaleString("id-ID")}`}</p><button type="button" onClick={()=>{setEventId(event.id);setScannerOpen(true);}} className="mt-3 text-xs font-semibold text-primary underline">Presensi event ini</button></article>)}</div>}
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto"><DialogHeader><DialogTitle>Buat Agenda APSSI</DialogTitle><DialogDescription>Atur lokasi, kuota, biaya, dan jam kredit CPD.</DialogDescription></DialogHeader><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold sm:col-span-2">Nama kegiatan<input value={form.title} onChange={(e)=>setForm({...form,title:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Jenis event<select value={form.event_type} onChange={(e)=>setForm({...form,event_type:e.target.value})} className={fieldClass}><option value="coaching_clinic">Coaching Clinic</option><option value="workshop">Workshop</option><option value="seminar">Seminar</option><option value="kursus_lisensi">Kursus Lisensi</option><option value="gathering">Gathering</option><option value="turnamen_asosiasi">Turnamen Asosiasi</option></select></label><label className="text-xs font-semibold">Instruktur<input value={form.instructor_name} onChange={(e)=>setForm({...form,instructor_name:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold sm:col-span-2">Lokasi<input value={form.venue} onChange={(e)=>setForm({...form,venue:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Mulai<input type="datetime-local" value={form.start_date} onChange={(e)=>setForm({...form,start_date:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Selesai<input type="datetime-local" value={form.end_date} onChange={(e)=>setForm({...form,end_date:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Kuota<input type="number" min="0" value={form.quota} onChange={(e)=>setForm({...form,quota:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Kredit CPD<input type="number" min="0" value={form.cpd_points} onChange={(e)=>setForm({...form,cpd_points:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Jenis biaya<select value={form.fee_type} onChange={(e)=>setForm({...form,fee_type:e.target.value})} className={fieldClass}><option value="free">Gratis</option><option value="paid">Berbayar</option></select></label><label className="text-xs font-semibold">Biaya<input type="number" min="0" value={form.fee_amount} onChange={(e)=>setForm({...form,fee_amount:e.target.value})} className={fieldClass}/></label></div><DialogFooter><Btn variant="outline" onClick={()=>setCreateOpen(false)}>Batal</Btn><Btn disabled={createEvent.isPending||!form.title.trim()||!form.venue.trim()||!form.start_date||!form.end_date} onClick={()=>createEvent.mutate()}>Simpan & Buka Event</Btn></DialogFooter></DialogContent></Dialog>
+
+      <Dialog open={scannerOpen} onOpenChange={setScannerOpen}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>Scanner Presensi Event</DialogTitle><DialogDescription>Pilih event pada daftar atau masukkan token tiket secara manual.</DialogDescription></DialogHeader><label className="text-xs font-semibold">Event<select value={eventId} onChange={(e)=>setEventId(e.target.value)} className={fieldClass}><option value="">Pilih event</option>{eventsQ.data?.map((event:ApssiEvent)=><option key={event.id} value={event.id}>{event.title}</option>)}</select></label>{eventId&&<div className="mt-3"><QrScanner disabled={checkin.isPending} onScan={(token)=>checkin.mutate(token)}/></div>}<label className="mt-3 block text-xs font-semibold">Token tiket manual<input value={manualToken} onChange={(e)=>setManualToken(e.target.value)} className={fieldClass}/></label><DialogFooter><Btn variant="outline" onClick={()=>setScannerOpen(false)}>Tutup</Btn><Btn disabled={!eventId||!manualToken.trim()||checkin.isPending} onClick={()=>checkin.mutate(manualToken.trim())}>Konfirmasi Presensi</Btn></DialogFooter></DialogContent></Dialog>
+    </section>
   );
 }
 

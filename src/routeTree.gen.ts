@@ -44,6 +44,7 @@ import { Route as ScoutWatchlistRouteImport } from './routes/scout_.watchlist'
 import { Route as SsbFinanceRouteImport } from './routes/ssb_.finance'
 import { Route as SsbJobsRouteImport } from './routes/ssb_.jobs'
 import { Route as SsbTrainingRouteImport } from './routes/ssb_.training'
+import { Route as VerifyCertificateRouteImport } from './routes/verify_.certificate'
 import { Route as VerifyKtaRouteImport } from './routes/verify_.kta'
 import { Route as AuthenticatedCoachAssessmentRouteImport } from './routes/_authenticated/coach_.assessment'
 import { Route as AuthenticatedOrganizerCheckinRouteImport } from './routes/_authenticated/organizer_.checkin'
@@ -226,6 +227,11 @@ const SsbTrainingRoute = SsbTrainingRouteImport.update({
   path: '/ssb/training',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VerifyCertificateRoute = VerifyCertificateRouteImport.update({
+  id: '/verify_/certificate',
+  path: '/verify/certificate',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VerifyKtaRoute = VerifyKtaRouteImport.update({
   id: '/verify_/kta',
   path: '/verify/kta',
@@ -301,6 +307,7 @@ export interface FileRoutesByFullPath {
   '/ssb/finance': typeof SsbFinanceRoute
   '/ssb/jobs': typeof SsbJobsRoute
   '/ssb/training': typeof SsbTrainingRoute
+  '/verify/certificate': typeof VerifyCertificateRoute
   '/verify/kta': typeof VerifyKtaRoute
   '/coach/assessment': typeof AuthenticatedCoachAssessmentRoute
   '/organizer/checkin': typeof AuthenticatedOrganizerCheckinRoute
@@ -344,6 +351,7 @@ export interface FileRoutesByTo {
   '/ssb/finance': typeof SsbFinanceRoute
   '/ssb/jobs': typeof SsbJobsRoute
   '/ssb/training': typeof SsbTrainingRoute
+  '/verify/certificate': typeof VerifyCertificateRoute
   '/verify/kta': typeof VerifyKtaRoute
   '/coach/assessment': typeof AuthenticatedCoachAssessmentRoute
   '/organizer/checkin': typeof AuthenticatedOrganizerCheckinRoute
@@ -389,6 +397,7 @@ export interface FileRoutesById {
   '/ssb_/finance': typeof SsbFinanceRoute
   '/ssb_/jobs': typeof SsbJobsRoute
   '/ssb_/training': typeof SsbTrainingRoute
+  '/verify_/certificate': typeof VerifyCertificateRoute
   '/verify_/kta': typeof VerifyKtaRoute
   '/_authenticated/coach_/assessment': typeof AuthenticatedCoachAssessmentRoute
   '/_authenticated/organizer_/checkin': typeof AuthenticatedOrganizerCheckinRoute
@@ -434,6 +443,7 @@ export interface FileRouteTypes {
     | '/ssb/finance'
     | '/ssb/jobs'
     | '/ssb/training'
+    | '/verify/certificate'
     | '/verify/kta'
     | '/coach/assessment'
     | '/organizer/checkin'
@@ -477,6 +487,7 @@ export interface FileRouteTypes {
     | '/ssb/finance'
     | '/ssb/jobs'
     | '/ssb/training'
+    | '/verify/certificate'
     | '/verify/kta'
     | '/coach/assessment'
     | '/organizer/checkin'
@@ -521,6 +532,7 @@ export interface FileRouteTypes {
     | '/ssb_/finance'
     | '/ssb_/jobs'
     | '/ssb_/training'
+    | '/verify_/certificate'
     | '/verify_/kta'
     | '/_authenticated/coach_/assessment'
     | '/_authenticated/organizer_/checkin'
@@ -566,6 +578,7 @@ export interface RootRouteChildren {
   SsbFinanceRoute: typeof SsbFinanceRoute
   SsbJobsRoute: typeof SsbJobsRoute
   SsbTrainingRoute: typeof SsbTrainingRoute
+  VerifyCertificateRoute: typeof VerifyCertificateRoute
   VerifyKtaRoute: typeof VerifyKtaRoute
   RefereeMatchMatchIdRoute: typeof RefereeMatchMatchIdRoute
 }
@@ -817,6 +830,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SsbTrainingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/verify_/certificate': {
+      id: '/verify_/certificate'
+      path: '/verify/certificate'
+      fullPath: '/verify/certificate'
+      preLoaderRoute: typeof VerifyCertificateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/verify_/kta': {
       id: '/verify_/kta'
       path: '/verify/kta'
@@ -924,6 +944,7 @@ const rootRouteChildren: RootRouteChildren = {
   SsbFinanceRoute: SsbFinanceRoute,
   SsbJobsRoute: SsbJobsRoute,
   SsbTrainingRoute: SsbTrainingRoute,
+  VerifyCertificateRoute: VerifyCertificateRoute,
   VerifyKtaRoute: VerifyKtaRoute,
   RefereeMatchMatchIdRoute: RefereeMatchMatchIdRoute,
 }

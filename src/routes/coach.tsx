@@ -18,6 +18,8 @@ import { CoachJobMarket } from "@/components/coach-job-market";
 import { CoachCvEditor } from "@/components/coach-cv-editor";
 import { CoachLicenseDialog } from "@/components/coach-license-dialog";
 import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
+import { QRCodeSVG } from "qrcode.react";
+import { fetchCoachCpdSummary, type CoachCpdSummary } from "@/lib/apssi-events";
 
 export const Route = createFileRoute("/coach")({
   head: () => ({
@@ -204,6 +206,11 @@ function CoachPage() {
       };
     },
   });
+  const cpdQ = useQuery({
+    queryKey: ["coach-cpd-summary", authUserId],
+    enabled: !!authUserId,
+    queryFn: () => fetchCoachCpdSummary(authUserId!),
+  });
   const dashboard = dashboardQuery.data;
   const coachName =
     dashboard?.kta?.full_name ||
@@ -244,6 +251,9 @@ function CoachPage() {
       )}
       {dashboard && <CoachCvEditor coachUserId={dashboard.user.id} />}
       <CoachJobMarket />
+      {dashboard && (
+        <CoachCpdPanel summary={cpdQ.data} loading={cpdQ.isLoading} />
+      )}
 
       {dashboardQuery.isPending ? (
         <Panel>
@@ -429,5 +439,63 @@ function CoachPage() {
         </>
       )}
     </div>
+  );
+}
+
+function CoachCpdPanel({ summary, loading }: { summary: CoachCpdSummary | undefined; loading: boolean }) {
+  if (loading) return <Panel className="my-4"><p className="text-sm text-muted-foreground">Memuat edukasi & CPD…</p></Panel>;
+  const registrations = summary?.registrations ?? [];
+  const certificates = summary?.certificates ?? [];
+  const total = summary?.totalPoints ?? 0;
+  const percent = summary?.completionPercent ?? 0;
+
+  return (
+    <Panel className="my-4">
+      <SectionTitle eyebrow="Edukasi pelatih" title="Edukasi & CPD Pelatih" />
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <Stat label="Total Jam Kredit CPD" value={`${total} jam`} sub="Target 30 jam" />
+        <Stat label="Pemenuhan Periodik" value={`${percent}%`} sub={percent >= 100 ? "Target tercapai" : "Menuju rekomendasi lisensi"} />
+        <Stat label="Sertifikat Aktif" value={certificates.filter((certificate) => certificate.status === "active").length} sub="Sertifikat digital" />
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Tiket Saya</h3>
+          {!registrations.length ? (
+            <p className="text-xs text-muted-foreground">Belum ada event APSSI yang didaftarkan.</p>
+          ) : (
+            <div className="grid gap-2">
+              {registrations.map((registration) => (
+                <article key={registration.id} className="flex items-center gap-3 rounded-lg border p-3">
+                  <div className="h-16 w-16 shrink-0 rounded-md bg-white p-1"><QRCodeSVG value={registration.qr_token} size={56} /></div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{registration.apssi_events?.title ?? "Event APSSI"}</p>
+                    <p className="font-mono text-[11px] text-muted-foreground">{registration.ticket_number}</p>
+                    <Pill tone={registration.registration_status === "attended" ? "success" : "neutral"}>{registration.registration_status}</Pill>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Sertifikat Digital</h3>
+          {!certificates.length ? (
+            <p className="text-xs text-muted-foreground">Belum ada sertifikat digital.</p>
+          ) : (
+            <div className="grid gap-2">
+              {certificates.map((certificate) => {
+                const verificationUrl = typeof window === "undefined" ? "" : `${window.location.origin}/verify/certificate?token=${encodeURIComponent(certificate.verification_token ?? "")}`;
+                return (
+                  <article key={certificate.certificate_no} className="flex items-center gap-3 rounded-lg border p-3">
+                    <div className="h-16 w-16 shrink-0 rounded-md bg-white p-1"><QRCodeSVG value={verificationUrl} size={56} /></div>
+                    <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{certificate.title}</p><p className="text-xs text-muted-foreground">{certificate.certificate_no} · {certificate.cpd_points} CPD</p></div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </Panel>
   );
 }
