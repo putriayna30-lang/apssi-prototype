@@ -16,20 +16,35 @@ beforeEach(() => {
   mocks.user = null;
   mocks.from.mockImplementation((table: string) => {
     let roleFilter: string | undefined;
+    let isClubAdminQuery = false;
     const query = {
       select: vi.fn(),
       eq: vi.fn(),
+      in: vi.fn(),
+      lte: vi.fn(),
+      gte: vi.fn(),
       limit: vi.fn(),
       maybeSingle: vi.fn(),
     };
     query.select.mockReturnValue(query);
+    query.in.mockImplementation((column: string, values: string[]) => {
+      if (table === "club_members" && column === "role") {
+        isClubAdminQuery = values.includes("admin");
+      }
+      return query;
+    });
+    query.lte.mockReturnValue(query);
+    query.gte.mockReturnValue(query);
     query.eq.mockImplementation((column: string, value: string) => {
       if (column === "role") roleFilter = value;
       return query;
     });
     query.limit.mockReturnValue(query);
     query.maybeSingle.mockImplementation(async () => ({
-      data: mocks.rows.get(`${table}:${roleFilter ?? ""}`) ?? mocks.rows.get(table) ?? null,
+      data:
+        table === "club_members" && !isClubAdminQuery
+          ? null
+          : mocks.rows.get(`${table}:${roleFilter ?? ""}`) ?? mocks.rows.get(table) ?? null,
       error: null,
     }));
     return query;
@@ -54,7 +69,6 @@ describe("auth callback redirects", () => {
 
   it("resolves the highest-priority database role", async () => {
     mocks.rows.set("coach_apssi_profiles", { id: "coach-profile" });
-    mocks.rows.set("club_members", { id: "club-membership" });
 
     await expect(resolveSmartRedirect("user-1")).resolves.toBe("/coach");
   });
@@ -76,7 +90,7 @@ describe("auth callback redirects", () => {
     await expect(resolveSmartRedirect("user-1")).resolves.toBe("/organizer");
 
     mocks.rows.clear();
-    mocks.rows.set("user_roles:association_admin", { id: "association-role" });
+    mocks.rows.set("user_roles:admin", { id: "association-role" });
     await expect(resolveSmartRedirect("user-1")).resolves.toBe("/association");
 
     mocks.rows.clear();

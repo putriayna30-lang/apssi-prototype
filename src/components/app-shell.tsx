@@ -113,6 +113,7 @@ function LandingNavbar() {
           ) : (
             <Link
               to="/auth"
+              search={{ redirect: undefined, mode: undefined, recovery: false }}
               className="rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Masuk / Daftar
@@ -318,7 +319,9 @@ function ShellInner({ children }: { children: ReactNode }) {
 function DashboardShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const { role } = useRole();
   const switchRole = useSwitchRole();
-  const current = activeTab(role.tabs, pathname);
+  const search = useRouterState({ select: (state) => state.location.search });
+  const section = typeof search["section"] === "string" ? search["section"] : undefined;
+  const current = activeTab(role.tabs, pathname, section);
   const { notices } = useNotifications(role.id);
   const unread = unreadCount(notices);
 
@@ -335,21 +338,27 @@ function DashboardShell({ pathname, children }: { pathname: string; children: Re
           {role.label} · {role.product}
         </p>
         <nav className="mt-2 flex flex-col gap-1" aria-label="Menu peran">
-          {role.tabs.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
-                current === to
-                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                  : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-              )}
-            >
-              <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
-              {label}
-            </Link>
-          ))}
+          {role.tabs.map((tab) => {
+            const { to, label, icon: Icon, search: targetSearch } = tab;
+            const linkProps = targetSearch
+              ? { to: "/apssi" as const, search: targetSearch }
+              : { to };
+            return (
+              <Link
+                key={`${to}:${targetSearch?.section ?? label}`}
+                {...linkProps}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
+                  current === tab
+                    ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                    : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                )}
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
+                {label}
+              </Link>
+            );
+          })}
         </nav>
 
         <nav
@@ -436,12 +445,16 @@ function DashboardShell({ pathname, children }: { pathname: string; children: Re
             className="mx-auto grid max-w-md"
             style={{ gridTemplateColumns: `repeat(${role.tabs.length}, minmax(0, 1fr))` }}
           >
-            {role.tabs.map(({ to, label, icon: Icon }) => {
-              const active = current === to;
+            {role.tabs.map((tab) => {
+              const { to, label, icon: Icon, search: targetSearch } = tab;
+              const active = current === tab;
+              const linkProps = targetSearch
+                ? { to: "/apssi" as const, search: targetSearch }
+                : { to };
               return (
-                <li key={to}>
+                <li key={`${to}:${targetSearch?.section ?? label}`}>
                   <Link
-                    to={to}
+                    {...linkProps}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10.5px] font-semibold transition-colors",

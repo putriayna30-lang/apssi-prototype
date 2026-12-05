@@ -422,6 +422,32 @@ workflowDescribe("staging database E2E workflows (real PostgreSQL, rollback fixt
         "SELECT id FROM public.apssi_chapters WHERE code = 'APSSI-KAB-7371'",
       );
       const chapterId = String(chapterRows[0]!.id);
+      const provinceRows = await tx.unsafe(
+        "SELECT id FROM public.apssi_chapters WHERE code = 'APSSI-PROV-73'",
+      );
+      const gowaRows = await tx.unsafe(
+        "SELECT id FROM public.apssi_chapters WHERE code = 'APSSI-KAB-7306'",
+      );
+      const provinceId = String(provinceRows[0]!.id);
+      const gowaChapterId = String(gowaRows[0]!.id);
+      const dpdOfficer = await createAuthUser(tx, "kta-dpd-officer");
+      const dpcOfficer = await createAuthUser(tx, "kta-dpc-officer");
+      const gowaOfficer = await createAuthUser(tx, "kta-gowa-officer");
+      await tx.unsafe(
+        `INSERT INTO public.apssi_officials (user_id, chapter_id, position, sk_number, tenure_start, tenure_end)
+         VALUES ($1, $2, 'ketua', 'SK-DPD-E2E', CURRENT_DATE - 1, CURRENT_DATE + 1),
+                ($3, $4, 'ketua', 'SK-DPC-E2E', CURRENT_DATE - 1, CURRENT_DATE + 1),
+                ($5, $6, 'ketua', 'SK-GOWA-E2E', CURRENT_DATE - 1, CURRENT_DATE + 1)`,
+        [dpdOfficer.id, provinceId, dpcOfficer.id, chapterId, gowaOfficer.id, gowaChapterId],
+      );
+      const dpdScopeRows = await asAuthenticated(tx, dpdOfficer.id, () =>
+        tx.unsafe("SELECT public.can_manage_apssi_chapter(auth.uid(), $1) AS allowed", [chapterId]),
+      );
+      const siblingDpcScopeRows = await asAuthenticated(tx, gowaOfficer.id, () =>
+        tx.unsafe("SELECT public.can_manage_apssi_chapter(auth.uid(), $1) AS allowed", [chapterId]),
+      );
+      expect(dpdScopeRows[0]?.allowed).toBe(true);
+      expect(siblingDpcScopeRows[0]?.allowed).toBe(false);
       await tx.unsafe(
         `INSERT INTO public.coach_licenses (coach_user_id, coach_name, club_id, license_level, license_number, issued_year, expiry_date, status, verified_at)
          VALUES ($1, 'Coach E2E', $2, 'PSSI_D', $3, 2025, CURRENT_DATE + 365, 'verified', now())`,
@@ -451,10 +477,15 @@ workflowDescribe("staging database E2E workflows (real PostgreSQL, rollback fixt
       expect(application.success).toBe(true);
       const profileId = String(application.profile_id);
 
-      const reviewRows = await asAuthenticated(tx, associationAdmin.id, () =>
-        tx.unsafe("SELECT public.review_coach_kta_application($1, 'approved', NULL) AS result", [
-          profileId,
-        ]),
+      const dpcReviewRows = await asAuthenticated(tx, dpcOfficer.id, () =>
+        tx.unsafe(
+          "SELECT public.review_coach_kta_application($1, 'dpc', 'recommend', $2) AS result",
+          [profileId, "Dokumen identitas dan lisensi sesuai"],
+        ),
+      );
+      expect(jsonObject(dpcReviewRows[0]?.result).registration_status).toBe("verified_dpc");
+      const reviewRows = await asAuthenticated(tx, dpdOfficer.id, () =>
+        tx.unsafe("SELECT public.review_coach_kta_application($1, 'dpd', 'approve', NULL) AS result", [profileId]),
       );
       const reviewed = jsonObject(reviewRows[0]?.result);
       expect(reviewed.registration_status).toBe("registered");

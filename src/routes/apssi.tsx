@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { Building2, MapPinned, Search, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Building2, MapPinned, Network, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
 import { ApssiKtaCard } from "@/components/apssi-kta-card";
@@ -20,13 +20,18 @@ import { dispatchNotification } from "@/lib/notifications.service";
 import {
   fetchApssiChapters,
   fetchCoachApssiProfiles,
+  fetchChapterOfficials,
+  fetchCurrentOfficerContext,
   fetchPendingKtaApplications,
-  reviewCoachKtaApplication,
+  reviewCoachKtaTiered,
   filterApssiChapters,
   filterCoachApssiProfiles,
   southSulawesiApssiChapters,
+  type ApssiOfficial,
+  type ApssiOfficerContext,
   type CoachApssiProfile,
 } from "@/lib/apssi";
+import { getApssiChapterScope, getApssiKtaReviewActions, type KtaReviewAction } from "@/lib/apssi-governance";
 import {
   buildSanctionInput,
   fetchActiveSanctions,
@@ -38,8 +43,19 @@ import {
   type SanctionType,
 } from "@/lib/discipline";
 
+type PortalTab = "chapters" | "coaches" | "kta" | "discipline" | "officials";
+
 export const Route = createFileRoute("/apssi")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>) => {
+    const section = search["section"];
+    const validSections = ["chapters", "kta", "coaches", "discipline", "officials"];
+    return {
+      section: typeof section === "string" && validSections.includes(section)
+        ? section as PortalTab
+        : "chapters" as PortalTab,
+    };
+  },
   head: () => ({
     meta: [
       { title: "APSSI Sulawesi Selatan · BolaID" },
@@ -61,7 +77,6 @@ export const Route = createFileRoute("/apssi")({
   component: ApssiPortal,
 });
 
-type PortalTab = "chapters" | "coaches" | "kta" | "discipline";
 type SanctionFormValues = Omit<SanctionInput, "issuerOrg">;
 
 const licenseOptions = [
@@ -94,7 +109,12 @@ const fieldClass =
 const labelClass = "block text-xs font-semibold text-muted-foreground";
 
 function ApssiPortal() {
-  const [tab, setTab] = useState<PortalTab>("chapters");
+  const navigate = useNavigate();
+  const { section: tab } = Route.useSearch();
+  const [selectedChapterId, setSelectedChapterId] = useState("");
+  const selectTab = (section: PortalTab) => {
+    void navigate({ to: "/apssi", search: { section } });
+  };
   const userQ = useQuery({
     queryKey: ["apssi-current-user"],
     queryFn: async () => {
@@ -116,20 +136,52 @@ function ApssiPortal() {
     },
   });
   const admin = adminQ.data === true;
+  const officerQ = useQuery({
+    queryKey: ["apssi-current-officer-context", userQ.data?.id],
+    queryFn: fetchCurrentOfficerContext,
+    enabled: !!userQ.data,
+  });
+  const context = officerQ.data ?? null;
+  const authorized = admin || (!!context && !context.is_admin && !!context.chapter_id);
   const chaptersQ = useQuery({ queryKey: ["apssi-chapters"], queryFn: () => fetchApssiChapters() });
   const profilesQ = useQuery({
-    queryKey: ["apssi-coach-profiles"],
+    queryKey: ["apssi-coach-profiles", context?.chapter_id, selectedChapterId],
     queryFn: fetchCoachApssiProfiles,
-    enabled: admin,
+    enabled: authorized,
   });
   const sanctionsQ = useQuery({
     queryKey: ["apssi-active-sanctions"],
     queryFn: () => fetchActiveSanctions(),
   });
-  const chapters: ReadonlyArray<{ id?: string; code: string; name: string; level: string }> = chaptersQ.data?.length ? chaptersQ.data : southSulawesiApssiChapters;
-  const districts = filterApssiChapters(chapters, "kab_kota");
-  const province = chapters.find((chapter) => chapter.level === "provinsi");
-  const profiles = profilesQ.data ?? [];
+  const chapters: ReadonlyArray<{ id?: string; code: string; name: string; level: string; parent_id?: string | null; city_regency?: string }> = chaptersQ.data?.length ? chaptersQ.data : southSulawesiApssiChapters;
+  const chapterNodes = chapters.flatMap((chapter) => chapter.id
+    ? [{ id: chapter.id, parent_id: chapter.parent_id ?? null }]
+    : []);
+  const chapterScope = getApssiChapterScope(chapterNodes, context);
+  const chapterScopeSet = new Set(chapterScope);
+  const scopedChapters = chapters.filter((chapter) => chapter.id && chapterScopeSet.has(chapter.id));
+  const lockedChapterId = context?.chapter_level === "kab_kota" ? context.chapter_id : null;
+  const activeChapterFilter = lockedChapterId ?? selectedChapterId;
+  const activeFilterChapter = chapters.find((chapter) => chapter.id === activeChapterFilter);
+  const activeChapterScope = activeChapterFilter
+    ? getApssiChapterScope(chapterNodes, {
+        chapter_id: activeChapterFilter,
+        chapter_level: activeFilterChapter?.level ?? null,
+        is_admin: false,
+      })
+    : chapterScope;
+  const activeChapterScopeSet = new Set(activeChapterScope);
+  const districts = filterApssiChapters(scopedChapters, "kab_kota");
+  const province = scopedChapters.find((chapter) => chapter.level === "provinsi");
+  const profiles = (profilesQ.data ?? []).filter((profile) =>
+    activeChapterScopeSet.has(profile.chapter_id),
+  );
+  const officialsTargetChapterId = activeChapterFilter || context?.chapter_id || province?.id || "";
+  const officialsQ = useQuery({
+    queryKey: ["apssi-chapter-officials", officialsTargetChapterId],
+    queryFn: () => fetchChapterOfficials(officialsTargetChapterId),
+    enabled: tab === "officials" && authorized && Boolean(officialsTargetChapterId),
+  });
   const countsByChapter = new Map<string, number>();
   const registeredProfiles = profiles.filter(
     (profile) => profile.registration_status === "registered",
@@ -147,6 +199,37 @@ function ApssiPortal() {
         <h1 className="mt-2 max-w-4xl font-display text-2xl font-extrabold leading-tight text-foreground sm:text-3xl">
           APSSI Sulawesi Selatan - Asosiasi Pelatih Sepakbola Seluruh Indonesia
         </h1>
+        {context?.is_admin ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-primary/30 bg-primary/5 p-3">
+            <div><Pill tone="signal">Super Admin APSSI</Pill><p className="mt-1 text-sm">Akses lintas wilayah</p></div>
+            <label className="text-xs font-semibold text-muted-foreground">Pilih wilayah
+              <select className={`${fieldClass} min-w-64`} value={selectedChapterId} onChange={(event) => setSelectedChapterId(event.target.value)}>
+                <option value="">Semua wilayah</option>
+                {chapters.map((chapter) => chapter.id && <option key={chapter.id} value={chapter.id}>{chapter.name}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : context?.chapter_id ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-primary/30 bg-primary/5 p-3">
+            <div>
+              <Pill tone="signal">{context.chapter_level === "provinsi" || context.chapter_level === "pusat" ? "Pengurus DPD / DPP" : "Pengurus Wilayah"}</Pill>
+              <p className="mt-1 text-sm font-semibold">
+                Anda bertindak sebagai {context.position?.replaceAll("_", " ")} — {context.chapter_name}
+              </p>
+              <p className="text-xs text-muted-foreground">SK {context.sk_number}</p>
+            </div>
+            {context.chapter_level === "provinsi" || context.chapter_level === "pusat" ? (
+              <label className="text-xs font-semibold text-muted-foreground">Filter wilayah
+                <select className={`${fieldClass} min-w-64`} value={selectedChapterId} onChange={(event) => setSelectedChapterId(event.target.value)}>
+                  <option value="">Semua wilayah dalam yurisdiksi</option>
+                  {scopedChapters.map((chapter) => chapter.id && <option key={chapter.id} value={chapter.id}>{chapter.name}</option>)}
+                </select>
+              </label>
+            ) : (
+              <Pill tone="warning">Data terkunci · {context.chapter_name}</Pill>
+            )}
+          </div>
+        ) : null}
         <div
           className="mt-5 flex gap-2 overflow-x-auto pb-1"
           role="tablist"
@@ -154,10 +237,11 @@ function ApssiPortal() {
         >
           {(
             [
-              ["chapters", "Struktur Wilayah"],
-              ["coaches", "Direktori Pelatih & KTA"],
-              ["kta", "Verifikasi KTA"],
-              ["discipline", "Komisi Disiplin (Komdis)"],
+              ["chapters", "Beranda Organisasi"],
+              ["kta", "Verifikasi Wilayah"],
+              ["coaches", "Direktori Pelatih"],
+              ["discipline", "Komdis Wilayah"],
+              ["officials", "Susunan Pengurus Wilayah"],
             ] as const
           ).map(([id, label]) => (
             <Btn
@@ -165,7 +249,7 @@ function ApssiPortal() {
               type="button"
               role="tab"
               aria-selected={tab === id}
-              onClick={() => setTab(id)}
+              onClick={() => selectTab(id)}
               className={`shrink-0 border-b-2 px-3 py-2 text-sm font-semibold transition-colors ${
                 tab === id
                   ? "border-primary text-primary"
@@ -178,19 +262,28 @@ function ApssiPortal() {
         </div>
       </header>
 
-      {tab === "chapters" && (
+      {(officerQ.isLoading || adminQ.isLoading) ? (
+        <p className="py-8 text-sm text-muted-foreground">Memeriksa yurisdiksi…</p>
+      ) : !authorized ? (
+        <Panel className="mt-5 py-8 text-center">
+          <ShieldAlert className="mx-auto mb-2 h-5 w-5" />
+          Akses portal memerlukan peran admin atau pengurus APSSI aktif.
+        </Panel>
+      ) : null}
+
+      {authorized && tab === "chapters" && (
         <section className="pt-5" role="tabpanel" aria-label="Struktur Wilayah">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Stat label="Wilayah" value="24" sub="Kabupaten dan kota" />
+            <Stat label="Wilayah" value={districts.length} sub="Kabupaten dan kota" />
             <Stat
               label="Pelatih terdaftar"
-              value={admin ? registeredProfiles.length : "—"}
+              value={registeredProfiles.length}
               sub="Status keanggotaan aktif"
             />
             <Stat
               label="Bab wilayah"
               value={districts.length}
-              sub="Di bawah kepengurusan provinsi"
+              sub="Dalam yurisdiksi aktif"
             />
           </div>
           <Panel className="mt-4 border-primary/25 bg-primary/5">
@@ -214,7 +307,7 @@ function ApssiPortal() {
               <Pill tone="signal">Induk wilayah</Pill>
             </div>
           </Panel>
-          <SectionTitle title="APSSI Kabupaten & Kota" eyebrow="24 wilayah" />
+          <SectionTitle title="APSSI Kabupaten & Kota" eyebrow={`${districts.length} wilayah`} />
           {chaptersQ.isError && (
             <p className="mb-3 text-sm text-warning">
               Data wilayah memakai daftar resmi lokal sementara.
@@ -235,7 +328,7 @@ function ApssiPortal() {
                 </div>
                 <span className="shrink-0 text-right">
                   <span className="block font-display text-lg font-bold tabular">
-                    {admin ? (chapter.id ? countsByChapter.get(chapter.id) ?? 0 : 0) : "—"}
+                    {chapter.id ? countsByChapter.get(chapter.id) ?? 0 : 0}
                   </span>
                   <span className="block text-[10px] text-muted-foreground">pelatih</span>
                 </span>
@@ -245,25 +338,27 @@ function ApssiPortal() {
         </section>
       )}
 
-      {tab === "coaches" && (
+      {authorized && tab === "coaches" && (
         <CoachDirectory
-          admin={admin}
+          admin={authorized}
           profiles={profiles}
-          chapters={chapters}
+          chapters={scopedChapters}
           sanctions={sanctionsQ.data ?? []}
           loading={profilesQ.isLoading || chaptersQ.isLoading}
           failed={profilesQ.isError}
         />
       )}
 
-      {tab === "kta" && (
+      {authorized && tab === "kta" && (
         <KtaVerificationPanel
           admin={admin}
-          chapters={chapters}
+          context={context}
+          chapters={scopedChapters}
+          chapterScopeIds={activeChapterScope}
         />
       )}
 
-      {tab === "discipline" && (
+      {authorized && tab === "discipline" && (
         <DisciplinePanel
           admin={admin}
           sanctions={sanctionsQ.data ?? []}
@@ -272,70 +367,93 @@ function ApssiPortal() {
           profiles={profiles}
         />
       )}
+
+      {authorized && tab === "officials" && (
+        <OfficialsPanel
+          officials={officialsQ.data ?? []}
+          loading={officialsQ.isLoading}
+          failed={officialsQ.isError}
+          chapterName={chapters.find((chapter) => chapter.id === officialsTargetChapterId)?.name ?? "Pilih wilayah"}
+        />
+      )}
     </main>
   );
 }
 
 function KtaVerificationPanel({
   admin,
+  context,
   chapters,
+  chapterScopeIds,
 }: {
   admin: boolean;
+  context: ApssiOfficerContext | null;
   chapters: ReadonlyArray<{ id?: string; code: string; name: string; level: string }>;
+  chapterScopeIds: string[];
 }) {
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState<"pending" | "registered" | "rejected">("pending");
+  const [status, setStatus] = useState<"pending" | "verified_dpc" | "registered" | "rejected">("pending");
   const [selected, setSelected] = useState<CoachApssiProfile | null>(null);
-  const [action, setAction] = useState<"approved" | "rejected" | null>(null);
-  const [reason, setReason] = useState("");
+  const [action, setAction] = useState<KtaReviewAction | null>(null);
+  const [notes, setNotes] = useState("");
   const applicationsQ = useQuery({
-    queryKey: ["apssi-kta-applications"],
+    queryKey: ["apssi-kta-applications", context?.chapter_id, chapterScopeIds],
     queryFn: fetchPendingKtaApplications,
-    enabled: admin,
+    enabled: admin || Boolean(context?.chapter_id),
   });
+  const isDpdReviewer = context?.chapter_level === "pusat" || context?.chapter_level === "provinsi";
+  const visibleStatuses = admin
+    ? (["pending", "verified_dpc", "registered", "rejected"] as const)
+    : isDpdReviewer
+      ? (["verified_dpc", "registered", "rejected"] as const)
+      : (["pending", "registered", "rejected"] as const);
+  const activeStatus = isDpdReviewer && status === "pending" ? "verified_dpc" : status;
 
   const review = useMutation({
     mutationFn: () => {
       if (!selected || !action) throw new Error("Tindakan belum dipilih.");
-      return reviewCoachKtaApplication(selected.id, action, action === "rejected" ? reason : undefined);
+      return reviewCoachKtaTiered(selected.id, action.stage, action.decision, notes || undefined);
     },
     onSuccess: async () => {
-      toast.success(action === "approved" ? "KTA disetujui dan diterbitkan." : "Pengajuan KTA ditolak.");
+      const approved = action?.decision === "approve";
+      const recommended = action?.decision === "recommend";
+      toast.success(approved ? "KTA disahkan dan nomor nasional diterbitkan." : recommended ? "Berkas terverifikasi DPC dan diteruskan ke DPD." : "Pengajuan KTA ditolak.");
       if (selected && action) {
-        const approved = action === "approved";
         void dispatchNotification({
           recipientUserId: selected.coach_user_id,
           type: "NOTIF_KTA_STATUS_CHANGED",
-          title: approved ? "Pengajuan KTA APSSI disetujui" : "Pengajuan KTA APSSI ditolak",
+          title: approved ? "KTA APSSI diterbitkan" : recommended ? "Berkas KTA lolos verifikasi DPC" : "Pengajuan KTA APSSI ditolak",
           message: approved
-            ? "KTA APSSI Anda telah disetujui dan diterbitkan."
-            : `Pengajuan KTA APSSI ditolak. ${reason.trim() || "Silakan periksa persyaratan dan ajukan kembali."}`,
+            ? "KTA APSSI Anda telah disahkan DPD dan diterbitkan."
+            : recommended
+              ? "Berkas KTA Anda telah diverifikasi DPC dan diteruskan untuk pengesahan DPD."
+              : `Pengajuan KTA APSSI ditolak. ${notes.trim() || "Silakan periksa persyaratan dan ajukan kembali."}`,
           actionUrl: "/coach",
           metadata: { source_id: selected.id },
         }).catch(() => toast.error("Status KTA tersimpan, tetapi notifikasi belum berhasil dicatat."));
       }
       setSelected(null);
       setAction(null);
-      setReason("");
+      setNotes("");
       await queryClient.invalidateQueries({ queryKey: ["apssi-coach-profiles"] });
       await queryClient.invalidateQueries({ queryKey: ["apssi-kta-applications"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
 
-  const visible = (applicationsQ.data ?? []).filter((profile) => profile.registration_status === status);
+  const visible = (applicationsQ.data ?? []).filter((profile) =>
+    profile.registration_status === activeStatus && chapterScopeIds.includes(profile.chapter_id),
+  );
 
   return (
     <section className="pt-5" role="tabpanel" aria-label="Verifikasi KTA">
       <SectionTitle title="Antrean Verifikasi KTA" eyebrow="Pengajuan pelatih" />
-      {!admin ? (
-        <Panel className="py-8 text-center"><ShieldAlert className="mx-auto mb-2 h-5 w-5" /> Akses verifikasi hanya untuk admin asosiasi.</Panel>
-      ) : (
+      {admin || context?.chapter_id ? (
         <>
           <div className="mb-4 flex gap-2" role="tablist" aria-label="Filter status pengajuan">
-            {(["pending", "registered", "rejected"] as const).map((value) => (
-              <Btn key={value} type="button" variant="outline" size="sm" onClick={() => setStatus(value)} className={status === value ? "border-primary text-primary" : ""}>
-                {value === "pending" ? "Menunggu" : value === "registered" ? "Terdaftar" : "Ditolak"}
+            {visibleStatuses.map((value) => (
+              <Btn key={value} type="button" variant="outline" size="sm" onClick={() => setStatus(value)} className={activeStatus === value ? "border-primary text-primary" : ""}>
+                {value === "pending" ? "Permohonan Baru" : value === "verified_dpc" ? "Menunggu Pengesahan DPD" : value === "registered" ? "Terdaftar" : "Ditolak"}
               </Btn>
             ))}
           </div>
@@ -357,7 +475,7 @@ function KtaVerificationPanel({
                         <p className="mt-1 text-sm text-muted-foreground">{chapter?.name ?? "Wilayah belum tercatat"}</p>
                       </div>
                       <Pill tone={profile.registration_status === "registered" ? "success" : profile.registration_status === "rejected" ? "danger" : "warning"}>
-                        {profile.registration_status}
+                        {profile.registration_status === "verified_dpc" ? "Terverifikasi DPC" : profile.registration_status}
                       </Pill>
                     </div>
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -373,10 +491,19 @@ function KtaVerificationPanel({
                       <CoachDocumentPreview path={profile.id_card_url} label="Identitas" />
                       <CoachDocumentPreview path={profile.license_doc_url} label="Sertifikat lisensi" />
                     </div>
-                    {profile.registration_status === "pending" && (
-                      <div className="mt-4 flex gap-2">
-                        <Btn size="sm" onClick={() => { setSelected(profile); setAction("approved"); }}>Setujui</Btn>
-                        <Btn size="sm" variant="outline" onClick={() => { setSelected(profile); setAction("rejected"); setReason(""); }}>Tolak</Btn>
+                    {profile.dpc_notes && <p className="mt-3 text-xs text-muted-foreground">Catatan DPC: {profile.dpc_notes}</p>}
+                    {getApssiKtaReviewActions(profile.registration_status, admin ? { chapter_id: null, chapter_level: "pusat", is_admin: true } : context).length > 0 && (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {getApssiKtaReviewActions(profile.registration_status, admin ? { chapter_id: null, chapter_level: "pusat", is_admin: true } : context).map((nextAction) => (
+                          <Btn
+                            key={`${nextAction.stage}:${nextAction.decision}`}
+                            size="sm"
+                            variant={nextAction.decision === "reject" ? "outline" : "primary"}
+                            onClick={() => { setSelected(profile); setAction(nextAction); setNotes(""); }}
+                          >
+                            {nextAction.decision === "recommend" ? "Verifikasi Berkas DPC & Rekomendasikan" : nextAction.stage === "dpd" && nextAction.decision === "approve" ? "Sahkan & Terbitkan KTA Nasional" : nextAction.stage === "dpd" ? "Kembalikan ke DPC / Tolak" : "Tolak Berkas"}
+                          </Btn>
+                        ))}
                       </div>
                     )}
                     {profile.registration_status === "rejected" && profile.rejection_reason && (
@@ -388,23 +515,25 @@ function KtaVerificationPanel({
             </div>
           )}
         </>
+      ) : (
+        <Panel className="py-8 text-center"><ShieldAlert className="mx-auto mb-2 h-5 w-5" /> Antrean hanya tersedia untuk pengurus APSSI aktif.</Panel>
       )}
 
       <Dialog open={selected !== null && action !== null} onOpenChange={(open) => { if (!open) { setSelected(null); setAction(null); } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{action === "approved" ? "Setujui pengajuan KTA?" : "Tolak pengajuan KTA"}</DialogTitle>
+            <DialogTitle>{action?.decision === "approve" ? "Sahkan dan terbitkan KTA?" : action?.decision === "recommend" ? "Rekomendasikan ke DPD?" : "Tolak pengajuan KTA?"}</DialogTitle>
             <DialogDescription>{selected?.full_name}</DialogDescription>
           </DialogHeader>
-          {action === "rejected" && (
-            <label className="mt-4 block text-sm font-medium">Alasan penolakan
-              <textarea className="mt-1 min-h-24 w-full rounded-md border border-input bg-background p-3" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Contoh: Foto lisensi belum valid" />
+          {action && (
+            <label className="mt-4 block text-sm font-medium">{action.decision === "reject" ? "Catatan / alasan penolakan" : "Catatan pemeriksaan (opsional)"}
+              <textarea className="mt-1 min-h-24 w-full rounded-md border border-input bg-background p-3" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Catatan pemeriksaan berkas" />
             </label>
           )}
           <DialogFooter className="mt-5">
             <Btn variant="outline" onClick={() => { setSelected(null); setAction(null); }}>Batal</Btn>
-            <Btn variant={action === "rejected" ? "outline" : "primary"} disabled={review.isPending || (action === "rejected" && !reason.trim())} onClick={() => review.mutate()}>
-              {review.isPending ? "Memproses…" : action === "approved" ? "Setujui & Terbitkan" : "Tolak Pengajuan"}
+            <Btn variant={action?.decision === "reject" ? "outline" : "primary"} disabled={review.isPending || (action?.decision === "reject" && !notes.trim())} onClick={() => review.mutate()}>
+              {review.isPending ? "Memproses…" : action?.decision === "approve" ? "Sahkan & Terbitkan KTA" : action?.decision === "recommend" ? "Rekomendasikan" : "Tolak Pengajuan"}
             </Btn>
           </DialogFooter>
         </DialogContent>
@@ -446,6 +575,56 @@ function CoachDocumentPreview({
         <span className="text-xs text-muted-foreground">{path ? "Memuat dokumen…" : "Tidak diunggah"}</span>
       )}
     </div>
+  );
+}
+
+function OfficialsPanel({
+  officials,
+  loading,
+  failed,
+  chapterName,
+}: {
+  officials: ApssiOfficial[];
+  loading: boolean;
+  failed: boolean;
+  chapterName: string;
+}) {
+  return (
+    <section className="pt-5" role="tabpanel" aria-label="Susunan Pengurus Wilayah">
+      <SectionTitle title="Susunan Pengurus Wilayah" eyebrow={chapterName} />
+      {loading ? (
+        <p className="py-8 text-sm text-muted-foreground">Memuat susunan pengurus…</p>
+      ) : failed ? (
+        <Panel className="py-8 text-sm text-destructive">Data pengurus tidak dapat dimuat.</Panel>
+      ) : officials.length === 0 ? (
+        <Panel className="py-8 text-center text-sm text-muted-foreground">Belum ada data pengurus untuk wilayah ini.</Panel>
+      ) : (
+        <div className="divide-y rounded-md border bg-card">
+          {officials.map((official) => (
+            <article key={official.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">
+                <Network className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold">{official.official_name ?? "Nama tidak tersedia"}</h3>
+                <p className="text-xs capitalize text-muted-foreground">{official.position.replaceAll("_", " ")}</p>
+                <p className="text-xs text-muted-foreground">
+                  SK {official.sk_number} · {new Date(`${official.tenure_start}T00:00:00`).getFullYear()}–{new Date(`${official.tenure_end}T00:00:00`).getFullYear()}
+                </p>
+              </div>
+              <Pill tone={official.status === "active" ? "success" : "warning"}>
+                {official.status === "active" ? "Aktif" : "Demisioner"}
+              </Pill>
+              {official.sk_document_url && (
+                <a href={official.sk_document_url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline underline-offset-4">
+                  Lihat SK
+                </a>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -600,7 +779,7 @@ function CoachDirectory({
                               tone={
                                 status === "registered"
                                   ? "success"
-                                  : status === "pending"
+                                  : status === "pending" || status === "verified_dpc"
                                     ? "warning"
                                     : "danger"
                               }
@@ -609,9 +788,13 @@ function CoachDirectory({
                                 ? "Aktif"
                                 : status === "pending"
                                   ? "Menunggu Verifikasi"
+                                  : status === "verified_dpc"
+                                    ? "Menunggu Pengesahan DPD"
                                   : status === "suspended"
                                     ? "Skorsing"
-                                    : "Banned"}
+                                    : status === "rejected"
+                                      ? "Ditolak"
+                                      : "Banned"}
                             </Pill>
                             {sanctionedIds.has(profile.coach_user_id) && (
                               <Pill tone="danger">

@@ -10,6 +10,7 @@ describe("role-aware navigation", () => {
   it("switches to the owner role when opening a role-only page", () => {
     expect(resolveRole("coach", "/parent/consent")).toBe("parent");
     expect(resolveRole("parent", "/association/verification")).toBe("association");
+    expect(resolveRole("association", "/apssi")).toBe("apssi_officer");
   });
 
   it("points each specialist role to its current workflow", () => {
@@ -24,7 +25,18 @@ describe("role-aware navigation", () => {
       roleById("association")
         .tabs.slice(0, 2)
         .map((tab) => tab.to),
-    ).toEqual(["/association/verification", "/apssi"]);
+    ).toEqual(["/association/verification", "/association"]);
+    expect(roleById("association").owns).toEqual([
+      "/association",
+      "/association/verification",
+    ]);
+    expect(roleById("apssi_officer").label).toBe("Pengurus APSSI");
+    expect(roleById("apssi_officer").tabs.map((tab) => tab.search?.section)).toEqual([
+      "chapters",
+      "kta",
+      "coaches",
+      "discipline",
+    ]);
   });
 
   it("preserves the selected role on the legacy opportunities route", () => {

@@ -148,6 +148,47 @@ type AddedTables = {
       created_at?: string;
     }
   >;
+  apssi_officials: Table<
+    {
+      id: string;
+      user_id: string;
+      chapter_id: string;
+      position: string;
+      sk_number: string;
+      sk_document_url: string | null;
+      tenure_start: string;
+      tenure_end: string;
+      status: string;
+      created_at: string;
+      updated_at: string;
+    },
+    {
+      id?: string;
+      user_id: string;
+      chapter_id: string;
+      position: string;
+      sk_number: string;
+      sk_document_url?: string | null;
+      tenure_start: string;
+      tenure_end: string;
+      status?: string;
+      created_at?: string;
+      updated_at?: string;
+    },
+    {
+      id?: string;
+      user_id?: string;
+      chapter_id?: string;
+      position?: string;
+      sk_number?: string;
+      sk_document_url?: string | null;
+      tenure_start?: string;
+      tenure_end?: string;
+      status?: string;
+      created_at?: string;
+      updated_at?: string;
+    }
+  >;
   coach_apssi_profiles: Table<
     {
       id: string;
@@ -427,8 +468,16 @@ type AddedFunctions = {
     Returns: { success: boolean; profile_id: string };
   };
   review_coach_kta_application: {
-    Args: { _profile_id: string; _decision: string; _rejection_reason?: string | null };
+    Args: { _profile_id: string; _stage: string; _decision: string; _notes?: string | null };
     Returns: Record<string, unknown>;
+  };
+  can_manage_apssi_chapter: {
+    Args: { _user_id: string; _target_chapter_id: string };
+    Returns: boolean;
+  };
+  get_current_apssi_officer_context: {
+    Args: Record<PropertyKey, never>;
+    Returns: Record<string, unknown> | null;
   };
   verify_coach_kta: {
     Args: { _token: string };

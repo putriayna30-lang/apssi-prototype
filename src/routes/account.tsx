@@ -23,7 +23,7 @@ import {
 } from "@/components/kit";
 import { roles, useRole, type RoleId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { supabase } from "@/integrations/supabase/client";
+import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
 import { buttonVariants } from "@/components/kit";
 
 export const Route = createFileRoute("/account")({
@@ -63,7 +63,8 @@ function AccountPage() {
       if (!authData.user || authData.user.id !== authUserId) return null;
 
       const user = authData.user;
-      const [profileResult, roleResult, membershipResult, linkResult, refereeResult] =
+      const today = new Date().toISOString().slice(0, 10);
+      const [profileResult, roleResult, membershipResult, linkResult, refereeResult, officialResult] =
         await Promise.all([
           supabase
             .from("profiles")
@@ -86,6 +87,16 @@ function AccountPage() {
             .select("id, license_level, status")
             .eq("referee_user_id", user.id)
             .eq("status", "verified"),
+          supabase
+            .from("apssi_officials")
+            .select("id, chapter_id, position, sk_number, tenure_start, tenure_end, status")
+            .eq("user_id", user.id)
+            .eq("status", "active")
+            .lte("tenure_start", today)
+            .gte("tenure_end", today)
+            .order("tenure_start", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
         ]);
       for (const result of [
         profileResult,
@@ -93,9 +104,19 @@ function AccountPage() {
         membershipResult,
         linkResult,
         refereeResult,
+        officialResult,
       ]) {
         if (result.error) throw result.error;
       }
+
+      const chapterResult = officialResult.data
+        ? await supabase
+            .from("apssi_chapters")
+            .select("id, name, level, city_regency")
+            .eq("id", officialResult.data.chapter_id)
+            .maybeSingle()
+        : null;
+      if (chapterResult?.error) throw chapterResult.error;
 
       return {
         user,
@@ -104,6 +125,9 @@ function AccountPage() {
         memberships: membershipResult.data ?? [],
         links: linkResult.data ?? [],
         refereeLicenses: refereeResult.data ?? [],
+        official: officialResult.data
+          ? { ...officialResult.data, chapter: chapterResult?.data ?? null }
+          : null,
       };
     },
   });
@@ -124,7 +148,11 @@ function AccountPage() {
     const firstTab = r?.tabs[0];
     if (!r || !firstTab) return;
     setRole(id);
-    navigate({ to: firstTab.to });
+    if (firstTab.search?.section) {
+      navigate({ to: "/apssi", search: firstTab.search });
+    } else {
+      navigate({ to: firstTab.to });
+    }
   };
 
   const prefRows: { key: keyof typeof prefs; label: string; sub: string }[] = [
@@ -141,6 +169,7 @@ function AccountPage() {
           ...(account.roles.some((item) => item.role === "admin") ? ["association" as RoleId] : []),
           ...(account.roles.some((item) => item.role === "organizer") ? ["organizer" as RoleId] : []),
           ...(account.roles.some((item) => item.role === "coach") ? ["coach" as RoleId] : []),
+          ...(account.official ? ["apssi_officer" as RoleId] : []),
           ...(account.memberships.some((item) => ["admin", "owner", "staff"].includes(item.role))
             ? ["ssb" as RoleId]
             : []),
@@ -239,7 +268,7 @@ function AccountPage() {
           </div>
           <Link
             to="/auth"
-            search={{ redirect: "/account" }}
+            search={{ redirect: "/account", mode: undefined, recovery: false }}
             className={buttonVariants({ variant: "signal" })}
           >
             Masuk / Daftar
@@ -266,6 +295,32 @@ function AccountPage() {
             </p>
           </div>
           {account.user.email_confirmed_at && <Pill tone="success">Email terverifikasi</Pill>}
+        </Panel>
+      )}
+
+      {account?.official && (
+        <Panel className="mt-4 border-primary/30 bg-primary/5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <Pill tone="signal">Pengurus APSSI</Pill>
+              <h2 className="mt-2 font-display text-lg font-bold">
+                {account.official.position.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {account.official.chapter?.name ?? "Wilayah tidak ditemukan"}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                SK {account.official.sk_number} · {new Date(`${account.official.tenure_start}T00:00:00`).getFullYear()}–{new Date(`${account.official.tenure_end}T00:00:00`).getFullYear()}
+              </p>
+            </div>
+            <Link
+              to="/apssi"
+              search={{ section: "chapters" }}
+              className={buttonVariants({ variant: "signal" })}
+            >
+              Buka Portal APSSI
+            </Link>
+          </div>
         </Panel>
       )}
 
@@ -456,7 +511,7 @@ function SessionPanel({ email }: { email: string }) {
           await queryClient.cancelQueries();
           queryClient.clear();
           await supabase.auth.signOut();
-          navigate({ to: "/auth", search: { redirect: undefined }, replace: true });
+          navigate({ to: "/auth", search: { redirect: undefined, mode: undefined, recovery: false }, replace: true });
         }}
       >
         <LogOut className="h-4 w-4" /> Keluar

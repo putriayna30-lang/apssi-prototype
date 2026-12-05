@@ -6,7 +6,7 @@ export function isSafeAuthRedirect(value: unknown): value is string {
     value.startsWith("/") &&
     !value.startsWith("//") &&
     !value.includes("\\") &&
-    !/[\u0000-\u001f]/.test(value)
+    !value.split("").some((character) => character.charCodeAt(0) <= 0x1f)
   );
 }
 
@@ -15,34 +15,61 @@ export function safeAuthRedirect(value: unknown): string {
 }
 
 export async function resolveSmartRedirect(userId: string): Promise<string> {
-  const [authResult, coach, club, parent, referee] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase
-      .from("coach_apssi_profiles")
-      .select("id")
-      .eq("coach_user_id", userId)
-      .limit(1)
-      .maybeSingle(),
-    supabase.from("club_members").select("id").eq("user_id", userId).limit(1).maybeSingle(),
-    supabase
-      .from("player_links")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("relation", "parent")
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("referee_licenses")
-      .select("id")
-      .eq("referee_user_id", userId)
-      .limit(1)
-      .maybeSingle(),
-  ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const officer = await supabase
+    .from("apssi_officials")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("status", "active")
+    .lte("tenure_start", today)
+    .gte("tenure_end", today)
+    .limit(1)
+    .maybeSingle();
+  if (officer.error) return "/account";
+  if (officer.data) return "/apssi";
 
-  if ([coach, club, parent, referee].some((result) => result.error)) return "/account";
+  const clubAdmin = await supabase
+    .from("club_members")
+    .select("id")
+    .eq("user_id", userId)
+    .in("role", ["admin", "owner", "staff"])
+    .limit(1)
+    .maybeSingle();
+  if (clubAdmin.error) return "/account";
+  if (clubAdmin.data) return "/ssb";
+
+  const coach = await supabase
+    .from("coach_apssi_profiles")
+    .select("id")
+    .eq("coach_user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  if (coach.error) return "/account";
   if (coach.data) return "/coach";
-  if (club.data) return "/ssb";
+
+  const authResult = await supabase.auth.getUser();
+  const isCoachContext =
+    authResult.data.user?.id === userId &&
+    authResult.data.user.user_metadata?.["role_context"] === "coach";
+  if (isCoachContext) return "/coach";
+
+  const parent = await supabase
+    .from("player_links")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("relation", "parent")
+    .limit(1)
+    .maybeSingle();
+  if (parent.error) return "/account";
   if (parent.data) return "/parent";
+
+  const referee = await supabase
+    .from("referee_licenses")
+    .select("id")
+    .eq("referee_user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  if (referee.error) return "/account";
   if (referee.data) return "/referee";
 
   const organizer = await supabase
@@ -59,15 +86,11 @@ export async function resolveSmartRedirect(userId: string): Promise<string> {
     .from("user_roles")
     .select("id")
     .eq("user_id", userId)
-    .eq("role", "association_admin" as "admin" | "coach" | "organizer")
+    .eq("role", "admin")
     .limit(1)
     .maybeSingle();
   if (associationAdmin.error) return "/account";
-  if (associationAdmin.data) return "/association";
-
-  const isCoachContext =
-    authResult.data.user?.id === userId && authResult.data.user.user_metadata?.["role_context"] === "coach";
-  return isCoachContext ? "/coach" : "/account";
+  return associationAdmin.data ? "/association" : "/account";
 }
 
 export function authCallbackUrl(origin: string): string {

@@ -63,9 +63,22 @@ export type AppPath =
   | "/account";
 
 export type RoleId =
-  "player" | "parent" | "ssb" | "coach" | "referee" | "organizer" | "scout" | "association";
+  | "player"
+  | "parent"
+  | "ssb"
+  | "coach"
+  | "referee"
+  | "organizer"
+  | "scout"
+  | "apssi_officer"
+  | "association";
 
-export type NavTab = { to: AppPath; label: string; icon: LucideIcon };
+export type NavTab = {
+  to: AppPath;
+  label: string;
+  icon: LucideIcon;
+  search?: { section: "chapters" | "kta" | "coaches" | "discipline" | "officials" };
+};
 
 export type Role = {
   id: RoleId;
@@ -203,19 +216,33 @@ export const roles: Role[] = [
     ],
   },
   {
-    id: "association",
-    label: "Asosiasi",
-    person: "Askot PSSI Makassar",
-    initials: "AK",
-    icon: Landmark,
-    desc: "Data agregat wilayah & kompetisi.",
-    product: "Intelligence",
-    owns: ["/association", "/association/verification", "/apssi"],
+    id: "apssi_officer",
+    label: "Pengurus APSSI",
+    person: "Pengurus Wilayah APSSI",
+    initials: "AP",
+    icon: Network,
+    desc: "Tata kelola kepengurusan, verifikasi KTA wilayah & direktori pelatih.",
+    product: "Organisasi APSSI",
+    owns: ["/apssi"],
     tabs: [
-      { to: "/association/verification", label: "Verifikasi Legalitas", icon: BadgeCheck },
-      { to: "/apssi", label: "Portal APSSI", icon: Network },
-      { to: "/association", label: "Ringkasan", icon: Landmark },
-      { to: "/tournament", label: "Kompetisi", icon: Trophy },
+      { to: "/apssi", search: { section: "chapters" }, label: "Beranda Organisasi", icon: Home },
+      { to: "/apssi", search: { section: "kta" }, label: "Verifikasi Wilayah", icon: ShieldCheck },
+      { to: "/apssi", search: { section: "coaches" }, label: "Direktori Pelatih", icon: Users },
+      { to: "/apssi", search: { section: "discipline" }, label: "Komdis Wilayah", icon: Shield },
+    ],
+  },
+  {
+    id: "association",
+    label: "Asosiasi Sepak Bola",
+    person: "Asosiasi PSSI",
+    initials: "PS",
+    icon: Landmark,
+    desc: "Verifikasi legalitas klub dan regulasi kompetisi.",
+    product: "Regulator PSSI",
+    owns: ["/association", "/association/verification"],
+    tabs: [
+      { to: "/association/verification", label: "Verifikasi Legalitas Klub", icon: BadgeCheck },
+      { to: "/association", label: "Regulasi Kompetisi & Wasit", icon: Landmark },
     ],
   },
 ];
@@ -230,9 +257,13 @@ const matches = (pathname: string, to: string) =>
   to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
 
 /** The tab whose path is the longest match for the current pathname. */
-export function activeTab(tabs: NavTab[], pathname: string) {
-  return tabs.filter((t) => matches(pathname, t.to)).sort((a, b) => b.to.length - a.to.length)[0]
-    ?.to;
+export function activeTab(tabs: NavTab[], pathname: string, section?: string) {
+  const matching = tabs.filter((tab) => matches(pathname, tab.to));
+  const sectionTabs = matching.filter((tab) => tab.search?.section);
+  if (sectionTabs.length) {
+    return sectionTabs.find((tab) => tab.search?.section === section) ?? sectionTabs[0];
+  }
+  return matching.sort((a, b) => b.to.length - a.to.length)[0];
 }
 
 /** Most specific role that owns this path (e.g. /ssb/finance → ssb). */
@@ -248,8 +279,8 @@ export function ownerOf(pathname: string): RoleId | undefined {
 }
 
 /** Role to use after a navigation: keep the current role if it has a tab for the path. */
-export function resolveRole(current: RoleId, pathname: string): RoleId {
-  if (activeTab(roleById(current).tabs, pathname)) return current;
+export function resolveRole(current: RoleId, pathname: string, section?: string): RoleId {
+  if (activeTab(roleById(current).tabs, pathname, section)) return current;
   return ownerOf(pathname) ?? current;
 }
 
@@ -260,7 +291,9 @@ type Ctx = { role: Role; setRole: (id: RoleId) => void };
 const RoleContext = createContext<Ctx | null>(null);
 
 export function RoleProvider({ children }: { children: ReactNode }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const location = useRouterState({ select: (s) => s.location });
+  const pathname = location.pathname;
+  const section = typeof location.search["section"] === "string" ? location.search["section"] : undefined;
   // Derived from the URL only, so server and client render the same first frame.
   const [roleId, setRoleId] = useState<RoleId>(() => ownerOf(pathname) ?? DEFAULT_ROLE);
 
@@ -268,13 +301,13 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const saved = window.localStorage.getItem(STORAGE_KEY) as RoleId | null;
     if (saved && roles.some((r) => r.id === saved))
-      setRoleId((cur) => resolveRole(saved, pathname) ?? cur);
+      setRoleId((cur) => resolveRole(saved, pathname, section) ?? cur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    setRoleId((cur) => resolveRole(cur, pathname));
-  }, [pathname]);
+    setRoleId((cur) => resolveRole(cur, pathname, section));
+  }, [pathname, section]);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, roleId);

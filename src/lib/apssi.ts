@@ -184,7 +184,66 @@ export const southSulawesiApssiChapters = [
   },
 ] as const;
 
-export type ApssiChapterLevel = "provinsi" | "kab_kota";
+export type ApssiChapterLevel = "pusat" | "provinsi" | "kab_kota" | "korwil" | "komisariat";
+
+export type ApssiOfficial = {
+  id: string;
+  user_id: string;
+  chapter_id: string;
+  position: string;
+  sk_number: string;
+  sk_document_url?: string | null;
+  tenure_start: string;
+  tenure_end: string;
+  status: "active" | "demisioner" | "revoked";
+  official_name?: string;
+  chapter?: { id: string; name: string; level: string; city_regency: string };
+};
+
+export type ApssiOfficerContext = {
+  chapter_id: string | null;
+  chapter_name: string | null;
+  chapter_level: string | null;
+  position: string | null;
+  sk_number: string | null;
+  is_admin: boolean;
+};
+
+export async function fetchCurrentOfficerContext(): Promise<ApssiOfficerContext | null> {
+  const { data, error } = await supabase.rpc("get_current_apssi_officer_context");
+  if (error) throw error;
+  return (data as ApssiOfficerContext | null) ?? null;
+}
+
+export async function fetchChapterOfficials(chapterId: string): Promise<ApssiOfficial[]> {
+  const [{ data: officials, error }, chapters] = await Promise.all([
+    supabase
+      .from("apssi_officials")
+      .select("id, user_id, chapter_id, position, sk_number, sk_document_url, tenure_start, tenure_end, status")
+      .eq("chapter_id", chapterId)
+      .in("status", ["active", "demisioner"])
+      .order("tenure_start", { ascending: false }),
+    fetchApssiChapters(),
+  ]);
+  if (error) throw error;
+  const userIds = [...new Set((officials ?? []).map((official) => official.user_id))];
+  const { data: users, error: usersError } = userIds.length
+    ? await appSupabase.from("profiles").select("id, display_name").in("id", userIds)
+    : { data: [], error: null };
+  if (usersError) throw usersError;
+  return (officials ?? []).map((official) => {
+    const chapter = chapters.find((item) => item.id === official.chapter_id);
+    const user = users?.find((profile) => profile.id === official.user_id);
+    return {
+      ...official,
+      status: official.status as ApssiOfficial["status"],
+      ...(user?.display_name ? { official_name: user.display_name } : {}),
+      ...(chapter
+        ? { chapter: { id: chapter.id, name: chapter.name, level: chapter.level, city_regency: chapter.city_regency } }
+        : {}),
+    };
+  });
+}
 
 export async function fetchApssiChapters(level?: ApssiChapterLevel) {
   let query = supabase
@@ -217,6 +276,9 @@ export type CoachApssiProfile = {
   id_card_url?: string | null;
   license_doc_url?: string | null;
   phone_contact?: string | null;
+  dpc_reviewed_by?: string | null;
+  dpc_reviewed_at?: string | null;
+  dpc_notes?: string | null;
   created_at?: string;
   license_level: string | null;
   license_status: string | null;
@@ -459,15 +521,17 @@ export async function submitCoachKtaApplication(input: CoachKtaApplicationInput)
   return data as unknown as { success: boolean; profile_id: string };
 }
 
-export async function reviewCoachKtaApplication(
+export async function reviewCoachKtaTiered(
   profileId: string,
-  decision: "approved" | "rejected",
-  reason?: string,
+  stage: "dpc" | "dpd",
+  decision: "recommend" | "reject" | "approve",
+  notes?: string,
 ) {
   const { data, error } = await supabase.rpc("review_coach_kta_application", {
     _profile_id: profileId,
+    _stage: stage,
     _decision: decision,
-    ...(reason === undefined ? {} : { _rejection_reason: reason }),
+    _notes: notes ?? null,
   });
   if (error) throw error;
   return data as unknown as Record<string, unknown>;
@@ -482,8 +546,8 @@ export async function verifyCoachKtaByToken(token: string) {
 export async function fetchPendingKtaApplications(): Promise<CoachApssiProfile[]> {
   const { data, error } = await supabase
     .from("coach_apssi_profiles")
-    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, created_at")
-    .in("registration_status", ["pending", "registered", "rejected"])
+    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, dpc_reviewed_by, dpc_reviewed_at, dpc_notes, created_at")
+    .in("registration_status", ["pending", "verified_dpc", "registered", "rejected"])
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data as unknown as CoachApssiProfile[];

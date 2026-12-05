@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, BadgeCheck, Network } from "lucide-react";
+import { ArrowUpRight, BadgeCheck } from "lucide-react";
 import { PageHeader, Panel, SectionTitle, Stat, buttonVariants } from "@/components/kit";
 import {
   fetchRefereeLicenseQueue,
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/association")({
       { title: "Ringkasan Operasional Asosiasi · BolaID" },
       {
         name: "description",
-        content: "Status antrean verifikasi dan tautan ke direktori APSSI.",
+        content: "Status antrean verifikasi legalitas klub dan regulasi kompetisi.",
       },
       { property: "og:title", content: "Operasional Asosiasi · BolaID" },
       { property: "og:type", content: "website" },
@@ -75,10 +75,6 @@ function AssociationPage() {
             className={cn(buttonVariants({ variant: "outline" }))}
           >
             <BadgeCheck className="h-4 w-4" /> Verifikasi Legalitas & Lisensi
-            <ArrowUpRight className="h-4 w-4" />
-          </Link>
-          <Link to="/apssi" className={cn(buttonVariants({ variant: "outline" }))}>
-            <Network className="h-4 w-4" /> Direktori APSSI · 25 Kabupaten/Kota
             <ArrowUpRight className="h-4 w-4" />
           </Link>
         </div>
