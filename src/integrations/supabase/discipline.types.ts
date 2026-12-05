@@ -160,6 +160,14 @@ type AddedTables = {
       issued_at: string | null;
       valid_until: string | null;
       rejection_reason: string | null;
+      nik: string | null;
+      birth_date: string | null;
+      birth_place: string | null;
+      gender: string | null;
+      photo_url: string | null;
+      id_card_url: string | null;
+      license_doc_url: string | null;
+      phone_contact: string;
       created_at: string;
       updated_at: string;
     },
@@ -174,6 +182,14 @@ type AddedTables = {
       issued_at?: string | null;
       valid_until?: string | null;
       rejection_reason?: string | null;
+      nik?: string | null;
+      birth_date?: string | null;
+      birth_place?: string | null;
+      gender?: string | null;
+      photo_url?: string | null;
+      id_card_url?: string | null;
+      license_doc_url?: string | null;
+      phone_contact?: string;
       created_at?: string;
       updated_at?: string;
     },
@@ -188,8 +204,63 @@ type AddedTables = {
       issued_at?: string | null;
       valid_until?: string | null;
       rejection_reason?: string | null;
+      nik?: string | null;
+      birth_date?: string | null;
+      birth_place?: string | null;
+      gender?: string | null;
+      photo_url?: string | null;
+      id_card_url?: string | null;
+      license_doc_url?: string | null;
+      phone_contact?: string;
       created_at?: string;
       updated_at?: string;
+    }
+  >;
+  coach_licenses: Table<
+    {
+      id: string;
+      coach_user_id: string;
+      coach_name: string;
+      club_id: string | null;
+      license_level: string;
+      license_number: string;
+      issued_year: number;
+      expiry_date: string | null;
+      status: string;
+      verified_at: string | null;
+      verified_by: string | null;
+      rejection_reason: string | null;
+      created_at: string;
+    },
+    {
+      id?: string;
+      coach_user_id: string;
+      coach_name: string;
+      club_id?: string | null;
+      license_level: string;
+      license_number: string;
+      issued_year: number;
+      expiry_date?: string | null;
+      status?: string;
+      verified_at?: string | null;
+      verified_by?: string | null;
+      rejection_reason?: string | null;
+      created_at?: string;
+    },
+    {
+      id?: string;
+      coach_user_id?: string;
+      coach_name?: string;
+      club_id?: string | null;
+      license_level?: string;
+      license_number?: string;
+      issued_year?: number;
+      expiry_date?: string | null;
+      status?: string;
+      verified_at?: string | null;
+      verified_by?: string | null;
+      rejection_reason?: string | null;
+      created_at?: string;
     }
   >;
   disciplinary_sanctions: Table<
@@ -341,7 +412,18 @@ type AddedTables = {
 
 type AddedFunctions = {
   submit_coach_kta_application: {
-    Args: { _chapter_id: string; _full_name: string };
+    Args: {
+      _chapter_id: string;
+      _full_name: string;
+      _nik?: string | null;
+      _birth_date?: string | null;
+      _birth_place?: string | null;
+      _gender?: string | null;
+      _photo_url?: string | null;
+      _id_card_url?: string | null;
+      _phone_contact?: string | null;
+      _license_doc_url?: string | null;
+    };
     Returns: { success: boolean; profile_id: string };
   };
   review_coach_kta_application: {

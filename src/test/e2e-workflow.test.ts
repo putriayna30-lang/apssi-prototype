@@ -429,9 +429,23 @@ workflowDescribe("staging database E2E workflows (real PostgreSQL, rollback fixt
       );
 
       const applicationRows = await asAuthenticated(tx, coach.id, () =>
-        tx.unsafe("SELECT public.submit_coach_kta_application($1, 'Coach E2E') AS result", [
-          chapterId,
-        ]),
+        tx.unsafe(
+          `SELECT public.submit_coach_kta_application(
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+          ) AS result`,
+          [
+            chapterId,
+            "Coach E2E",
+            "1234567890123456",
+            "1985-04-12",
+            "Makassar",
+            "male",
+            `${coach.id}/photo/e2e.jpg`,
+            `${coach.id}/identity/e2e.pdf`,
+            "+6281234567890",
+            null,
+          ],
+        ),
       );
       const application = jsonObject(applicationRows[0]?.result);
       expect(application.success).toBe(true);
@@ -445,6 +459,8 @@ workflowDescribe("staging database E2E workflows (real PostgreSQL, rollback fixt
       const reviewed = jsonObject(reviewRows[0]?.result);
       expect(reviewed.registration_status).toBe("registered");
       expect(reviewed.verification_token).toMatch(/^BOLAID:KTA:/);
+      const coachRoleRows = await tx.unsafe("SELECT public.is_coach($1) AS is_coach", [coach.id]);
+      expect(coachRoleRows[0]?.is_coach).toBe(true);
 
       const verificationRows = await asAnon(tx, () =>
         tx.unsafe("SELECT public.verify_coach_kta($1) AS result", [reviewed.verification_token]),

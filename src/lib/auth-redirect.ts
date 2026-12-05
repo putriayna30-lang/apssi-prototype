@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
 
 export function isSafeAuthRedirect(value: unknown): value is string {
   return (
@@ -15,7 +15,8 @@ export function safeAuthRedirect(value: unknown): string {
 }
 
 export async function resolveSmartRedirect(userId: string): Promise<string> {
-  const [coach, club, parent, referee] = await Promise.all([
+  const [authResult, coach, club, parent, referee] = await Promise.all([
+    supabase.auth.getUser(),
     supabase
       .from("coach_apssi_profiles")
       .select("id")
@@ -58,11 +59,15 @@ export async function resolveSmartRedirect(userId: string): Promise<string> {
     .from("user_roles")
     .select("id")
     .eq("user_id", userId)
-    .eq("role", "association_admin")
+    .eq("role", "association_admin" as "admin" | "coach" | "organizer")
     .limit(1)
     .maybeSingle();
   if (associationAdmin.error) return "/account";
-  return associationAdmin.data ? "/association" : "/account";
+  if (associationAdmin.data) return "/association";
+
+  const isCoachContext =
+    authResult.data.user?.id === userId && authResult.data.user.user_metadata?.["role_context"] === "coach";
+  return isCoachContext ? "/coach" : "/account";
 }
 
 export function authCallbackUrl(origin: string): string {

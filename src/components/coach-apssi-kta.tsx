@@ -6,8 +6,11 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   fetchApssiChapters,
   fetchCoachApssiProfiles,
+  fetchOwnCoachKtaApplication,
   submitCoachKtaApplication,
+  uploadCoachDocument,
 } from "@/lib/apssi";
+import { validateCoachKtaIdentity } from "@/lib/coach-lifecycle";
 import { sampleApssiKta, toApssiKta } from "@/lib/apssi-kta";
 import { ApssiKtaCard } from "@/components/apssi-kta-card";
 import { Btn, Pill } from "@/components/kit";
@@ -18,7 +21,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 
 export function CoachApssiKta() {
@@ -28,6 +30,14 @@ export function CoachApssiKta() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [fullName, setFullName] = useState("");
   const [chapterId, setChapterId] = useState("");
+  const [nik, setNik] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [birthPlace, setBirthPlace] = useState("");
+  const [gender, setGender] = useState<"" | "male" | "female">("");
+  const [phoneContact, setPhoneContact] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [idCardFile, setIdCardFile] = useState<File | null>(null);
+  const [licenseFile, setLicenseFile] = useState<File | null>(null);
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -35,6 +45,7 @@ export function CoachApssiKta() {
       setAccountName(String(session?.user.user_metadata?.["full_name"] ?? session?.user.email ?? ""));
     });
     void supabase.auth.getUser().then(({ data }) => {
+      setUserId(data.user?.id ?? null);
       setAccountName(String(data.user?.user_metadata?.["full_name"] ?? data.user?.email ?? ""));
     });
     return () => data.subscription.unsubscribe();
@@ -44,8 +55,13 @@ export function CoachApssiKta() {
     queryKey: ["coach-own-apssi-kta", userId],
     enabled: typeof userId === "string",
     queryFn: async () => {
-      const [profiles, chapters] = await Promise.all([fetchCoachApssiProfiles(), fetchApssiChapters("kab_kota")]);
-      const own = profiles.find((profile) => profile.coach_user_id === userId);
+      const [profiles, chapters, privateProfile] = await Promise.all([
+        fetchCoachApssiProfiles(),
+        fetchApssiChapters("kab_kota"),
+        fetchOwnCoachKtaApplication(userId!),
+      ]);
+      const ownListProfile = profiles.find((profile) => profile.coach_user_id === userId);
+      const own = ownListProfile ? { ...ownListProfile, ...privateProfile } : privateProfile;
       return {
         profile: own ?? null,
         chapters,
@@ -57,7 +73,26 @@ export function CoachApssiKta() {
   });
 
   const submitMutation = useMutation({
-    mutationFn: () => submitCoachKtaApplication(chapterId, fullName),
+    mutationFn: async () => {
+      if (!userId) throw new Error("Sesi akun tidak ditemukan. Silakan masuk kembali.");
+      const [photoUrl, idCardUrl, licenseDocUrl] = await Promise.all([
+        photoFile ? uploadCoachDocument(userId, "photo", photoFile) : Promise.resolve(query.data?.profile?.photo_url ?? ""),
+        idCardFile ? uploadCoachDocument(userId, "identity", idCardFile) : Promise.resolve(query.data?.profile?.id_card_url ?? ""),
+        licenseFile ? uploadCoachDocument(userId, "license", licenseFile) : Promise.resolve(query.data?.profile?.license_doc_url ?? null),
+      ]);
+      return submitCoachKtaApplication({
+        chapterId,
+        fullName: fullName.trim(),
+        nik: nik.trim(),
+        birthDate,
+        birthPlace: birthPlace.trim(),
+        gender: gender as "male" | "female",
+        photoUrl,
+        idCardUrl,
+        phoneContact: phoneContact.trim(),
+        licenseDocUrl,
+      });
+    },
     onSuccess: async () => {
       toast.success("Pengajuan KTA diterima untuk peninjauan.");
       setDialogOpen(false);
@@ -69,13 +104,34 @@ export function CoachApssiKta() {
   const openApplication = () => {
     setFullName(accountName);
     setChapterId(query.data?.profile?.chapter_id ?? "");
+    setNik(query.data?.profile?.nik ?? "");
+    setBirthDate(query.data?.profile?.birth_date ?? "");
+    setBirthPlace(query.data?.profile?.birth_place ?? "");
+    setGender((query.data?.profile?.gender as "male" | "female" | null) ?? "");
+    setPhoneContact(query.data?.profile?.phone_contact ?? "");
+    setPhotoFile(null);
+    setIdCardFile(null);
+    setLicenseFile(null);
     setDialogOpen(true);
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!chapterId || !fullName.trim()) {
-      toast.error("Lengkapi nama dan wilayah APSSI.");
+    if (!chapterId || !fullName.trim() || !birthPlace.trim() || !gender || !phoneContact.trim()) {
+      toast.error("Lengkapi nama, wilayah, tempat lahir, jenis kelamin, dan WhatsApp.");
+      return;
+    }
+    const identityError = validateCoachKtaIdentity({ nik, birthDate });
+    if (identityError) {
+      toast.error(identityError);
+      return;
+    }
+    if (!photoFile && !query.data?.profile?.photo_url) {
+      toast.error("Pas foto resmi wajib diunggah.");
+      return;
+    }
+    if (!idCardFile && !query.data?.profile?.id_card_url) {
+      toast.error("Scan identitas wajib diunggah.");
       return;
     }
     submitMutation.mutate();
@@ -104,7 +160,7 @@ export function CoachApssiKta() {
       ) : userId === null ? (
         <div className="py-5">
           <ApssiKtaCard details={sampleApssiKta} />
-          <Link to="/auth" search={{ redirect: "/coach" }} className="mt-3 inline-block text-sm font-semibold text-primary underline underline-offset-4">
+          <Link to="/auth" search={{ redirect: "/coach", mode: undefined, recovery: false }} className="mt-3 inline-block text-sm font-semibold text-primary underline underline-offset-4">
             Masuk untuk mengajukan KTA Anda
           </Link>
         </div>
@@ -131,7 +187,6 @@ export function CoachApssiKta() {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogTrigger asChild><span /></DialogTrigger>
         <DialogContent>
           <form onSubmit={submit}>
             <DialogHeader>
@@ -147,6 +202,39 @@ export function CoachApssiKta() {
                   <option value="">Pilih kabupaten/kota</option>
                   {query.data?.chapters.map((chapter) => <option key={chapter.id} value={chapter.id}>{chapter.name}</option>)}
                 </select>
+              </label>
+              <label className="block text-sm font-medium">NIK
+                <input inputMode="numeric" autoComplete="off" pattern="[0-9]{16}" maxLength={16} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3" value={nik} onChange={(event) => setNik(event.target.value.replace(/\D/g, "").slice(0, 16))} required />
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-medium">Tempat lahir
+                  <input maxLength={100} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3" value={birthPlace} onChange={(event) => setBirthPlace(event.target.value)} required />
+                </label>
+                <label className="block text-sm font-medium">Tanggal lahir
+                  <input type="date" max={new Date().toISOString().slice(0, 10)} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} required />
+                </label>
+              </div>
+              <label className="block text-sm font-medium">Jenis kelamin
+                <select className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3" value={gender} onChange={(event) => setGender(event.target.value as "" | "male" | "female")} required>
+                  <option value="">Pilih jenis kelamin</option>
+                  <option value="male">Laki-laki</option>
+                  <option value="female">Perempuan</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium">Nomor WhatsApp
+                <input type="tel" autoComplete="tel" maxLength={24} className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3" value={phoneContact} onChange={(event) => setPhoneContact(event.target.value)} required />
+              </label>
+              <label className="block text-sm font-medium">Pas foto resmi
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2" onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)} />
+                <span className="mt-1 block text-xs text-muted-foreground">JPG, PNG, atau WebP, maksimal 10 MB. {photoFile?.name ?? (profile?.photo_url ? "Berkas tersimpan akan dipakai kembali." : "Wajib diisi.")}</span>
+              </label>
+              <label className="block text-sm font-medium">Scan KTP / identitas
+                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2" onChange={(event) => setIdCardFile(event.target.files?.[0] ?? null)} />
+                <span className="mt-1 block text-xs text-muted-foreground">Gambar atau PDF, maksimal 10 MB. {idCardFile?.name ?? (profile?.id_card_url ? "Berkas tersimpan akan dipakai kembali." : "Wajib diisi.")}</span>
+              </label>
+              <label className="block text-sm font-medium">Sertifikat lisensi
+                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2" onChange={(event) => setLicenseFile(event.target.files?.[0] ?? null)} />
+                <span className="mt-1 block text-xs text-muted-foreground">Opsional, gambar atau PDF maksimal 10 MB. {licenseFile?.name ?? ""}</span>
               </label>
               <div className="rounded-md border border-border p-3">
                 <p className="text-xs font-semibold text-muted-foreground">LISENSI KEPELATIHAN</p>

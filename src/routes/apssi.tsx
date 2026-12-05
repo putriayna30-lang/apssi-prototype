@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Building2, MapPinned, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
@@ -20,6 +20,7 @@ import { dispatchNotification } from "@/lib/notifications.service";
 import {
   fetchApssiChapters,
   fetchCoachApssiProfiles,
+  fetchPendingKtaApplications,
   reviewCoachKtaApplication,
   filterApssiChapters,
   filterCoachApssiProfiles,
@@ -258,10 +259,7 @@ function ApssiPortal() {
       {tab === "kta" && (
         <KtaVerificationPanel
           admin={admin}
-          profiles={profiles}
           chapters={chapters}
-          loading={profilesQ.isLoading}
-          failed={profilesQ.isError}
         />
       )}
 
@@ -280,22 +278,21 @@ function ApssiPortal() {
 
 function KtaVerificationPanel({
   admin,
-  profiles,
   chapters,
-  loading,
-  failed,
 }: {
   admin: boolean;
-  profiles: CoachApssiProfile[];
   chapters: ReadonlyArray<{ id?: string; code: string; name: string; level: string }>;
-  loading: boolean;
-  failed: boolean;
 }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<"pending" | "registered" | "rejected">("pending");
   const [selected, setSelected] = useState<CoachApssiProfile | null>(null);
   const [action, setAction] = useState<"approved" | "rejected" | null>(null);
   const [reason, setReason] = useState("");
+  const applicationsQ = useQuery({
+    queryKey: ["apssi-kta-applications"],
+    queryFn: fetchPendingKtaApplications,
+    enabled: admin,
+  });
 
   const review = useMutation({
     mutationFn: () => {
@@ -321,11 +318,12 @@ function KtaVerificationPanel({
       setAction(null);
       setReason("");
       await queryClient.invalidateQueries({ queryKey: ["apssi-coach-profiles"] });
+      await queryClient.invalidateQueries({ queryKey: ["apssi-kta-applications"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
 
-  const visible = profiles.filter((profile) => profile.registration_status === status);
+  const visible = (applicationsQ.data ?? []).filter((profile) => profile.registration_status === status);
 
   return (
     <section className="pt-5" role="tabpanel" aria-label="Verifikasi KTA">
@@ -341,9 +339,9 @@ function KtaVerificationPanel({
               </Btn>
             ))}
           </div>
-          {loading ? (
+          {applicationsQ.isLoading ? (
             <p className="py-8 text-sm text-muted-foreground">Memuat antrean…</p>
-          ) : failed ? (
+          ) : applicationsQ.isError ? (
             <p className="py-8 text-sm text-destructive">Antrean tidak dapat dimuat.</p>
           ) : visible.length === 0 ? (
             <Panel className="py-8 text-center text-sm text-muted-foreground">Tidak ada pengajuan pada status ini.</Panel>
@@ -365,7 +363,16 @@ function KtaVerificationPanel({
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                       <div><dt className="text-xs text-muted-foreground">Lisensi</dt><dd className="mt-1 font-semibold">{profile.license_level?.replaceAll("_", " ") ?? "Belum tercatat"}</dd></div>
                       <div><dt className="text-xs text-muted-foreground">Tanggal pengajuan</dt><dd className="mt-1 font-semibold">{profile.created_at ? new Date(profile.created_at).toLocaleDateString("id-ID") : "-"}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">NIK</dt><dd className="mt-1 font-semibold">{profile.nik || "Belum diisi"}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Tempat / tanggal lahir</dt><dd className="mt-1 font-semibold">{[profile.birth_place, profile.birth_date ? new Date(`${profile.birth_date}T00:00:00`).toLocaleDateString("id-ID") : null].filter(Boolean).join(", ") || "Belum diisi"}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Jenis kelamin</dt><dd className="mt-1 font-semibold">{profile.gender === "male" ? "Laki-laki" : profile.gender === "female" ? "Perempuan" : "Belum diisi"}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">WhatsApp</dt><dd className="mt-1 font-semibold">{profile.phone_contact || "Belum diisi"}</dd></div>
                     </dl>
+                    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <CoachDocumentPreview path={profile.photo_url} label="Pas foto" image />
+                      <CoachDocumentPreview path={profile.id_card_url} label="Identitas" />
+                      <CoachDocumentPreview path={profile.license_doc_url} label="Sertifikat lisensi" />
+                    </div>
                     {profile.registration_status === "pending" && (
                       <div className="mt-4 flex gap-2">
                         <Btn size="sm" onClick={() => { setSelected(profile); setAction("approved"); }}>Setujui</Btn>
@@ -403,6 +410,42 @@ function KtaVerificationPanel({
         </DialogContent>
       </Dialog>
     </section>
+  );
+}
+
+function CoachDocumentPreview({
+  path,
+  label,
+  image = false,
+}: {
+  path: string | null | undefined;
+  label: string;
+  image?: boolean;
+}) {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setSignedUrl(null);
+    if (!path) return () => { active = false; };
+
+    void supabase.storage.from("coach-documents").createSignedUrl(path, 300).then(({ data, error }) => {
+      if (active && !error) setSignedUrl(data.signedUrl);
+    });
+    return () => { active = false; };
+  }, [path]);
+
+  return (
+    <div className="min-w-0 rounded-md border border-border p-2">
+      <p className="mb-2 text-xs font-medium text-muted-foreground">{label}</p>
+      {signedUrl ? (
+        <a href={signedUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline underline-offset-4">
+          {image ? <img src={signedUrl} alt={`Pratinjau ${label.toLowerCase()}`} className="h-28 w-full rounded object-cover" /> : `Buka ${label.toLowerCase()}`}
+        </a>
+      ) : (
+        <span className="text-xs text-muted-foreground">{path ? "Memuat dokumen…" : "Tidak diunggah"}</span>
+      )}
+    </div>
   );
 }
 

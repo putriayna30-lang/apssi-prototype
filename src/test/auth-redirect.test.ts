@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rows: new Map<string, unknown>() }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rows: new Map<string, unknown>(), user: null as null | { id: string; user_metadata?: Record<string, unknown> } }));
 
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    from: mocks.from,
+    auth: { getUser: vi.fn(async () => ({ data: { user: mocks.user }, error: null })) },
+  },
+}));
 
 import { authCallbackUrl, isSafeAuthRedirect, resolveSmartRedirect, safeAuthRedirect } from "@/lib/auth-redirect";
 
 beforeEach(() => {
   mocks.rows.clear();
+  mocks.user = null;
   mocks.from.mockImplementation((table: string) => {
     let roleFilter: string | undefined;
     const query = {
@@ -75,5 +81,10 @@ describe("auth callback redirects", () => {
 
     mocks.rows.clear();
     await expect(resolveSmartRedirect("user-1")).resolves.toBe("/account");
+  });
+
+  it("routes new coach-context signups to the coach dashboard without a profile", async () => {
+    mocks.user = { id: "user-1", user_metadata: { role_context: "coach" } };
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/coach");
   });
 });

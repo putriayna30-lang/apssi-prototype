@@ -1,5 +1,10 @@
 import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
 import { supabase as appSupabase } from "@/integrations/supabase/client";
+import {
+  buildCoachLicenseSubmission,
+  VERIFIED_COACH_LICENSE_STATUS,
+  type CoachLicenseSubmissionInput,
+} from "@/lib/coach-lifecycle";
 
 export const southSulawesiApssiChapters = [
   {
@@ -204,6 +209,14 @@ export type CoachApssiProfile = {
   issued_at?: string | null;
   valid_until?: string | null;
   rejection_reason?: string | null;
+  nik?: string | null;
+  birth_date?: string | null;
+  birth_place?: string | null;
+  gender?: string | null;
+  photo_url?: string | null;
+  id_card_url?: string | null;
+  license_doc_url?: string | null;
+  phone_contact?: string | null;
   created_at?: string;
   license_level: string | null;
   license_status: string | null;
@@ -416,10 +429,31 @@ export function filterCoachApssiProfiles<T extends CoachApssiProfile>(
   });
 }
 
-export async function submitCoachKtaApplication(chapterId: string, fullName: string) {
+export type CoachKtaApplicationInput = {
+  chapterId: string;
+  fullName: string;
+  nik: string;
+  birthDate: string;
+  birthPlace: string;
+  gender: "male" | "female";
+  photoUrl: string;
+  idCardUrl: string;
+  phoneContact: string;
+  licenseDocUrl?: string | null;
+};
+
+export async function submitCoachKtaApplication(input: CoachKtaApplicationInput) {
   const { data, error } = await supabase.rpc("submit_coach_kta_application", {
-    _chapter_id: chapterId,
-    _full_name: fullName,
+    _chapter_id: input.chapterId,
+    _full_name: input.fullName,
+    _nik: input.nik,
+    _birth_date: input.birthDate,
+    _birth_place: input.birthPlace,
+    _gender: input.gender,
+    _photo_url: input.photoUrl,
+    _id_card_url: input.idCardUrl,
+    _phone_contact: input.phoneContact,
+    _license_doc_url: input.licenseDocUrl ?? null,
   });
   if (error) throw error;
   return data as unknown as { success: boolean; profile_id: string };
@@ -448,11 +482,23 @@ export async function verifyCoachKtaByToken(token: string) {
 export async function fetchPendingKtaApplications(): Promise<CoachApssiProfile[]> {
   const { data, error } = await supabase
     .from("coach_apssi_profiles")
-    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, created_at")
+    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, created_at")
     .in("registration_status", ["pending", "registered", "rejected"])
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data as unknown as CoachApssiProfile[];
+}
+
+export async function fetchOwnCoachKtaApplication(coachUserId: string): Promise<CoachApssiProfile | null> {
+  const { data, error } = await supabase
+    .from("coach_apssi_profiles")
+    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, created_at")
+    .eq("coach_user_id", coachUserId)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data as unknown as CoachApssiProfile | null;
 }
 
 export async function fetchCoachApssiProfiles(): Promise<CoachApssiProfile[]> {
@@ -468,6 +514,7 @@ export async function fetchCoachApssiProfiles(): Promise<CoachApssiProfile[]> {
     .from("coach_licenses")
     .select("coach_user_id, license_level, status, created_at")
     .in("coach_user_id", coachIds)
+    .eq("status", VERIFIED_COACH_LICENSE_STATUS)
     .order("created_at", { ascending: false });
   if (licenseError) throw licenseError;
 
@@ -483,7 +530,36 @@ export async function fetchCoachApssiProfiles(): Promise<CoachApssiProfile[]> {
     return {
       ...profile,
       license_level: license?.license_level ?? null,
-      license_status: license?.status ?? null,
+      license_status: license ? VERIFIED_COACH_LICENSE_STATUS : null,
     };
   });
+}
+
+export async function uploadCoachDocument(
+  coachUserId: string,
+  category: "photo" | "identity" | "license",
+  file: File,
+) {
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+  if (!allowedTypes.includes(file.type) || file.size > 10 * 1024 * 1024) {
+    throw new Error("Gunakan JPG, PNG, WebP, atau PDF maksimal 10 MB.");
+  }
+  if (category === "photo" && file.type === "application/pdf") {
+    throw new Error("Pas foto harus berupa JPG, PNG, atau WebP.");
+  }
+
+  const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "file";
+  const path = `${coachUserId}/${category}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await appSupabase.storage.from("coach-documents").upload(path, file, {
+    contentType: file.type,
+    upsert: false,
+  });
+  if (error) throw error;
+  return path;
+}
+
+export async function submitCoachLicense(input: CoachLicenseSubmissionInput) {
+  const submission = buildCoachLicenseSubmission(input);
+  const { error } = await supabase.from("coach_licenses").insert(submission);
+  if (error) throw error;
 }

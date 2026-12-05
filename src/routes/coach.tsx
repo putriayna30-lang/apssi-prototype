@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 import { CoachApssiKta } from "@/components/coach-apssi-kta";
 import { CoachJobMarket } from "@/components/coach-job-market";
 import { CoachCvEditor } from "@/components/coach-cv-editor";
-import { supabase } from "@/integrations/supabase/client";
+import { CoachLicenseDialog } from "@/components/coach-license-dialog";
+import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
 
 export const Route = createFileRoute("/coach")({
   head: () => ({
@@ -75,7 +76,7 @@ function CoachPage() {
             .from("coach_licenses")
             .select("license_level, license_number, expiry_date, issued_year")
             .eq("coach_user_id", user.id)
-            .eq("status", "approved")
+            .eq("status", "verified")
             .order("issued_year", { ascending: false }),
           supabase.from("user_roles").select("role").eq("user_id", user.id),
         ]);
@@ -236,6 +237,11 @@ function CoachPage() {
       </PageHeader>
 
       <CoachApssiKta />
+      {dashboard && (
+        <div className="my-4 flex justify-end">
+          <CoachLicenseDialog coachUserId={dashboard.user.id} coachName={coachName} />
+        </div>
+      )}
       {dashboard && <CoachCvEditor coachUserId={dashboard.user.id} />}
       <CoachJobMarket />
 
@@ -258,7 +264,7 @@ function CoachPage() {
           </p>
           <Link
             to="/auth"
-            search={{ redirect: "/coach" }}
+            search={{ redirect: "/coach", mode: undefined, recovery: false }}
             className={cn(buttonVariants({ variant: "signal" }), "mt-4")}
           >
             Masuk ke akun
