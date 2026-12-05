@@ -45,6 +45,8 @@ type TrainingSession = {
   title: string;
   starts_at: string;
   venue: string;
+  session_plan_id: string | null;
+  session_plan: { id: string; title: string; training_objective: string; total_duration_minutes: number; phases: Array<{ type: string; title: string; duration_minutes: number }> } | null;
 };
 
 type Player = { id: string; full_name: string; football_id: string; category: string };
@@ -96,7 +98,7 @@ function ClubTraining({ memberships }: { memberships: Membership[] }) {
     queryFn: async () => {
       const { data, error } = await db
         .from("training_sessions")
-        .select("id, club_id, team, title, starts_at, venue")
+        .select("id, club_id, team, title, starts_at, venue, session_plan_id, session_plan:coaching_session_plans(id, title, training_objective, total_duration_minutes, phases)")
         .eq("club_id", clubId)
         .order("starts_at");
       if (error) throw error;
@@ -181,6 +183,17 @@ function ClubTraining({ memberships }: { memberships: Membership[] }) {
               <MapPin className="h-3.5 w-3.5" /> {session.venue || "Lokasi belum ditentukan"} · {new Date(session.starts_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
             </p>
           )}
+          {session?.session_plan && (
+            <div className="mb-3 rounded-md border p-3">
+              <p className="text-sm font-semibold">{session.session_plan.title}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{session.session_plan.training_objective} · {session.session_plan.total_duration_minutes} menit</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {session.session_plan.phases?.slice(0, 4).map((phase) => (
+                  <Pill key={phase.type} tone="pitch">{phase.duration_minutes}' · {phase.title}</Pill>
+                ))}
+              </div>
+            </div>
+          )}
           {!session && <p className="text-sm text-muted-foreground">Belum ada sesi latihan untuk klub ini.</p>}
           {session && playersQ.isError && <p className="text-sm text-destructive">Roster gagal dimuat.</p>}
           {session && attendanceQ.isError && <p className="text-sm text-destructive">Absensi gagal dimuat.</p>}
@@ -254,6 +267,20 @@ function TrainingSessionForm({
   const [title, setTitle] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [venue, setVenue] = useState("");
+  const [sessionPlanId, setSessionPlanId] = useState("");
+  const plansQ = useQuery({
+    queryKey: ["coaching-session-plans", clubId],
+    queryFn: async () => {
+      const { data, error } = await (db as any)
+        .from("coaching_session_plans")
+        .select("id, title, age_group, total_duration_minutes")
+        .or(`visibility.eq.public,club_id.eq.${clubId}`)
+        .eq("publication_status", "published")
+        .order("title");
+      if (error) throw error;
+      return (data ?? []) as Array<{ id: string; title: string; age_group: string; total_duration_minutes: number }>;
+    },
+  });
   const addSession = useMutation({
     mutationFn: async () => {
       const { data, error } = await db
@@ -264,6 +291,7 @@ function TrainingSessionForm({
           title: title.trim(),
           starts_at: new Date(startsAt).toISOString(),
           venue: venue.trim(),
+          session_plan_id: sessionPlanId || null,
         })
         .select("id")
         .single();
@@ -294,6 +322,15 @@ function TrainingSessionForm({
         <label className="text-xs font-semibold">
           Waktu mulai
           <input required type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm" />
+        </label>
+        <label className="text-xs font-semibold sm:col-span-2">
+          Tautkan Rencana Latihan Filanesia (Session Plan)
+          <select value={sessionPlanId} onChange={(event) => setSessionPlanId(event.target.value)} className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm">
+            <option value="">Tanpa session plan</option>
+            {(plansQ.data ?? []).map((plan) => (
+              <option key={plan.id} value={plan.id}>{plan.title} · {plan.age_group} · {plan.total_duration_minutes} menit</option>
+            ))}
+          </select>
         </label>
         <label className="text-xs font-semibold sm:col-span-2">
           Lokasi

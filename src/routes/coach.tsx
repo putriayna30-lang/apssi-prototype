@@ -114,7 +114,7 @@ function CoachPage() {
         clubIds.length
           ? supabase
               .from("training_sessions")
-              .select("id, title, starts_at, venue, team")
+              .select("id, title, starts_at, venue, team, session_plan:coaching_session_plans(id, title, training_objective, phases, total_duration_minutes)")
               .in("club_id", clubIds)
               .gte("starts_at", todayStart)
               .lt("starts_at", tomorrowStart)
@@ -312,9 +312,22 @@ function CoachPage() {
                             month: "long",
                           })}
                         </p>
-                        <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
-                          Rincian blok latihan belum tersimpan pada data sesi ini.
-                        </p>
+                        {session.session_plan ? (
+                          <div className="mt-3 border-t pt-3">
+                            <p className="text-xs font-semibold">{session.session_plan.title}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{session.session_plan.training_objective} · {session.session_plan.total_duration_minutes} menit</p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {session.session_plan.phases?.slice(0, 4).map((phase: { type: string; title: string; duration_minutes: number }) => (
+                                <Pill key={phase.type} tone="pitch">{phase.duration_minutes}' · {phase.title}</Pill>
+                              ))}
+                            </div>
+                            <Link to="/coach/knowledge" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3")}>Buka Lembar Latihan Lengkap</Link>
+                          </div>
+                        ) : (
+                          <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+                            Belum ada session plan Filanesia yang ditautkan ke sesi ini.
+                          </p>
+                        )}
                         <div className="mt-4 flex flex-wrap gap-2">
                           <Link
                             to="/ssb/attendance"
