@@ -51,7 +51,7 @@ export function getApssiKtaReviewActions(
   context: OfficerContext | null,
 ): KtaReviewAction[] {
   if (!context) return [];
-  if (status === "pending" && (context.is_admin || context.chapter_level === "kab_kota")) {
+  if (["pending", "pending_dpc"].includes(status) && (context.is_admin || context.chapter_level === "kab_kota")) {
     return [
       { stage: "dpc", decision: "recommend" },
       { stage: "dpc", decision: "reject" },

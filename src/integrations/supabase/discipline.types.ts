@@ -464,11 +464,20 @@ type AddedFunctions = {
       _id_card_url?: string | null;
       _phone_contact?: string | null;
       _license_doc_url?: string | null;
+      _license_level?: string | null;
+      _license_number?: string | null;
+      _issued_year?: number | null;
+      _expiry_date?: string | null;
     };
     Returns: { success: boolean; profile_id: string };
   };
   review_coach_kta_application: {
-    Args: { _profile_id: string; _stage: string; _decision: string; _notes?: string | null };
+    Args: {
+      _profile_id: string;
+      _action: string;
+      _rejection_reason?: string | null;
+      _notes?: string | null;
+    };
     Returns: Record<string, unknown>;
   };
   can_manage_apssi_chapter: {

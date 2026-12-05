@@ -61,3 +61,12 @@ export function validateCoachKtaIdentity(input: { nik: string; birthDate: string
   }
   return null;
 }
+
+export function validateCoachKtaDocuments(input: {
+  hasPhoto: boolean;
+  hasIdentityDocument: boolean;
+}): string | null {
+  if (!input.hasPhoto) return "Pas foto resmi wajib diunggah.";
+  if (!input.hasIdentityDocument) return "Scan identitas wajib diunggah.";
+  return null;
+}

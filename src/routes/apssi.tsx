@@ -401,13 +401,7 @@ function KtaVerificationPanel({
     queryFn: fetchPendingKtaApplications,
     enabled: admin || Boolean(context?.chapter_id),
   });
-  const isDpdReviewer = context?.chapter_level === "pusat" || context?.chapter_level === "provinsi";
-  const visibleStatuses = admin
-    ? (["pending", "verified_dpc", "registered", "rejected"] as const)
-    : isDpdReviewer
-      ? (["verified_dpc", "registered", "rejected"] as const)
-      : (["pending", "registered", "rejected"] as const);
-  const activeStatus = isDpdReviewer && status === "pending" ? "verified_dpc" : status;
+  const visibleStatuses = ["pending", "verified_dpc", "registered", "rejected"] as const;
 
   const review = useMutation({
     mutationFn: () => {
@@ -442,7 +436,9 @@ function KtaVerificationPanel({
   });
 
   const visible = (applicationsQ.data ?? []).filter((profile) =>
-    profile.registration_status === activeStatus && chapterScopeIds.includes(profile.chapter_id),
+    (status === "pending"
+      ? ["pending", "pending_dpc"].includes(profile.registration_status)
+      : profile.registration_status === status) && chapterScopeIds.includes(profile.chapter_id),
   );
 
   return (
@@ -452,8 +448,8 @@ function KtaVerificationPanel({
         <>
           <div className="mb-4 flex gap-2" role="tablist" aria-label="Filter status pengajuan">
             {visibleStatuses.map((value) => (
-              <Btn key={value} type="button" variant="outline" size="sm" onClick={() => setStatus(value)} className={activeStatus === value ? "border-primary text-primary" : ""}>
-                {value === "pending" ? "Permohonan Baru" : value === "verified_dpc" ? "Menunggu Pengesahan DPD" : value === "registered" ? "Terdaftar" : "Ditolak"}
+              <Btn key={value} type="button" role="tab" aria-selected={status === value} variant="outline" size="sm" onClick={() => setStatus(value)} className={status === value ? "border-primary text-primary" : ""}>
+                {value === "pending" ? "Menunggu DPC" : value === "verified_dpc" ? "Menunggu DPD" : value === "registered" ? "Terdaftar / Aktif" : "Ditolak"}
               </Btn>
             ))}
           </div>
@@ -474,12 +470,18 @@ function KtaVerificationPanel({
                         <h3 className="font-bold">{profile.full_name}</h3>
                         <p className="mt-1 text-sm text-muted-foreground">{chapter?.name ?? "Wilayah belum tercatat"}</p>
                       </div>
-                      <Pill tone={profile.registration_status === "registered" ? "success" : profile.registration_status === "rejected" ? "danger" : "warning"}>
-                        {profile.registration_status === "verified_dpc" ? "Terverifikasi DPC" : profile.registration_status}
+                      <Pill tone={profile.registration_status === "registered" ? "success" : profile.registration_status === "rejected" ? "danger" : profile.registration_status === "verified_dpc" ? "signal" : "warning"}>
+                        {profile.registration_status === "verified_dpc"
+                          ? "Diverifikasi DPC · Menunggu Pengesahan DPD Provinsi"
+                          : ["pending", "pending_dpc"].includes(profile.registration_status)
+                            ? "Menunggu Verifikasi Administrasi DPC Kab/Kota"
+                            : profile.registration_status === "registered" ? "Terdaftar / Aktif" : "Ditolak"}
                       </Pill>
                     </div>
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                       <div><dt className="text-xs text-muted-foreground">Lisensi</dt><dd className="mt-1 font-semibold">{profile.license_level?.replaceAll("_", " ") ?? "Belum tercatat"}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Nomor lisensi</dt><dd className="mt-1 font-semibold">{profile.license_number || "Belum dicantumkan"}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Tahun terbit</dt><dd className="mt-1 font-semibold">{profile.license_year ?? "-"}</dd></div>
                       <div><dt className="text-xs text-muted-foreground">Tanggal pengajuan</dt><dd className="mt-1 font-semibold">{profile.created_at ? new Date(profile.created_at).toLocaleDateString("id-ID") : "-"}</dd></div>
                       <div><dt className="text-xs text-muted-foreground">NIK</dt><dd className="mt-1 font-semibold">{profile.nik || "Belum diisi"}</dd></div>
                       <div><dt className="text-xs text-muted-foreground">Tempat / tanggal lahir</dt><dd className="mt-1 font-semibold">{[profile.birth_place, profile.birth_date ? new Date(`${profile.birth_date}T00:00:00`).toLocaleDateString("id-ID") : null].filter(Boolean).join(", ") || "Belum diisi"}</dd></div>
@@ -489,7 +491,7 @@ function KtaVerificationPanel({
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                       <CoachDocumentPreview path={profile.photo_url} label="Pas foto" image />
                       <CoachDocumentPreview path={profile.id_card_url} label="Identitas" />
-                      <CoachDocumentPreview path={profile.license_doc_url} label="Sertifikat lisensi" />
+                      <CoachDocumentPreview path={profile.license_doc_url} label="Sertifikat lisensi" image />
                     </div>
                     {profile.dpc_notes && <p className="mt-3 text-xs text-muted-foreground">Catatan DPC: {profile.dpc_notes}</p>}
                     {getApssiKtaReviewActions(profile.registration_status, admin ? { chapter_id: null, chapter_level: "pusat", is_admin: true } : context).length > 0 && (
@@ -501,7 +503,7 @@ function KtaVerificationPanel({
                             variant={nextAction.decision === "reject" ? "outline" : "primary"}
                             onClick={() => { setSelected(profile); setAction(nextAction); setNotes(""); }}
                           >
-                            {nextAction.decision === "recommend" ? "Verifikasi Berkas DPC & Rekomendasikan" : nextAction.stage === "dpd" && nextAction.decision === "approve" ? "Sahkan & Terbitkan KTA Nasional" : nextAction.stage === "dpd" ? "Kembalikan ke DPC / Tolak" : "Tolak Berkas"}
+                            {nextAction.decision === "recommend" ? "Verifikasi DPC & Teruskan ke DPD" : nextAction.stage === "dpd" && nextAction.decision === "approve" ? "Sahkan & Terbitkan KTA" : nextAction.stage === "dpd" ? "Tolak / Kembalikan" : "Tolak"}
                           </Btn>
                         ))}
                       </div>
@@ -564,12 +566,14 @@ function CoachDocumentPreview({
     return () => { active = false; };
   }, [path]);
 
+  const imagePath = Boolean(path && /\.(jpe?g|png|webp)$/i.test(path));
+
   return (
     <div className="min-w-0 rounded-md border border-border p-2">
       <p className="mb-2 text-xs font-medium text-muted-foreground">{label}</p>
       {signedUrl ? (
         <a href={signedUrl} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline underline-offset-4">
-          {image ? <img src={signedUrl} alt={`Pratinjau ${label.toLowerCase()}`} className="h-28 w-full rounded object-cover" /> : `Buka ${label.toLowerCase()}`}
+          {image && imagePath ? <img src={signedUrl} alt={`Pratinjau ${label.toLowerCase()}`} className="h-28 w-full rounded object-cover" /> : `Buka ${label.toLowerCase()}`}
         </a>
       ) : (
         <span className="text-xs text-muted-foreground">{path ? "Memuat dokumen…" : "Tidak diunggah"}</span>

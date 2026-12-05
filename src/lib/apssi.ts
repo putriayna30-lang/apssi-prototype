@@ -278,9 +278,13 @@ export type CoachApssiProfile = {
   phone_contact?: string | null;
   dpc_reviewed_by?: string | null;
   dpc_reviewed_at?: string | null;
+  dpc_verified_at?: string | null;
+  dpc_verified_by?: string | null;
   dpc_notes?: string | null;
   created_at?: string;
   license_level: string | null;
+  license_number?: string | null;
+  license_year?: number | null;
   license_status: string | null;
 };
 
@@ -502,6 +506,10 @@ export type CoachKtaApplicationInput = {
   idCardUrl: string;
   phoneContact: string;
   licenseDocUrl?: string | null;
+  licenseLevel?: CoachLicenseSubmissionInput["licenseLevel"] | null;
+  licenseNumber?: string | null;
+  issuedYear?: number | null;
+  expiryDate?: string | null;
 };
 
 export async function submitCoachKtaApplication(input: CoachKtaApplicationInput) {
@@ -516,9 +524,31 @@ export async function submitCoachKtaApplication(input: CoachKtaApplicationInput)
     _id_card_url: input.idCardUrl,
     _phone_contact: input.phoneContact,
     _license_doc_url: input.licenseDocUrl ?? null,
+    _license_level: input.licenseLevel ?? null,
+    _license_number: input.licenseNumber ?? null,
+    _issued_year: input.issuedYear ?? null,
+    _expiry_date: input.expiryDate ?? null,
   });
   if (error) throw error;
   return data as unknown as { success: boolean; profile_id: string };
+}
+
+export type CoachKtaReviewAction = "verify_dpc" | "approve_dpd" | "approved" | "rejected";
+
+export async function reviewCoachKtaApplication(
+  profileId: string,
+  action: CoachKtaReviewAction,
+  reason?: string,
+  notes?: string,
+) {
+  const { data, error } = await supabase.rpc("review_coach_kta_application", {
+    _profile_id: profileId,
+    _action: action,
+    _rejection_reason: reason ?? null,
+    _notes: notes ?? null,
+  });
+  if (error) throw error;
+  return data as unknown as Record<string, unknown>;
 }
 
 export async function reviewCoachKtaTiered(
@@ -527,14 +557,17 @@ export async function reviewCoachKtaTiered(
   decision: "recommend" | "reject" | "approve",
   notes?: string,
 ) {
-  const { data, error } = await supabase.rpc("review_coach_kta_application", {
-    _profile_id: profileId,
-    _stage: stage,
-    _decision: decision,
-    _notes: notes ?? null,
-  });
-  if (error) throw error;
-  return data as unknown as Record<string, unknown>;
+  const action: CoachKtaReviewAction = decision === "recommend"
+    ? "verify_dpc"
+    : decision === "approve"
+      ? "approve_dpd"
+      : "rejected";
+  return reviewCoachKtaApplication(
+    profileId,
+    action,
+    decision === "reject" ? notes : undefined,
+    decision === "reject" ? undefined : notes,
+  );
 }
 
 export async function verifyCoachKtaByToken(token: string) {
@@ -546,8 +579,8 @@ export async function verifyCoachKtaByToken(token: string) {
 export async function fetchPendingKtaApplications(): Promise<CoachApssiProfile[]> {
   const { data, error } = await supabase
     .from("coach_apssi_profiles")
-    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, dpc_reviewed_by, dpc_reviewed_at, dpc_notes, created_at")
-    .in("registration_status", ["pending", "verified_dpc", "registered", "rejected"])
+    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, license_level, license_number, license_year, dpc_reviewed_by, dpc_reviewed_at, dpc_verified_at, dpc_verified_by, dpc_notes, created_at")
+    .in("registration_status", ["pending", "pending_dpc", "verified_dpc", "rejected", "registered"])
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data as unknown as CoachApssiProfile[];
@@ -556,7 +589,7 @@ export async function fetchPendingKtaApplications(): Promise<CoachApssiProfile[]
 export async function fetchOwnCoachKtaApplication(coachUserId: string): Promise<CoachApssiProfile | null> {
   const { data, error } = await supabase
     .from("coach_apssi_profiles")
-    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, created_at")
+    .select("id, coach_user_id, chapter_id, kta_number, full_name, registration_status, verification_token, issued_at, valid_until, rejection_reason, nik, birth_date, birth_place, gender, photo_url, id_card_url, license_doc_url, phone_contact, license_level, license_number, license_year, dpc_verified_at, dpc_notes, created_at")
     .eq("coach_user_id", coachUserId)
     .order("updated_at", { ascending: false })
     .limit(1)

@@ -73,6 +73,10 @@ describe("APSSI tiered governance", () => {
       { stage: "dpc", decision: "recommend" },
       { stage: "dpc", decision: "reject" },
     ]);
+    expect(getApssiKtaReviewActions("pending_dpc", dpc)).toEqual([
+      { stage: "dpc", decision: "recommend" },
+      { stage: "dpc", decision: "reject" },
+    ]);
     expect(getApssiKtaReviewActions("verified_dpc", dpd)).toEqual([
       { stage: "dpd", decision: "approve" },
       { stage: "dpd", decision: "reject" },
@@ -99,8 +103,18 @@ describe("APSSI tiered governance", () => {
     expect(recommended).toMatchObject({ registration_status: "verified_dpc" });
     expect(approved).toMatchObject({ registration_status: "registered", kta_number: "73.01.0001" });
     expect(supabaseMocks.rpc.mock.calls.map((call) => call[1])).toEqual([
-      { _profile_id: "profile-1", _stage: "dpc", _decision: "recommend", _notes: "Dokumen sesuai" },
-      { _profile_id: "profile-1", _stage: "dpd", _decision: "approve", _notes: null },
+      {
+        _profile_id: "profile-1",
+        _action: "verify_dpc",
+        _rejection_reason: null,
+        _notes: "Dokumen sesuai",
+      },
+      {
+        _profile_id: "profile-1",
+        _action: "approve_dpd",
+        _rejection_reason: null,
+        _notes: null,
+      },
     ]);
   });
 

@@ -206,7 +206,11 @@ BEGIN
     END IF;
   END IF;
 
-  RETURN jsonb_build_object('success', true, 'profile_id', v_profile_id);
+  RETURN jsonb_build_object(
+    'success', true,
+    'profile_id', v_profile_id,
+    'registration_status', 'pending_dpc'
+  );
 END;
 $$;
 
@@ -217,7 +221,9 @@ GRANT EXECUTE ON FUNCTION public.submit_coach_kta_application(
   uuid, text, text, date, text, text, text, text, text, text, text, text, integer, date
 ) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.review_coach_kta_application(
+DROP FUNCTION IF EXISTS public.review_coach_kta_application(uuid, text, text, text);
+DROP FUNCTION IF EXISTS public.review_coach_kta_application(uuid, text, text);
+CREATE FUNCTION public.review_coach_kta_application(
   _profile_id uuid,
   _action text,
   _rejection_reason text DEFAULT NULL,
