@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { dispatchNotification } from "@/lib/notifications.service";
 
 const db = supabase;
 const EMPTY_PLAYERS: never[] = [];
@@ -310,6 +311,9 @@ function ParentLinkClaimsPanel() {
     }: {
       claimId: string;
       decision: "approved" | "rejected";
+      claimantUserId: string;
+      playerId: string;
+      playerName: string;
     }) => {
       const { error } = await db.rpc("review_parent_link_claim", {
         p_claim_id: claimId,
@@ -319,10 +323,20 @@ function ParentLinkClaimsPanel() {
           : {}),
       });
       if (error) throw error;
-      return decision;
+      return { claimId, decision, claimantUserId, playerId, playerName };
     },
-    onSuccess: async (decision) => {
+    onSuccess: async ({ claimId, decision, claimantUserId, playerId, playerName }) => {
       toast.success(decision === "approved" ? "Akun wali tertaut" : "Permintaan tautan ditolak");
+      if (decision === "approved") {
+        void dispatchNotification({
+          recipientUserId: claimantUserId,
+          type: "NOTIF_PARENT_CLAIM_APPROVED",
+          title: "Klaim pemain disetujui",
+          message: `Akun Anda kini tertaut dengan ${playerName}.`,
+          actionUrl: "/parent",
+          metadata: { source_id: claimId, player_id: playerId },
+        }).catch(() => toast.error("Klaim tersimpan, tetapi notifikasi belum berhasil dicatat."));
+      }
       await queryClient.invalidateQueries({ queryKey: ["ssb-parent-link-claims"] });
     },
     onError: (error: Error) => toast.error(error.message || "Permintaan gagal ditinjau."),
@@ -360,7 +374,13 @@ function ParentLinkClaimsPanel() {
                 size="sm"
                 disabled={reviewClaim.isPending}
                 onClick={() =>
-                  reviewClaim.mutate({ claimId: claim.claim_id, decision: "approved" })
+                  reviewClaim.mutate({
+                    claimId: claim.claim_id,
+                    decision: "approved",
+                    claimantUserId: claim.claimant_user_id,
+                    playerId: claim.player_id,
+                    playerName: claim.player_name,
+                  })
                 }
               >
                 <CheckCircle2 className="h-4 w-4" /> Setujui
@@ -370,7 +390,13 @@ function ParentLinkClaimsPanel() {
                 variant="outline"
                 disabled={reviewClaim.isPending}
                 onClick={() =>
-                  reviewClaim.mutate({ claimId: claim.claim_id, decision: "rejected" })
+                  reviewClaim.mutate({
+                    claimId: claim.claim_id,
+                    decision: "rejected",
+                    claimantUserId: claim.claimant_user_id,
+                    playerId: claim.player_id,
+                    playerName: claim.player_name,
+                  })
                 }
               >
                 <XCircle className="h-4 w-4" /> Tolak

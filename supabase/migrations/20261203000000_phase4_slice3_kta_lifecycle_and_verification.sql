@@ -1,4 +1,4 @@
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 ALTER TABLE public.coach_apssi_profiles
   ADD COLUMN IF NOT EXISTS verification_token text UNIQUE,
@@ -158,7 +158,7 @@ BEGIN
 
   IF _decision = 'approved' THEN
     v_kta_number := public.next_coach_kta_number(v_profile.chapter_id);
-    v_token := 'BOLAID:KTA:' || encode(gen_random_bytes(16), 'hex');
+    v_token := 'BOLAID:KTA:' || encode(extensions.gen_random_bytes(16), 'hex');
 
     UPDATE public.coach_apssi_profiles
     SET kta_number = coalesce(kta_number, v_kta_number),

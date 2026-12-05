@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Circle } from "lucide-react";
 import { PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
@@ -11,9 +12,11 @@ export const Route = createFileRoute("/match/$matchId")({
 
 function PublicMatchSheet() {
   const { matchId } = Route.useParams();
+  const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "fallback">("connecting");
 
   const matchQ = useQuery({
     queryKey: ["public-match", matchId],
+    refetchInterval: 15000,
     queryFn: async () => {
       const { data, error } = await supabase.from("matches").select("id, tournament_name, category, home_team, away_team, kickoff_at, venue, status, home_score, away_score").eq("id", matchId).single();
       if (error) throw error;
@@ -37,7 +40,7 @@ function PublicMatchSheet() {
 
   const eventsQ = useQuery({
     queryKey: ["public-match-events", matchId],
-    refetchInterval: 5000,
+    refetchInterval: 15000,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("match_events")
@@ -50,6 +53,34 @@ function PublicMatchSheet() {
     },
   });
 
+  useEffect(() => {
+    let active = true;
+    const refetchMatchData = () => {
+      void matchQ.refetch();
+      void eventsQ.refetch();
+    };
+    const channel = supabase
+      .channel(`public-match-${matchId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${matchId}` },
+        refetchMatchData,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "match_events", filter: `match_id=eq.${matchId}` },
+        refetchMatchData,
+      )
+      .subscribe((status) => {
+        if (active) setRealtimeStatus(status === "SUBSCRIBED" ? "live" : "fallback");
+      });
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [matchId, matchQ.refetch, eventsQ.refetch]);
+
   if (matchQ.isLoading) return <p>Memuat match sheet…</p>;
   if (matchQ.isError) return <Panel>Pertandingan tidak ditemukan.</Panel>;
 
@@ -61,6 +92,10 @@ function PublicMatchSheet() {
   return <div>
     <PageHeader eyebrow={match.tournament_name} title={`${match.home_team} ${match.home_score ?? 0}–${match.away_score ?? 0} ${match.away_team}`}>
       <Pill tone={match.status === "in_progress" ? "success" : match.status === "completed" ? "neutral" : "warning"}>{match.status}</Pill>
+      <Pill tone={realtimeStatus === "live" ? "success" : "warning"}>
+        <span className={realtimeStatus === "live" ? "text-red-500" : "text-muted-foreground"} aria-hidden="true">●</span>
+        Live Match Center · {realtimeStatus === "live" ? "Live" : "Menggunakan sinkronisasi berkala"}
+      </Pill>
     </PageHeader>
     <div className="mb-4 flex flex-wrap gap-2 text-xs"><Pill>{match.category}</Pill><Pill>{match.venue}</Pill><Pill>{new Date(match.kickoff_at).toLocaleString("id-ID")}</Pill></div>
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

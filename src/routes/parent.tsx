@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BadgeCheck,
   CalendarDays,
@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { ParentLinkClaim } from "@/components/parent-link-claim";
 import { initials } from "@/lib/player-record";
+import { dispatchNotification } from "@/lib/notifications.service";
 import {
   Dialog,
   DialogContent,
@@ -168,6 +169,19 @@ function RealParent({
     queryKey: ["parent-scout-contact-requests", child.id],
     queryFn: () => getParentScoutContactRequests(child.id),
   });
+  useEffect(() => {
+    for (const request of scoutingRequestsQ.data ?? []) {
+      if (request.status !== "pending") continue;
+      void dispatchNotification({
+        recipientUserId: parentId,
+        type: "NOTIF_SCOUT_CONTACT_REQUEST",
+        title: "Permintaan kontak pencari bakat",
+        message: `${request.scout_name} meminta kontak wali terkait ${request.purpose}.`,
+        actionUrl: "/parent",
+        metadata: { source_id: request.request_id },
+      }).catch(() => undefined);
+    }
+  }, [parentId, scoutingRequestsQ.data]);
   const invoicesQ = useQuery({
     queryKey: ["parent-invoices", child.id],
     queryFn: async () => {

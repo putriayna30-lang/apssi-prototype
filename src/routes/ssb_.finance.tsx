@@ -8,6 +8,7 @@ import { rupiah, ssb, ssbFinance, teams } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { calculateInvoiceSummary } from "@/lib/finance";
+import { dispatchNotification } from "@/lib/notifications.service";
 
 export const Route = createFileRoute("/ssb_/finance")({
   head: () => ({
@@ -315,6 +316,27 @@ function RealFinancePage() {
     },
     onError: (error: Error) => toast.error(error.message),
   });
+  const warnFine = useMutation({
+    mutationFn: async (invoice: any) => {
+      const { data, error } = await (supabase as any).rpc("get_fine_notification_recipients", {
+        p_invoice_id: invoice.id,
+      });
+      if (error) throw error;
+      const recipients = (data ?? []) as { recipient_user_id: string }[];
+      if (!recipients.length) throw new Error("Tidak ada wali tertaut untuk menerima peringatan.");
+      await Promise.all(recipients.map(({ recipient_user_id }) => dispatchNotification({
+        recipientUserId: recipient_user_id,
+        type: "NOTIF_FINE_DUE_WARNING",
+        title: "Denda kartu segera jatuh tempo",
+        message: `${invoice.title} jatuh tempo ${new Date(`${invoice.due_date}T00:00:00`).toLocaleDateString("id-ID")}.`,
+        actionUrl: "/payments",
+        metadata: { source_id: invoice.id },
+      })));
+      return recipients.length;
+    },
+    onSuccess: (recipientCount) => toast.success(`Peringatan dikirim ke ${recipientCount} wali.`),
+    onError: (error: Error) => toast.error(error.message),
+  });
 
   if (membershipsQ.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses keuangan…</p>;
   if (!membershipsQ.data?.length) return <Panel><SectionTitle eyebrow="Keuangan SSB" title="Akses staf belum aktif" /><p className="text-sm text-muted-foreground">Akun tidak terdaftar sebagai admin, owner, atau staf klub.</p></Panel>;
@@ -434,6 +456,17 @@ function RealFinancePage() {
                 )}
               </div>
               <div className="text-right"><p className="text-sm font-bold">{formatRp(invoice.amount)}</p><Pill tone={invoice.status === "paid" ? "success" : invoice.status === "cancelled" ? "neutral" : "warning"}>{invoice.status === "paid" ? "Lunas" : invoice.status === "cancelled" ? "Dibatalkan" : "Menunggu"}</Pill></div>
+              {invoice.category === "denda_kartu" && invoice.status === "pending" && (() => {
+                const dueDate = new Date(`${invoice.due_date}T00:00:00`);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const daysUntilDue = Math.ceil((dueDate.getTime() - today.getTime()) / 86_400_000);
+                return daysUntilDue >= 0 && daysUntilDue <= 7 ? (
+                  <Btn size="sm" variant="outline" disabled={warnFine.isPending} onClick={() => warnFine.mutate(invoice)}>
+                    {warnFine.isPending ? "Mengirim…" : "Kirim peringatan"}
+                  </Btn>
+                ) : null;
+              })()}
               {invoice.status === "pending" && <Btn size="sm" variant="outline" disabled={recordPayment.isPending} onClick={() => recordPayment.mutate(invoice)}>Catat Pembayaran</Btn>}
             </li>
           ))}

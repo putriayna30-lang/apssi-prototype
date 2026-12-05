@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { dispatchNotification } from "@/lib/notifications.service";
 import {
   fetchApssiChapters,
   fetchCoachApssiProfiles,
@@ -303,6 +304,19 @@ function KtaVerificationPanel({
     },
     onSuccess: async () => {
       toast.success(action === "approved" ? "KTA disetujui dan diterbitkan." : "Pengajuan KTA ditolak.");
+      if (selected && action) {
+        const approved = action === "approved";
+        void dispatchNotification({
+          recipientUserId: selected.coach_user_id,
+          type: "NOTIF_KTA_STATUS_CHANGED",
+          title: approved ? "Pengajuan KTA APSSI disetujui" : "Pengajuan KTA APSSI ditolak",
+          message: approved
+            ? "KTA APSSI Anda telah disetujui dan diterbitkan."
+            : `Pengajuan KTA APSSI ditolak. ${reason.trim() || "Silakan periksa persyaratan dan ajukan kembali."}`,
+          actionUrl: "/coach",
+          metadata: { source_id: selected.id },
+        }).catch(() => toast.error("Status KTA tersimpan, tetapi notifikasi belum berhasil dicatat."));
+      }
       setSelected(null);
       setAction(null);
       setReason("");
