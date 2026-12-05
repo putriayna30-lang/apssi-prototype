@@ -20,6 +20,7 @@ import { CoachLicenseDialog } from "@/components/coach-license-dialog";
 import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
 import { QRCodeSVG } from "qrcode.react";
 import { fetchCoachCpdSummary, type CoachCpdSummary } from "@/lib/apssi-events";
+import { fetchIntelligenceMetrics } from "@/lib/apssi-intelligence";
 
 export const Route = createFileRoute("/coach")({
   head: () => ({
@@ -206,6 +207,10 @@ function CoachPage() {
       };
     },
   });
+  const intelligenceQ = useQuery({
+    queryKey: ["coach-football-intelligence"],
+    queryFn: () => fetchIntelligenceMetrics(supabase),
+  });
   const cpdQ = useQuery({
     queryKey: ["coach-cpd-summary", authUserId],
     enabled: !!authUserId,
@@ -252,7 +257,17 @@ function CoachPage() {
       {dashboard && <CoachCvEditor coachUserId={dashboard.user.id} />}
       <CoachJobMarket />
       {dashboard && (
-        <CoachCpdPanel summary={cpdQ.data} loading={cpdQ.isLoading} />
+        <>
+          {intelligenceQ.data && (
+            <Panel className="my-4 border-primary/25 bg-primary/5">
+              <SectionTitle eyebrow="APSSI Connect" title="Football Intelligence: Ekosistem Pelatih Nasional" />
+              <p className="mt-2 text-sm text-muted-foreground">
+                {intelligenceQ.data.coaches.total} pelatih terdaftar, {intelligenceQ.data.coaches.activeKta} KTA aktif, dan {intelligenceQ.data.education.totalCpdPoints} poin CPD diterbitkan. Tingkatkan lisensi dan CPD untuk memperkuat rekomendasi lisensi berikutnya.
+              </p>
+            </Panel>
+          )}
+          <CoachCpdPanel summary={cpdQ.data} loading={cpdQ.isLoading} />
+        </>
       )}
 
       {dashboardQuery.isPending ? (

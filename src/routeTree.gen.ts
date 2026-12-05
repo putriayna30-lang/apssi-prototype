@@ -29,6 +29,7 @@ import { Route as SsbRouteImport } from './routes/ssb'
 import { Route as TournamentRouteImport } from './routes/tournament'
 import { Route as AssociationVerificationRouteImport } from './routes/association_.verification'
 import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
+import { Route as CoachCommunityRouteImport } from './routes/coach_.community'
 import { Route as CoachKnowledgeRouteImport } from './routes/coach_.knowledge'
 import { Route as CoachMatchLineupRouteImport } from './routes/coach_.match-lineup'
 import { Route as CoachReportRouteImport } from './routes/coach_.report'
@@ -150,6 +151,11 @@ const AssociationVerificationRoute = AssociationVerificationRouteImport.update({
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth_/callback',
   path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoachCommunityRoute = CoachCommunityRouteImport.update({
+  id: '/coach_/community',
+  path: '/coach/community',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CoachKnowledgeRoute = CoachKnowledgeRouteImport.update({
@@ -292,6 +298,7 @@ export interface FileRoutesByFullPath {
   '/tournament': typeof TournamentRoute
   '/association/verification': typeof AssociationVerificationRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/coach/community': typeof CoachCommunityRoute
   '/coach/knowledge': typeof CoachKnowledgeRoute
   '/coach/match-lineup': typeof CoachMatchLineupRoute
   '/coach/report': typeof CoachReportRoute
@@ -336,6 +343,7 @@ export interface FileRoutesByTo {
   '/tournament': typeof TournamentRoute
   '/association/verification': typeof AssociationVerificationRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/coach/community': typeof CoachCommunityRoute
   '/coach/knowledge': typeof CoachKnowledgeRoute
   '/coach/match-lineup': typeof CoachMatchLineupRoute
   '/coach/report': typeof CoachReportRoute
@@ -382,6 +390,7 @@ export interface FileRoutesById {
   '/tournament': typeof TournamentRoute
   '/association_/verification': typeof AssociationVerificationRoute
   '/auth_/callback': typeof AuthCallbackRoute
+  '/coach_/community': typeof CoachCommunityRoute
   '/coach_/knowledge': typeof CoachKnowledgeRoute
   '/coach_/match-lineup': typeof CoachMatchLineupRoute
   '/coach_/report': typeof CoachReportRoute
@@ -428,6 +437,7 @@ export interface FileRouteTypes {
     | '/tournament'
     | '/association/verification'
     | '/auth/callback'
+    | '/coach/community'
     | '/coach/knowledge'
     | '/coach/match-lineup'
     | '/coach/report'
@@ -472,6 +482,7 @@ export interface FileRouteTypes {
     | '/tournament'
     | '/association/verification'
     | '/auth/callback'
+    | '/coach/community'
     | '/coach/knowledge'
     | '/coach/match-lineup'
     | '/coach/report'
@@ -517,6 +528,7 @@ export interface FileRouteTypes {
     | '/tournament'
     | '/association_/verification'
     | '/auth_/callback'
+    | '/coach_/community'
     | '/coach_/knowledge'
     | '/coach_/match-lineup'
     | '/coach_/report'
@@ -563,6 +575,7 @@ export interface RootRouteChildren {
   TournamentRoute: typeof TournamentRoute
   AssociationVerificationRoute: typeof AssociationVerificationRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  CoachCommunityRoute: typeof CoachCommunityRoute
   CoachKnowledgeRoute: typeof CoachKnowledgeRoute
   CoachMatchLineupRoute: typeof CoachMatchLineupRoute
   CoachReportRoute: typeof CoachReportRoute
@@ -723,6 +736,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/callback'
       fullPath: '/auth/callback'
       preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/coach_/community': {
+      id: '/coach_/community'
+      path: '/coach/community'
+      fullPath: '/coach/community'
+      preLoaderRoute: typeof CoachCommunityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/coach_/knowledge': {
@@ -929,6 +949,7 @@ const rootRouteChildren: RootRouteChildren = {
   TournamentRoute: TournamentRoute,
   AssociationVerificationRoute: AssociationVerificationRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  CoachCommunityRoute: CoachCommunityRoute,
   CoachKnowledgeRoute: CoachKnowledgeRoute,
   CoachMatchLineupRoute: CoachMatchLineupRoute,
   CoachReportRoute: CoachReportRoute,

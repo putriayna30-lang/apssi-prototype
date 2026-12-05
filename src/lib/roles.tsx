@@ -21,6 +21,7 @@ import {
   BadgeCheck,
   Star,
   BookOpen,
+  MessageSquare,
   Network,
   BarChart3,
   ScanLine,
@@ -55,6 +56,7 @@ export type AppPath =
   | "/coach/match-lineup"
   | "/coach/report"
   | "/coach/knowledge"
+  | "/coach/community"
   | "/referee/profile"
   | "/organizer/draw"
   | "/organizer/checkin"
@@ -161,13 +163,14 @@ export const roles: Role[] = [
     icon: ClipboardCheck,
     desc: "Sesi latihan, absensi, dan penilaian.",
     product: "Coach",
-    owns: ["/coach", "/coach/assessment", "/coach/teams", "/coach/match-lineup", "/coach/report", "/coach/knowledge"],
+    owns: ["/coach", "/coach/assessment", "/coach/teams", "/coach/match-lineup", "/coach/report", "/coach/knowledge", "/coach/community"],
     tabs: [
       { to: "/coach", label: "Dashboard", icon: LayoutDashboard },
       { to: "/coach/match-lineup", label: "Line-up & Laga", icon: Shirt },
       { to: "/coach/assessment", label: "Penilaian", icon: ClipboardCheck },
       { to: "/coach/report", label: "Laporan", icon: FileText },
       { to: "/coach/knowledge", label: "Knowledge Hub", icon: BookOpen },
+      { to: "/coach/community", label: "Komunitas", icon: MessageSquare },
       { to: "/schedule", label: "Jadwal", icon: CalendarDays },
     ],
   },

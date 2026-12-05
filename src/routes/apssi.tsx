@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchIntelligenceMetrics, formatLicenseDistribution, formatRegionalDistribution, exportIntelligenceToCsv } from "@/lib/apssi-intelligence";
 import { QrScanner } from "@/components/qr-scanner";
 import {
   checkInEventParticipant,
@@ -59,13 +60,13 @@ import {
   type SanctionType,
 } from "@/lib/discipline";
 
-type PortalTab = "chapters" | "coaches" | "kta" | "discipline" | "officials" | "letters" | "events";
+type PortalTab = "chapters" | "coaches" | "kta" | "discipline" | "officials" | "letters" | "events" | "intelligence";
 
 export const Route = createFileRoute("/apssi")({
   ssr: false,
   validateSearch: (search: Record<string, unknown>) => {
     const section = search["section"];
-    const validSections = ["chapters", "kta", "coaches", "discipline", "officials", "letters", "events"];
+    const validSections = ["chapters", "kta", "coaches", "discipline", "officials", "letters", "events", "intelligence"];
     return {
       section: typeof section === "string" && validSections.includes(section)
         ? section as PortalTab
@@ -260,6 +261,7 @@ function ApssiPortal() {
               ["officials", "Susunan Pengurus Wilayah"],
               ["letters", "Persuratan & SK"],
               ["events", "Agenda & Event"],
+              ["intelligence", "Football Intelligence"],
             ] as const
           ).map(([id, label]) => (
             <Btn
@@ -386,6 +388,10 @@ function ApssiPortal() {
         />
       )}
 
+      {authorized && tab === "intelligence" && (
+        <ApssiIntelligencePanel chapterId={activeChapterFilter || undefined} />
+      )}
+
       {authorized && tab === "letters" && (
         <ApssiLettersPanel chapterId={activeChapterFilter || context?.chapter_id || province?.id || ""} />
       )}
@@ -403,6 +409,76 @@ function ApssiPortal() {
         />
       )}
     </main>
+  );
+}
+
+function ApssiIntelligencePanel({ chapterId }: { chapterId: string | undefined }) {
+  const metricsQ = useQuery({
+    queryKey: ["apssi-intelligence-metrics", chapterId ?? "national"],
+    queryFn: () => fetchIntelligenceMetrics(supabase, chapterId),
+  });
+
+  const downloadCsv = () => {
+    if (!metricsQ.data) return;
+    const blob = new Blob([exportIntelligenceToCsv(metricsQ.data)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "apssi-football-intelligence.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const licenses = metricsQ.data ? formatLicenseDistribution(metricsQ.data) : [];
+  const regions = metricsQ.data ? formatRegionalDistribution(metricsQ.data) : [];
+
+  return (
+    <section className="pt-5" role="tabpanel" aria-label="Football Intelligence">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionTitle eyebrow="APSSI National Football Intelligence" title="Ekosistem Pelatih Nasional" />
+        <div className="flex gap-2">
+          <Btn variant="outline" onClick={() => window.print()}>Cetak Laporan Ekosistem</Btn>
+          <Btn variant="outline" disabled={!metricsQ.data} onClick={downloadCsv}>Ekspor Data Agregat (CSV)</Btn>
+        </div>
+      </div>
+
+      {metricsQ.isLoading ? <p className="text-sm text-muted-foreground">Memuat intelligence agregat…</p> : metricsQ.isError ? <p className="text-sm text-destructive">Data intelligence gagal dimuat.</p> : !metricsQ.data ? null : (
+        <>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Stat label="Pelatih Terdaftar" value={metricsQ.data.coaches.total} sub="Seluruh profil" />
+            <Stat label="KTA Aktif Nasional" value={metricsQ.data.coaches.activeKta} sub="Registrasi aktif" />
+            <Stat label="Jangkauan Wilayah" value={metricsQ.data.chapters.dpd + metricsQ.data.chapters.dpc} sub={`${metricsQ.data.chapters.dpd} DPD · ${metricsQ.data.chapters.dpc} DPC`} />
+            <Stat label="Poin CPD Diterbitkan" value={metricsQ.data.education.totalCpdPoints} sub={`${metricsQ.data.education.certificatesIssued} sertifikat`} />
+            <Stat label="Materi Knowledge Hub" value={metricsQ.data.sessionPlans.totalPublicPlans} sub="Session plan publik" />
+          </div>
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
+            <Panel>
+              <SectionTitle eyebrow="Distribusi lisensi" title="Sebaran Lisensi Pelatih" />
+              <div className="mt-4 space-y-3">
+                {licenses.map((license) => (
+                  <div key={license.name}>
+                    <div className="mb-1 flex justify-between text-xs"><span className="font-semibold">{license.name}</span><span className="text-muted-foreground">{license.count} · {license.percent}%</span></div>
+                    <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${license.percent}%` }} /></div>
+                  </div>
+                ))}
+                {!licenses.length && <p className="text-xs text-muted-foreground">Belum ada lisensi terdata.</p>}
+              </div>
+            </Panel>
+
+            <Panel>
+              <SectionTitle eyebrow="10 DPD teraktif" title="Sebaran Wilayah Teraktif" />
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead><tr className="border-b"><th className="py-2">Wilayah</th><th className="py-2">Terdaftar</th><th className="py-2">Terverifikasi</th></tr></thead>
+                  <tbody>{regions.map((region) => <tr key={region.chapter_code} className="border-b last:border-0"><td className="py-2 font-semibold">{region.chapter_name}</td><td className="py-2">{region.coach_count}</td><td className="py-2">{region.verified_count}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </Panel>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
