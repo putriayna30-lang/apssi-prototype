@@ -64,7 +64,7 @@ export async function fetchVerificationQueue() {
 
   if (clubs.error) throw clubs.error;
   if (licenses.error) throw licenses.error;
-  return { clubs: (clubs.data ?? []) as Array<{ id: string; name: string; city: string; registration_number: string | null; document_url: string | null; legal_status: string; verified: boolean; created_at: string }>, licenses: licenses.data };
+  return { clubs: (clubs.data ?? []) as Array<{ id: string; name: string; city: string; registration_number: string | null; document_url: string | null; legal_status: string; verified: boolean; created_at: string; contact_name: string | null; contact_phone: string | null; address: string | null; founded_year: number | null; legal_entity_type: string | null; logo_url: string | null; rejection_reason: string | null; applicant_user_id: string | null }>, licenses: licenses.data };
 }
 
 export async function fetchTournamentSanctionQueue() {

@@ -1,10 +1,24 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { CalendarDays, MapPin, Search, ShieldAlert } from "lucide-react";
-import { PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
+import { CalendarDays, CheckCircle2, MapPin, Search, ShieldAlert, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  registerClub,
+  resubmitClubDocs,
+  uploadClubDocument,
+} from "@/lib/ssb-registration";
 
 const db = supabase;
 const EMPTY_PLAYERS: never[] = [];
@@ -43,7 +57,7 @@ function SsbPage() {
     queryFn: async () => {
       const { data, error } = await db
         .from("club_members")
-        .select("club_id, role, created_at, clubs(id, name, city)")
+        .select("club_id, role, created_at, clubs(id, name, city, legal_status, verified, rejection_reason, registration_number, document_url, contact_name, contact_phone, address, founded_year, legal_entity_type, logo_url)")
         .eq("user_id", user.id)
         .order("created_at");
       if (error) throw error;
@@ -57,38 +71,195 @@ function SsbPage() {
     return <p className="text-sm text-destructive">Keanggotaan SSB gagal dimuat.</p>;
   const memberships = membershipsQ.data ?? [];
   if (!memberships.length) {
-    return (
-      <div className="mx-auto max-w-lg">
-        <PageHeader eyebrow="Dashboard SSB" title="Belum Terhubung ke SSB" />
-        <Panel>
-          <div className="flex gap-3 text-sm">
-            <ShieldAlert className="h-6 w-6 shrink-0 text-warning" />
-            <p>
-              Akun ini belum terdaftar pada klub mana pun. Hubungi admin SSB atau admin asosiasi
-              APSSI untuk mengaktifkan keanggotaan.
-            </p>
-          </div>
-        </Panel>
-      </div>
-    );
+    return <SsbOnboarding userId={user.id} />;
   }
-  return <ClubDashboard memberships={memberships} />;
+  return <ClubDashboard memberships={memberships} userId={user.id} />;
+}
+
+function SsbOnboarding({ userId }: { userId: string }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState(1);
+  const [uploading, setUploading] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    city: "",
+    address: "",
+    founded_year: "",
+    legal_entity_type: "Perkumpulan",
+    contact_name: "",
+    contact_phone: "",
+    registration_number: "",
+    document_url: "",
+  });
+
+  const register = useMutation({
+    mutationFn: () => registerClub({
+      name: form.name,
+      city: form.city,
+      address: form.address,
+      founded_year: form.founded_year ? Number(form.founded_year) : null,
+      legal_entity_type: form.legal_entity_type,
+      contact_name: form.contact_name,
+      contact_phone: form.contact_phone,
+      registration_number: form.registration_number,
+      document_url: form.document_url,
+    }),
+    onSuccess: async () => {
+      toast.success("Pendaftaran SSB berhasil dikirim dan masuk antrean verifikasi.");
+      setOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["club-memberships", userId] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Pendaftaran gagal disimpan."),
+  });
+
+  const uploadFile = async (file: File) => {
+    setUploading(true);
+    try {
+      const path = await uploadClubDocument(file, userId);
+      setForm((current) => ({ ...current, document_url: path }));
+      toast.success("Dokumen legalitas berhasil diunggah.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unggah dokumen gagal.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const canNext = step === 1
+    ? !!form.name.trim() && !!form.city.trim()
+    : step === 2
+      ? !!form.contact_name.trim() && !!form.contact_phone.trim()
+      : !!form.registration_number.trim() && !!form.document_url;
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader eyebrow="Onboarding SSB" title="Bangun Ekosistem SSB BolaID" />
+      <Panel className="mt-4 border-primary/20 bg-primary/[0.03]">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex gap-3">
+            <ShieldAlert className="h-7 w-7 shrink-0 text-primary" />
+            <div>
+              <p className="font-semibold">Selamat datang di Dashboard SSB BolaID</p>
+              <p className="mt-1 text-sm text-muted-foreground">Daftarkan klub, unggah legalitas, dan ikuti proses verifikasi resmi APSSI.</p>
+            </div>
+          </div>
+          <Btn onClick={() => { setStep(1); setOpen(true); }}>Daftarkan SSB Baru</Btn>
+        </div>
+      </Panel>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Daftarkan SSB Baru</DialogTitle>
+            <DialogDescription>Langkah {step} dari 3</DialogDescription>
+          </DialogHeader>
+
+          {step === 1 && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium sm:col-span-2">Nama SSB<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="mt-1 h-10 w-full rounded-md border bg-background px-3" /></label>
+              <label className="text-sm font-medium">Kota/Kabupaten<input required value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} className="mt-1 h-10 w-full rounded-md border bg-background px-3" /></label>
+              <label className="text-sm font-medium">Tahun Berdiri<input type="number" min="1900" max={new Date().getFullYear()} value={form.founded_year} onChange={(event) => setForm({ ...form, founded_year: event.target.value })} className="mt-1 h-10 w-full rounded-md border bg-background px-3" /></label>
+              <label className="text-sm font-medium sm:col-span-2">Jenis Badan Hukum<select value={form.legal_entity_type} onChange={(event) => setForm({ ...form, legal_entity_type: event.target.value })} className="mt-1 h-10 w-full rounded-md border bg-background px-3"><option>Perkumpulan</option><option>Yayasan</option><option>Akta Notaris</option><option>Rekomendasi PSSI</option></select></label>
+              <label className="text-sm font-medium sm:col-span-2">Alamat Sekretariat<textarea value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} rows={3} className="mt-1 w-full rounded-md border bg-background px-3 py-2" /></label>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="grid gap-3">
+              <label className="text-sm font-medium">Nama Penanggung Jawab / Ketua SSB<input required value={form.contact_name} onChange={(event) => setForm({ ...form, contact_name: event.target.value })} className="mt-1 h-10 w-full rounded-md border bg-background px-3" /></label>
+              <label className="text-sm font-medium">Nomor WhatsApp Aktif<input required type="tel" value={form.contact_phone} onChange={(event) => setForm({ ...form, contact_phone: event.target.value })} className="mt-1 h-10 w-full rounded-md border bg-background px-3" /></label>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="grid gap-3">
+              <label className="text-sm font-medium">Nomor SK / Akta / Registrasi<input required value={form.registration_number} onChange={(event) => setForm({ ...form, registration_number: event.target.value })} className="mt-1 h-10 w-full rounded-md border bg-background px-3" /></label>
+              <label
+                className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const file = event.dataTransfer.files[0];
+                  if (file) void uploadFile(file);
+                }}
+              >
+                <Upload className="mb-2 h-6 w-6 text-muted-foreground" />
+                <span className="text-sm font-medium">{uploading ? "Mengunggah dokumen…" : form.document_url ? "Dokumen siap diunggah" : "Seret atau pilih PDF / foto legalitas"}</span>
+                <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadFile(file); }} />
+              </label>
+            </div>
+          )}
+
+          <DialogFooter>
+            {step > 1 && <Btn type="button" variant="outline" onClick={() => setStep((current) => current - 1)}>Kembali</Btn>}
+            {step < 3 ? (
+              <Btn type="button" disabled={!canNext} onClick={() => setStep((current) => current + 1)}>Lanjut</Btn>
+            ) : (
+              <Btn type="button" disabled={!canNext || register.isPending} onClick={() => register.mutate()}>{register.isPending ? "Mengirim…" : "Kirim Pendaftaran"}</Btn>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }
 
 type ClubMembership = {
   club_id: string;
-  role: "admin" | "coach" | "staff";
+  role: "admin" | "owner" | "coach" | "staff";
   created_at: string;
-  clubs: { id: string; name: string; city: string } | null;
+  clubs: {
+    id: string;
+    name: string;
+    city: string;
+    legal_status?: string;
+    verified?: boolean;
+    rejection_reason?: string | null;
+    registration_number?: string | null;
+    document_url?: string | null;
+  } | null;
 };
 
-function ClubDashboard({ memberships }: { memberships: ClubMembership[] }) {
+function ClubDashboard({ memberships, userId }: { memberships: ClubMembership[]; userId: string }) {
   const [selectedClubId, setSelectedClubId] = useState(memberships[0]?.club_id ?? "");
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const membership = memberships.find((item) => item.club_id === selectedClubId) ?? memberships[0];
   const clubId = membership?.club_id ?? "";
   const club = membership?.clubs;
+  const queryClient = useQueryClient();
+  const [resubmitOpen, setResubmitOpen] = useState(false);
+  const [registrationNumber, setRegistrationNumber] = useState(club?.registration_number ?? "");
+  const [resubmitDocumentUrl, setResubmitDocumentUrl] = useState("");
+  const [resubmitUploading, setResubmitUploading] = useState(false);
+
+  const resubmit = useMutation({
+    mutationFn: () => resubmitClubDocs({
+      club_id: clubId,
+      registration_number: registrationNumber,
+      document_url: resubmitDocumentUrl,
+    }),
+    onSuccess: async () => {
+      toast.success("Dokumen perbaikan berhasil dikirim untuk ditinjau kembali.");
+      setResubmitOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["club-memberships"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Perbaikan berkas gagal dikirim."),
+  });
+
+  const uploadResubmitFile = async (file: File) => {
+    setResubmitUploading(true);
+    try {
+      const path = await uploadClubDocument(file, userId);
+      setResubmitDocumentUrl(path);
+      toast.success("Dokumen revisi berhasil diunggah.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unggah revisi gagal.");
+    } finally {
+      setResubmitUploading(false);
+    }
+  };
 
   const playersQ = useQuery({
     queryKey: ["ssb-dashboard-players", clubId],
@@ -156,6 +327,25 @@ function ClubDashboard({ memberships }: { memberships: ClubMembership[] }) {
           Roster dan sesi hanya menampilkan data klub yang menghubungkan akun Anda.
         </p>
       </PageHeader>
+
+      {club?.legal_status === "pending" && (
+        <Panel className="mb-4 border-amber-300 bg-amber-50 text-amber-950">
+          Pendaftaran SSB Sedang Ditinjau Asosiasi — Berkas legalitas klub Anda sedang dalam antrean verifikasi resmi.
+        </Panel>
+      )}
+      {club?.legal_status === "rejected" && (
+        <Panel className="mb-4 border-red-300 bg-red-50 text-red-950">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p>Verifikasi Ditolak: {club.rejection_reason || "Berkas memerlukan perbaikan."}</p>
+            <Btn variant="outline" onClick={() => setResubmitOpen(true)}>Unggah Perbaikan Berkas</Btn>
+          </div>
+        </Panel>
+      )}
+      {club?.legal_status === "verified" && (
+        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+          <CheckCircle2 className="h-4 w-4" /> Terverifikasi resmi asosiasi
+        </div>
+      )}
 
       {memberships.length > 1 && (
         <Segmented
@@ -265,6 +455,27 @@ function ClubDashboard({ memberships }: { memberships: ClubMembership[] }) {
           )}
         </Panel>
       </div>
+
+      <Dialog open={resubmitOpen} onOpenChange={setResubmitOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Unggah Perbaikan Berkas</DialogTitle>
+            <DialogDescription>Perbarui nomor registrasi dan dokumen legalitas untuk ditinjau kembali.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <label className="text-sm font-medium">Nomor registrasi baru<input value={registrationNumber} onChange={(event) => setRegistrationNumber(event.target.value)} className="mt-1 h-10 w-full rounded-md border bg-background px-3" /></label>
+            <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-4 text-center">
+              <Upload className="mb-2 h-5 w-5 text-muted-foreground" />
+              <span className="text-sm">{resubmitUploading ? "Mengunggah revisi…" : resubmitDocumentUrl ? "Dokumen revisi siap dikirim" : "Pilih PDF / foto dokumen revisi"}</span>
+              <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" disabled={resubmitUploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadResubmitFile(file); }} />
+            </label>
+          </div>
+          <DialogFooter>
+            <Btn variant="outline" onClick={() => setResubmitOpen(false)}>Batal</Btn>
+            <Btn disabled={!registrationNumber.trim() || !resubmitDocumentUrl || resubmit.isPending} onClick={() => resubmit.mutate()}>{resubmit.isPending ? "Mengirim…" : "Kirim Perbaikan"}</Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

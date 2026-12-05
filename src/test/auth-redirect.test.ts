@@ -101,4 +101,9 @@ describe("auth callback redirects", () => {
     mocks.user = { id: "user-1", user_metadata: { role_context: "coach" } };
     await expect(resolveSmartRedirect("user-1")).resolves.toBe("/coach");
   });
+
+  it("routes new club-admin-context signups to the SSB dashboard", async () => {
+    mocks.user = { id: "user-1", user_metadata: { role_context: "club_admin" } };
+    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/ssb");
+  });
 });

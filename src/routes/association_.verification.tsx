@@ -18,6 +18,7 @@ import {
   rejectTournamentSanction,
 } from "@/lib/association";
 import { supabase } from "@/integrations/supabase/client";
+import { getClubDocumentSignedUrl } from "@/lib/ssb-registration";
 import {
   Dialog,
   DialogContent,
@@ -90,6 +91,7 @@ function VerificationPage() {
     void queryClient.invalidateQueries({ queryKey: ["association-referee-license-queue"] });
   };
   const [kind, setKind] = useState<"all" | "club" | "license" | "tournament" | "referee">("all");
+  const [clubStatus, setClubStatus] = useState<"pending" | "verified" | "rejected">("pending");
   const [rejecting, setRejecting] = useState<VerificationItem | null>(null);
   const [reason, setReason] = useState("");
   const [sanctioning, setSanctioning] = useState<TournamentQueue[number] | null>(null);
@@ -185,7 +187,13 @@ function VerificationPage() {
     ...(tournamentQueueQ.data ?? []).map((record) => ({ kind: "tournament" as const, record })),
     ...(refereeQueueQ.data ?? []).map((record) => ({ kind: "referee" as const, record })),
   ];
-  const shown = items.filter((item) => kind === "all" || item.kind === kind);
+  const shown = items.filter((item) => {
+    if (kind === "all") return true;
+    if (kind === "club" && item.kind === "club") {
+      return item.record.legal_status === clubStatus;
+    }
+    return item.kind === kind;
+  });
   const clubCount = queue?.clubs.length ?? 0;
   const licenseCount = queue?.licenses.length ?? 0;
   const tournamentCount = tournamentQueueQ.data?.length ?? 0;
@@ -220,6 +228,18 @@ function VerificationPage() {
       ) : (
         <>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        {kind === "club" && (
+          <Segmented
+            className="sm:flex-1"
+            value={clubStatus}
+            onChange={(value) => setClubStatus(value as "pending" | "verified" | "rejected")}
+            options={[
+              { value: "pending", label: "Menunggu Review" },
+              { value: "verified", label: "Terverifikasi" },
+              { value: "rejected", label: "Ditolak" },
+            ]}
+          />
+        )}
         <Segmented
           className="sm:flex-1"
           value={kind}
@@ -263,11 +283,36 @@ function VerificationPage() {
                           <div><dt className="inline text-muted-foreground">No. registrasi: </dt><dd className="inline">{item.record.registration_number || "Belum dicantumkan"}</dd></div>
                           <div><dt className="inline text-muted-foreground">Diajukan: </dt><dd className="inline">{formatDate(item.record.created_at)}</dd></div>
                         </dl>
-                        {item.record.document_url && (
-                          <a href={item.record.document_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary underline">
-                            Buka dokumen <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
+                        <dl className="mt-2 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+                          <div><dt className="inline text-muted-foreground">Narahubung: </dt><dd className="inline">{item.record.contact_name || "Belum dicantumkan"}</dd></div>
+                          <div><dt className="inline text-muted-foreground">WhatsApp: </dt><dd className="inline">{item.record.contact_phone || "Belum dicantumkan"}</dd></div>
+                          <div className="sm:col-span-2"><dt className="inline text-muted-foreground">Alamat: </dt><dd className="inline">{item.record.address || "Belum dicantumkan"}</dd></div>
+                          <div><dt className="inline text-muted-foreground">Tahun berdiri: </dt><dd className="inline">{item.record.founded_year || "-"}</dd></div>
+                          <div><dt className="inline text-muted-foreground">Badan hukum: </dt><dd className="inline">{item.record.legal_entity_type || "Belum dicantumkan"}</dd></div>
+                        </dl>
+                        <div className="mt-2 flex flex-wrap gap-3">
+                          {item.record.contact_phone && (
+                            <a href={`https://wa.me/${item.record.contact_phone.replace(/[^0-9]/g, "")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline">
+                              WhatsApp Cepat <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                          {item.record.document_url && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const url = await getClubDocumentSignedUrl(item.record.document_url!);
+                                  window.open(url, "_blank", "noopener,noreferrer");
+                                } catch (error) {
+                                  toast.error(error instanceof Error ? error.message : "Dokumen gagal dibuka.");
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline"
+                            >
+                              Preview dokumen <ExternalLink className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       </>
                     ) : item.kind === "license" ? (
                       <>

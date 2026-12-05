@@ -48,6 +48,11 @@ export async function resolveSmartRedirect(userId: string): Promise<string> {
   if (coach.data) return "/coach";
 
   const authResult = await supabase.auth.getUser();
+  const isClubAdminContext =
+    authResult.data.user?.id === userId &&
+    authResult.data.user.user_metadata?.["role_context"] === "club_admin";
+  if (isClubAdminContext) return "/ssb";
+
   const isCoachContext =
     authResult.data.user?.id === userId &&
     authResult.data.user.user_metadata?.["role_context"] === "coach";
