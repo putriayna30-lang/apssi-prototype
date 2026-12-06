@@ -60,9 +60,12 @@ export async function resolvePostAuthRedirect(
   const completedAt = (onboarding.data as { completed_at?: string | null } | null)?.completed_at;
   if (onboarding.data && !completedAt) return "/activate";
 
-  return isSafeAuthRedirect(requestedTarget)
-    ? requestedTarget
-    : resolveSmartRedirect(userId);
+  const smartDestination = await resolveSmartRedirect(userId);
+  if (smartDestination === "/account") return "/account";
+
+  const target = isSafeAuthRedirect(requestedTarget) ? requestedTarget : undefined;
+  if (target && !["/activate", "/auth", "/account"].includes(target)) return target;
+  return smartDestination;
 }
 
 export async function resolveSmartRedirect(userId: string): Promise<string> {

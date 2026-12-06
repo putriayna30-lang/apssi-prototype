@@ -54,6 +54,22 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
+type RoleApplicationStatus = {
+  role_key: string;
+  status: "pending" | "verified" | "rejected" | "suspended";
+  authority_type: string | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  rejection_reason: string | null;
+};
+
+type RoleStatusRpcClient = {
+  rpc: (
+    functionName: string,
+    args: Record<string, unknown>,
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+
 type NotificationPreferences = {
   whatsapp: boolean;
   email: boolean;
@@ -120,6 +136,7 @@ function AccountPage() {
         officialResult,
         scoutResult,
         coachKtaResult,
+        roleApplicationResult,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
         supabase
@@ -165,6 +182,9 @@ function AccountPage() {
           .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
+        (supabase as unknown as RoleStatusRpcClient).rpc("get_account_role_status", {
+          p_user_id: user.id,
+        }),
       ]);
       for (const result of [
         profileResult,
@@ -176,6 +196,7 @@ function AccountPage() {
         officialResult,
         scoutResult,
         coachKtaResult,
+        roleApplicationResult,
       ]) {
         if (result.error) throw result.error;
       }
@@ -215,6 +236,10 @@ function AccountPage() {
         refereeLicenses: refereeResult.data ?? [],
         scoutProfile: scoutResult.data,
         coachKta: coachKtaResult.data,
+        roleApplication:
+          roleApplicationResult.error || !roleApplicationResult.data
+            ? null
+            : (roleApplicationResult.data as RoleApplicationStatus),
         official: officialResult.data
           ? { ...officialResult.data, chapter: chapterResult?.data ?? null }
           : null,
@@ -694,10 +719,36 @@ function AccountPage() {
             <section aria-label="Pusat Pengajuan dan Klaim Peran">
               <SectionTitle eyebrow="Aktivasi akun" title="Pusat Pengajuan & Klaim Peran" />
               {account.onboarding?.selected_intent && (
-                <p className="mb-3 text-sm text-muted-foreground">
-                  Jalur yang dipilih: {onboardingIntentLabels[account.onboarding.selected_intent] ?? "Umum"}.
-                  Pilihan ini bukan pemberian akses; peran resmi aktif setelah proses terkait selesai.
-                </p>
+                <div className="mb-3 rounded-lg border border-warning/30 bg-warning/5 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold uppercase text-muted-foreground">Peran terkunci</p>
+                      <p className="mt-1 text-sm font-bold">
+                        {onboardingIntentLabels[account.onboarding.selected_intent] ?? "Umum"}
+                      </p>
+                    </div>
+                    {account.roleApplication?.status === "pending" ? (
+                      <Pill tone="warning">Menunggu Verifikasi</Pill>
+                    ) : account.roleApplication?.status === "rejected" ? (
+                      <Pill tone="danger">Pengajuan Ditolak</Pill>
+                    ) : account.roleApplication?.status === "suspended" ? (
+                      <Pill tone="danger">Akses Ditangguhkan</Pill>
+                    ) : account.roleApplication?.status === "verified" ? (
+                      <Pill tone="success">Verifikasi Selesai</Pill>
+                    ) : (
+                      <Pill tone="neutral">Belum Memiliki Pengajuan</Pill>
+                    )}
+                  </div>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    {account.roleApplication?.status === "pending"
+                      ? "Pilihan sudah dikunci. Fitur peran akan terbatas sampai otoritas menyelesaikan verifikasi."
+                      : account.roleApplication?.status === "rejected"
+                        ? `Pengajuan memerlukan peninjauan ulang: ${account.roleApplication.rejection_reason || "Belum ada alasan ditampilkan."}`
+                        : account.roleApplication?.status === "verified"
+                          ? "Verifikasi resmi tercatat. Fitur tersedia sesuai role aktif yang terhubung."
+                          : "Pilihan ini belum memberikan hak akses. Lengkapi pengajuan terkait pada pusat klaim peran."}
+                  </p>
+                </div>
               )}
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
