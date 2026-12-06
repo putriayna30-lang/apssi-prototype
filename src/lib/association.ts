@@ -40,6 +40,8 @@ export type AssociationAuditLog = {
   created_at: string;
 };
 
+export type AssociationAuditFilter = "all" | "club" | "license" | "sanction" | "referee" | "payment";
+
 export type EligibleReferee = {
   referee_user_id: string;
   referee_name: string;
@@ -176,10 +178,16 @@ export async function logAssociationActivity(input: {
   target_type: string;
   target_id: string;
   target_name: string;
-  notes?: string;
+  notes?: string | null;
   metadata?: Record<string, unknown>;
 }) {
-  const { data, error } = await supabase.rpc("log_association_activity", {
+  const rpcClient = supabase as unknown as {
+    rpc: (
+      functionName: string,
+      args: Record<string, unknown>,
+    ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+  };
+  const { data, error } = await rpcClient.rpc("log_association_activity", {
     p_action_type: input.action_type,
     p_target_type: input.target_type,
     p_target_id: input.target_id,
@@ -193,13 +201,44 @@ export async function logAssociationActivity(input: {
 
 export function filterAssociationAuditLogs(
   logs: AssociationAuditLog[],
-  filter: "all" | "club" | "license" | "sanction" | "referee",
+  filter: AssociationAuditFilter,
 ): AssociationAuditLog[] {
   if (filter === "all") return logs;
   if (filter === "club") return logs.filter((log) => log.target_type === "club" || log.action_type.includes("club"));
   if (filter === "license") return logs.filter((log) => log.action_type.includes("license") || log.target_type === "coach" || log.target_type === "referee");
   if (filter === "sanction") return logs.filter((log) => log.action_type.includes("sanction"));
+  if (filter === "payment") return logs.filter((log) => log.action_type === "verify_payment" || log.target_type === "payment");
   return logs.filter((log) => log.action_type.includes("referee") || log.target_type === "match");
+}
+
+const auditActionLabels: Record<string, string> = {
+  verify_payment: "Verifikasi Pembayaran",
+  verify_kta_dpc: "Verifikasi KTA DPC",
+  approve_kta: "Penerbitan KTA",
+  reject_kta: "Penolakan KTA",
+  review_kta: "Pembaruan KTA",
+  verify_club: "Verifikasi SSB",
+  reject_club: "Penolakan SSB",
+  verify_license: "Verifikasi Lisensi Pelatih",
+  reject_license: "Penolakan Lisensi Pelatih",
+  sanction_issued: "Sanksi Komdis",
+};
+
+export function associationAuditActionLabel(actionType: string): string {
+  return auditActionLabels[actionType] ?? actionType.replaceAll("_", " ");
+}
+
+const auditTargetLabels: Record<string, string> = {
+  payment: "Pembayaran",
+  club: "SSB",
+  coach: "Pelatih / KTA",
+  referee: "Wasit",
+  match: "Pertandingan",
+  tournament: "Turnamen",
+};
+
+export function associationAuditTargetLabel(targetType: string): string {
+  return auditTargetLabels[targetType] ?? targetType.replaceAll("_", " ");
 }
 
 export async function fetchAssociationAuditLogs(limit = 50): Promise<AssociationAuditLog[]> {

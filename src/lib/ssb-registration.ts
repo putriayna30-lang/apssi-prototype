@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { getSecureSignedUrl } from "@/lib/storage-security";
 
 export type RegisterClubInput = {
   name: string;
@@ -43,12 +44,7 @@ export async function uploadClubDocument(file: File, userId: string) {
 }
 
 export async function getClubDocumentSignedUrl(path: string) {
-  const { data, error } = await supabase.storage
-    .from("club-documents")
-    .createSignedUrl(path, 300);
-  if (error) throw error;
-  if (!data.signedUrl) throw new Error("URL dokumen tidak tersedia.");
-  return data.signedUrl;
+  return getSecureSignedUrl("club-documents", path);
 }
 
 export async function registerClub(payload: RegisterClubInput) {

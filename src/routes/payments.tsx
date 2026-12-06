@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented } from "@/components/kit";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { isStoragePath } from "@/lib/storage-security";
 import { useLinkedPlayers, useSessionUserId } from "@/components/player-record";
 import {
   calculatePaymentOverview,
@@ -123,11 +124,14 @@ function PaymentsPage() {
       }
 
       let proofUrl = proofUrlInput.trim() || undefined;
+      if (proofUrl && !isStoragePath(proofUrl)) {
+        throw new Error("Bukti harus berupa berkas privat BolaID atau tautan lama dari storage BolaID.");
+      }
       if (proofFile) {
         if (proofFile.size > 5 * 1024 * 1024) {
           throw new Error("Ukuran bukti pembayaran maksimal 5 MB.");
         }
-        if (!proofFile.type.startsWith("image/") && proofFile.type !== "application/pdf") {
+        if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(proofFile.type)) {
           throw new Error("Bukti pembayaran harus berupa gambar atau PDF.");
         }
         const safeName = proofFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -138,7 +142,7 @@ function PaymentsPage() {
           contentType: proofFile.type,
         });
         if (error) throw error;
-        proofUrl = db.storage.from("payment-proofs").getPublicUrl(path).data.publicUrl;
+        proofUrl = path;
       }
 
       if (method === "transfer" && !proofUrl && !bankReference.trim()) {
@@ -515,19 +519,19 @@ function PaymentsPage() {
                   className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-muted file:px-3 file:py-2 file:text-xs file:font-semibold"
                 />
                 <label className="text-xs font-semibold" htmlFor="payment-proof-url">
-                  Atau URL bukti / referensi bank
+                  Path storage atau tautan lama bukti
                 </label>
                 <input
                   id="payment-proof-url"
                   type="url"
                   value={proofUrlInput}
                   onChange={(event) => setProofUrlInput(event.target.value)}
-                  placeholder="https://…"
+                  placeholder="user-id/invoice-id/nama-berkas.pdf"
                   className="h-10 rounded-lg border bg-background px-3 text-sm"
                 />
                 <p className="-mt-2 text-xs text-muted-foreground">
-                  Bukti yang diunggah disimpan pada bucket publik. Hindari gambar yang memuat
-                  informasi rekening atau data pribadi yang tidak diperlukan.
+                  Berkas diunggah ke penyimpanan privat. Tautan lama hanya diterima dari storage
+                  BolaID.
                 </p>
                 {method === "transfer" && (
                   <>

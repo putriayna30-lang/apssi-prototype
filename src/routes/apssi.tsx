@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { getSecureSignedUrl } from "@/lib/storage-security";
 import { fetchIntelligenceMetrics, formatLicenseDistribution, formatRegionalDistribution, exportIntelligenceToCsv } from "@/lib/apssi-intelligence";
 import { QrScanner } from "@/components/qr-scanner";
 import {
@@ -867,9 +868,13 @@ function CoachDocumentPreview({
     setSignedUrl(null);
     if (!path) return () => { active = false; };
 
-    void supabase.storage.from("coach-documents").createSignedUrl(path, 300).then(({ data, error }) => {
-      if (active && !error) setSignedUrl(data.signedUrl);
-    });
+    void getSecureSignedUrl("coach-documents", path)
+      .then((url) => {
+        if (active) setSignedUrl(url);
+      })
+      .catch(() => {
+        if (active) setSignedUrl(null);
+      });
     return () => { active = false; };
   }, [path]);
 

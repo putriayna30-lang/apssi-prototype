@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowUpRight, BadgeCheck, Search } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Download, Search } from "lucide-react";
 import { Btn, PageHeader, Panel, SectionTitle, Stat, buttonVariants } from "@/components/kit";
 import {
   fetchActiveRefereeCount,
@@ -15,8 +15,11 @@ import {
   assignMatchReferee,
   fetchAssociationAuditLogs,
   filterAssociationAuditLogs,
+  associationAuditActionLabel,
+  associationAuditTargetLabel,
   fetchGrassrootsTalentSummary,
   ASSOCIATION_AUDIT_QUERY_KEY,
+  type AssociationAuditFilter,
   type DelegatedMatch,
 } from "@/lib/association";
 import { cn } from "@/lib/utils";
@@ -27,6 +30,7 @@ import {
   exportClubsDirectoryCsv,
   exportRefereesDirectoryCsv,
   exportTournamentsMonitoringCsv,
+  exportAuditLogsToCsv,
 } from "@/lib/export-reports";
 import { toast } from "sonner";
 import {
@@ -61,7 +65,7 @@ function AssociationPage() {
   const [tournamentFilter, setTournamentFilter] = useState("");
   const [selectedMatch, setSelectedMatch] = useState<DelegatedMatch | null>(null);
   const [selectedRefereeId, setSelectedRefereeId] = useState("");
-  const [auditFilter, setAuditFilter] = useState<"all" | "club" | "license" | "sanction" | "referee">("all");
+  const [auditFilter, setAuditFilter] = useState<AssociationAuditFilter>("all");
   const operationsQ = useQuery({
     queryKey: ["association-operations-summary"],
     retry: false,
@@ -99,6 +103,7 @@ function AssociationPage() {
     retry: false,
     queryFn: () => fetchAssociationAuditLogs(50),
   });
+  const visibleAuditLogs = filterAssociationAuditLogs(auditQ.data ?? [], auditFilter);
   const talentQ = useQuery({
     queryKey: ["association-grassroots-talents"],
     retry: false,
@@ -210,27 +215,38 @@ function AssociationPage() {
         <div>
           <SectionTitle eyebrow="Riwayat keputusan" title="Audit Trail & Catatan Regulasi" />
           <Panel className="mt-3">
-            <div className="mb-3 flex flex-wrap gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filter audit trail">
               {([
                 ["all", "Semua"], ["club", "Verifikasi SSB"], ["license", "Lisensi Pelatih/Wasit"],
-                ["sanction", "Sanksi Komdis"], ["referee", "Penugasan Wasit"],
+                ["sanction", "Sanksi Komdis"], ["referee", "Penugasan Wasit"], ["payment", "Pembayaran"],
               ] as const).map(([value, label]) => (
                 <button key={value} type="button" onClick={() => setAuditFilter(value)} className={cn("rounded-md border px-3 py-1.5 text-xs", auditFilter === value && "border-primary bg-primary/5 text-primary")}>{label}</button>
               ))}
+              </div>
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={!auditQ.data?.length}
+                onClick={() => exportAuditLogsToCsv(visibleAuditLogs)}
+              >
+                <Download className="h-4 w-4" /> Ekspor CSV
+              </Btn>
             </div>
             {auditQ.isLoading ? (
               <p className="py-6 text-sm text-muted-foreground">Memuat audit trail…</p>
             ) : auditQ.isError ? (
               <p className="py-6 text-sm text-destructive">Audit trail gagal dimuat.</p>
-            ) : filterAssociationAuditLogs(auditQ.data ?? [], auditFilter).length === 0 ? (
+            ) : visibleAuditLogs.length === 0 ? (
               <p className="py-6 text-sm text-muted-foreground">Belum ada catatan keputusan regulasi.</p>
             ) : (
               <div className="divide-y">
-                {filterAssociationAuditLogs(auditQ.data ?? [], auditFilter).map((log) => (
+                {visibleAuditLogs.map((log) => (
                   <article key={log.id} className="py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString("id-ID")}</span>
-                      <span className="rounded-sm border px-2 py-0.5 text-xs font-semibold">{log.action_type.replaceAll("_", " ")}</span>
+                      <span className="rounded-sm border px-2 py-0.5 text-xs font-semibold">{associationAuditActionLabel(log.action_type)}</span>
+                      <span className="rounded-sm bg-muted px-2 py-0.5 text-xs text-muted-foreground">{associationAuditTargetLabel(log.target_type)}</span>
                     </div>
                     <p className="mt-1 text-sm"><span className="font-semibold">{log.actor_name || log.actor_user_id}</span> · {log.target_name}</p>
                     {log.notes && <p className="mt-1 text-xs text-muted-foreground">{log.notes}</p>}

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { getSecureSignedUrl } from "@/lib/storage-security";
 
 export type LetterType =
   | "sk_kepengurusan"
@@ -113,8 +114,5 @@ export async function uploadOfficialSkDocument(chapterId: string, file: File): P
 }
 
 export async function getLetterSignedUrl(path: string) {
-  const { data, error } = await supabase.storage.from("apssi-documents").createSignedUrl(path, 300);
-  if (error) throw error;
-  if (!data.signedUrl) throw new Error("Dokumen surat tidak tersedia.");
-  return data.signedUrl;
+  return getSecureSignedUrl("apssi-documents", path);
 }

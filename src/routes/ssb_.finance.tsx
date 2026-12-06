@@ -1,13 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
+import { BellRing, CheckCircle2, ExternalLink, FileCheck2, LoaderCircle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, Meter, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { calculateInvoiceSummary, parseInvoiceStatus } from "@/lib/finance";
 import { dispatchNotification } from "@/lib/notifications.service";
 import { RoleGuard } from "@/components/role-guard";
+import { getSecureSignedUrl } from "@/lib/storage-security";
 
 export const Route = createFileRoute("/ssb_/finance")({
   head: () => ({
@@ -32,6 +40,63 @@ export const Route = createFileRoute("/ssb_/finance")({
     </RoleGuard>
   ),
 });
+
+function PaymentProofViewer({ path }: { path: string }) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const showProof = async () => {
+    setOpen(true);
+    setLoading(true);
+    setSignedUrl(null);
+    setErrorMessage(null);
+    try {
+      setSignedUrl(await getSecureSignedUrl("payment-proofs", path, 300));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Bukti pembayaran gagal dibuka.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void showProof()}
+        className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-semibold text-primary transition-colors hover:bg-accent"
+      >
+        <FileCheck2 className="h-4 w-4" /> Bukti bayar
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Bukti pembayaran</DialogTitle>
+            <DialogDescription>Tautan akses sementara berlaku selama 5 menit.</DialogDescription>
+          </DialogHeader>
+          {loading && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <LoaderCircle className="h-4 w-4 animate-spin" /> Membuat tautan aman…
+            </p>
+          )}
+          {errorMessage && <p className="text-sm text-destructive" role="alert">{errorMessage}</p>}
+          {signedUrl && (
+            <a
+              href={signedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            >
+              Buka berkas <ExternalLink className="h-4 w-4" />
+            </a>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 function RealFinancePage() {
   const qc = useQueryClient();
@@ -365,14 +430,7 @@ function RealFinancePage() {
                     )}
                   </div>
                   {payment.proof_url && (
-                    <a
-                      href={payment.proof_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline"
-                    >
-                      Bukti bayar <ExternalLink className="h-3 w-3" />
-                    </a>
+                    <PaymentProofViewer path={payment.proof_url} />
                   )}
                   <Btn
                     size="sm"

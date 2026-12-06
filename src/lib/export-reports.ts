@@ -1,4 +1,9 @@
-import type { EligibleReferee, VerifiedClubDirectoryEntry } from "@/lib/association";
+import {
+  associationAuditActionLabel,
+  type AssociationAuditLog,
+  type EligibleReferee,
+  type VerifiedClubDirectoryEntry,
+} from "@/lib/association";
 import type { ActiveSanction } from "@/lib/discipline";
 
 function escapeCsvCell(value: unknown): string {
@@ -56,6 +61,31 @@ export function exportActiveSanctionsCsv(sanctions: ActiveSanction[]): string {
         sanction.reason,
       ]),
   );
+}
+
+export function formatAssociationAuditLogsCsv(logs: AssociationAuditLog[]): string {
+  return buildCsv(
+    ["Waktu (ISO/WIB)", "Tipe Aksi", "Pelaku", "Target ID", "Nama Target", "Catatan"],
+    logs.map((log) => {
+      const timestamp = Date.parse(log.created_at);
+      const timeWib = Number.isNaN(timestamp)
+        ? log.created_at
+        : `${new Date(timestamp + 7 * 60 * 60 * 1000).toISOString().replace("T", " ").slice(0, 19)} WIB`;
+      return [
+        timeWib,
+        associationAuditActionLabel(log.action_type),
+        log.actor_name || log.actor_user_id,
+        log.target_id,
+        log.target_name,
+        log.notes,
+      ];
+    }),
+  );
+}
+
+export function exportAuditLogsToCsv(logs: AssociationAuditLog[]): void {
+  const date = new Date().toISOString().slice(0, 10);
+  downloadCsvReport(`audit-trail-asosiasi-${date}.csv`, formatAssociationAuditLogsCsv(logs));
 }
 
 export function downloadCsvReport(filename: string, csv: string) {
