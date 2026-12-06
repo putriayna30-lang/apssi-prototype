@@ -139,7 +139,11 @@ function AuthPage() {
       }
     };
     void supabase.auth.getUser().then(({ data, error }) => {
-      if (!error && data.user) void go(data.user.id);
+      if (error) {
+        void clearStaleAuthSession(supabase);
+      } else if (data.user) {
+        void go(data.user.id);
+      }
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN" && session) void go(session.user.id);

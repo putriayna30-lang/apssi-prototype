@@ -14,6 +14,7 @@ import {
   classifyAccessError,
   type AccessErrorKind,
 } from "@/lib/user-facing-errors";
+import { clearStaleAuthSession } from "@/lib/auth-session";
 
 export const Route = createFileRoute("/auth_/callback")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -92,6 +93,7 @@ function AuthCallbackPage() {
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (error || !data.session) {
+        if (error) void clearStaleAuthSession(supabase);
         setFailureMessage(authCallbackErrorMessage());
         setFailed(true);
         return;

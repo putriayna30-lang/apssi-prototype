@@ -10,6 +10,7 @@ import {
   resolvePostAuthRedirect,
   safeAuthRedirect,
 } from "@/lib/auth-redirect";
+import { clearStaleAuthSession } from "@/lib/auth-session";
 
 export const Route = createFileRoute("/activate")({
   head: () => ({ meta: [{ title: "Aktivasi Akun · BolaID" }] }),
@@ -45,6 +46,7 @@ function ActivatePage() {
       const { data, error } = await supabase.auth.getUser();
       if (!active) return;
       if (error || !data.user) {
+        if (error) await clearStaleAuthSession(supabase);
         void navigate({ to: "/auth", search: { redirect: "/activate" }, replace: true });
         return;
       }
