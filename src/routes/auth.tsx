@@ -15,6 +15,9 @@ import {
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
+    intent: ["parent", "player", "scout"].includes(String(search["intent"]))
+      ? (search["intent"] as SignupIntent)
+      : undefined,
     mode: ["in", "up", "reset"].includes(String(search["mode"]))
       ? (search["mode"] as AuthMode)
       : undefined,
@@ -38,10 +41,12 @@ export const Route = createFileRoute("/auth")({
 
 const REDIRECT_KEY = "bolaid.after-auth";
 type AuthMode = "in" | "up" | "reset";
-type SignupIntent = "parent" | "coach" | "club_admin" | "referee" | "general";
+type SignupIntent = "parent" | "player" | "scout" | "coach" | "club_admin" | "referee" | "general";
 
 const signupIntents: { value: SignupIntent; label: string }[] = [
   { value: "parent", label: "Wali / Orang Tua" },
+  { value: "player", label: "Pemain" },
+  { value: "scout", label: "Pemantau Bakat" },
   { value: "coach", label: "Pelatih" },
   { value: "club_admin", label: "Pengurus SSB" },
   { value: "referee", label: "Wasit" },
@@ -72,7 +77,7 @@ function AuthPage() {
   const [mode, setMode] = useState<AuthMode>(search.recovery ? "reset" : (search.mode ?? "in"));
   const [isRecovery, setIsRecovery] = useState(search.recovery);
   const [fullName, setFullName] = useState("");
-  const [signupIntent, setSignupIntent] = useState<SignupIntent>("general");
+  const [signupIntent, setSignupIntent] = useState<SignupIntent>(search.intent ?? "general");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -82,6 +87,10 @@ function AuthPage() {
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
+
+  useEffect(() => {
+    if (search.intent) setSignupIntent(search.intent);
+  }, [search.intent]);
 
   useEffect(() => {
     if (search.recovery) {
@@ -204,8 +213,7 @@ function AuthPage() {
       setMode("in");
       return;
     }
-    const destination =
-      requestedTarget ?? (await resolveSmartRedirect(data.user.id));
+    const destination = requestedTarget ?? (await resolveSmartRedirect(data.user.id));
     void navigate({ to: safeAuthRedirect(destination) as "/account", replace: true });
   }
 
@@ -232,7 +240,9 @@ function AuthPage() {
             <div>
               <h2 className="text-lg font-bold">Periksa Kotak Masuk Email Anda</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Tautan konfirmasi telah dikirim ke <strong className="text-foreground">{email}</strong>. Klik tautan tersebut untuk mengaktifkan akun.
+                Tautan konfirmasi telah dikirim ke{" "}
+                <strong className="text-foreground">{email}</strong>. Klik tautan tersebut untuk
+                mengaktifkan akun.
               </p>
             </div>
             <Btn variant="outline" type="button" disabled={resendBusy} onClick={resendConfirmation}>
@@ -254,7 +264,8 @@ function AuthPage() {
             <div>
               <h2 className="text-lg font-bold">Periksa email Anda</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Jika akun dengan alamat <strong className="text-foreground">{email}</strong> tersedia, tautan untuk mengatur ulang kata sandi akan segera dikirim.
+                Jika akun dengan alamat <strong className="text-foreground">{email}</strong>{" "}
+                tersedia, tautan untuk mengatur ulang kata sandi akan segera dikirim.
               </p>
             </div>
             <button
@@ -268,8 +279,12 @@ function AuthPage() {
         ) : passwordUpdated ? (
           <div className="grid gap-4 text-center" role="status" aria-live="polite">
             <h2 className="text-lg font-bold">Kata sandi berhasil diperbarui</h2>
-            <p className="text-sm text-muted-foreground">Gunakan kata sandi baru untuk melanjutkan.</p>
-            <Btn type="button" onClick={finishPasswordUpdate}>Lanjutkan</Btn>
+            <p className="text-sm text-muted-foreground">
+              Gunakan kata sandi baru untuk melanjutkan.
+            </p>
+            <Btn type="button" onClick={finishPasswordUpdate}>
+              Lanjutkan
+            </Btn>
           </div>
         ) : (
           <>

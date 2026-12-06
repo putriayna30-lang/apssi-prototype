@@ -1,11 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Copy, Landmark, QrCode, Receipt, Upload, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented } from "@/components/kit";
-import { parentInvoices, paymentHistory } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { useLinkedPlayers, useSessionUserId } from "@/components/player-record";
@@ -56,26 +55,6 @@ const categoryLabels: Record<string, string> = {
   other: "Lainnya",
 };
 
-const previewInvoices: ParentInvoice[] = parentInvoices.map((invoice, index) => ({
-  id: invoice.id,
-  player_id: `demo-player-${invoice.child}`,
-  club_id: "demo-club",
-  title: invoice.label,
-  category: index === 1 ? "tournament" : "spp",
-  amount: invoice.amount,
-  due_date: invoice.due === "30 Nov" ? "2026-11-30" : "2026-11-15",
-  status: invoice.status === "paid" ? "paid" : "pending",
-  notes: null,
-  created_at: "2026-11-01T00:00:00.000Z",
-  player: {
-    id: `demo-player-${invoice.child}`,
-    full_name: invoice.child,
-    team: index === 2 ? "U8" : "U10",
-    clubs: { name: "SSB Garuda Muda" },
-  },
-}));
-const emptyInvoices: ParentInvoice[] = [];
-
 const dateLabel = (value: string) =>
   new Date(`${value}T00:00:00`).toLocaleDateString("id-ID", {
     day: "numeric",
@@ -104,25 +83,19 @@ function PaymentsPage() {
   );
 
   const childList = linkedPlayers.data ?? [];
-  const isPreview =
-    userId === null ||
-    (userId !== undefined &&
-      !linkedPlayers.isLoading &&
-      !linkedPlayers.isError &&
-      childList.length === 0);
 
   const invoicesQ = useQuery({
     queryKey: ["payments-invoices", userId],
     enabled: !!userId && childList.length > 0,
     queryFn: () => fetchParentInvoices(userId!),
   });
-  const invoices = isPreview ? previewInvoices : (invoicesQ.data ?? emptyInvoices);
+  const invoices = useMemo(() => invoicesQ.data ?? [], [invoicesQ.data]);
   const activeInvoices = invoices.filter((invoice) => invoice.status === "pending");
   const paidInvoices = invoices.filter((invoice) => invoice.status === "paid");
   const paidInvoiceIds = paidInvoices.map((invoice) => invoice.id);
   const paymentHistoryQ = useQuery({
     queryKey: ["payment-history", paidInvoiceIds],
-    enabled: !!userId && !isPreview && paidInvoiceIds.length > 0,
+    enabled: !!userId && paidInvoiceIds.length > 0,
     queryFn: async () =>
       Promise.all(
         paidInvoices.map(async (invoice) => ({
@@ -135,17 +108,17 @@ function PaymentsPage() {
   const selectedInvoice = invoices.find((invoice) => invoice.id === openInvoiceId) ?? null;
 
   useEffect(() => {
-    if (isPreview || !search.invoiceId) return;
+    if (!search.invoiceId) return;
     const invoice = invoices.find((item) => item.id === search.invoiceId);
     if (!invoice || invoice.status !== "pending") return;
     setTab("active");
     setMethod("qris");
     setOpenInvoiceId(invoice.id);
-  }, [invoices, isPreview, search.invoiceId]);
+  }, [invoices, search.invoiceId]);
 
   const paymentMutation = useMutation({
     mutationFn: async () => {
-      if (!userId || isPreview || !selectedInvoice) {
+      if (!userId || !selectedInvoice) {
         throw new Error("Masuk dan hubungkan profil anak untuk mengirim pembayaran.");
       }
 
@@ -207,74 +180,92 @@ function PaymentsPage() {
     onError: (error: Error) => toast.error(error.message),
   });
 
-  if (userId === undefined || (userId && linkedPlayers.isLoading)) {
-    return <p className="text-sm text-muted-foreground">Memuat tagihan…</p>;
+  if (userId === undefined || linkedPlayers.isLoading) {
+    return (
+      <Panel aria-busy="true">
+        <p className="animate-pulse text-sm text-muted-foreground">Memuat tagihan…</p>
+      </Panel>
+    );
   }
   if (linkedPlayers.isError) {
     return (
-      <p className="text-sm text-destructive">Data anak gagal dimuat. Coba muat ulang halaman.</p>
+      <Panel className="space-y-3">
+        <p role="alert" className="text-sm text-destructive">
+          Data anak gagal dimuat. Coba muat ulang halaman.
+        </p>
+        <Btn variant="outline" onClick={() => void linkedPlayers.refetch()}>
+          Muat ulang
+        </Btn>
+      </Panel>
     );
   }
-  if (!isPreview && invoicesQ.isLoading) {
+  if (userId === null) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <PageHeader eyebrow="Portal orang tua" title="Tagihan & Pembayaran" />
+        <Panel className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Silakan masuk dengan akun wali murid untuk melihat tagihan iuran bulanan SSB dan biaya
+            turnamen anak Anda.
+          </p>
+          <Link
+            to="/auth"
+            search={{ intent: "parent", redirect: "/payments" }}
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            Masuk sebagai wali murid
+          </Link>
+        </Panel>
+      </div>
+    );
+  }
+  if (childList.length === 0) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <PageHeader eyebrow="Portal orang tua" title="Tagihan & Pembayaran" />
+        <Panel className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Belum ada pemain yang terhubung dengan akun wali ini. Hubungi pengurus SSB Anda atau
+            lakukan klaim profil anak melalui menu Akun agar tagihan otomatis sinkron.
+          </p>
+          <Link
+            to="/account"
+            className="inline-flex h-10 items-center justify-center rounded-lg border px-4 text-sm font-semibold hover:bg-muted"
+          >
+            Buka Akun & Pengaturan
+          </Link>
+        </Panel>
+      </div>
+    );
+  }
+  if (invoicesQ.isLoading) {
     return <p className="text-sm text-muted-foreground">Memuat tagihan…</p>;
   }
-  if (!isPreview && invoicesQ.isError) {
+  if (invoicesQ.isError) {
     return (
       <p className="text-sm text-destructive">Tagihan gagal dimuat. Coba muat ulang halaman.</p>
     );
   }
 
-  const historyRows = isPreview
-    ? paymentHistory.map((payment, index) => ({
-        id: `preview-payment-${index}`,
-        label: payment.label,
-        playerName: payment.label.split(" · ").at(-1) ?? "Pemain",
-        clubName: "SSB Garuda Muda",
-        amount: payment.amount,
-        paymentDate: payment.date,
-        method: payment.method,
-      }))
-    : (paymentHistoryQ.data ?? []).flatMap(({ invoice, payments }) =>
-        payments.map((payment) => ({
-          id: payment.id,
-          label: invoice.title,
-          playerName: invoice.player?.full_name ?? "Pemain",
-          clubName: invoice.player?.clubs?.name ?? invoice.player?.team ?? "SSB",
-          amount: payment.amount,
-          paymentDate: new Date(payment.payment_date).toLocaleDateString("id-ID", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }),
-          method: paymentMethodLabel(payment.payment_method),
-        })),
-      );
+  const historyRows = (paymentHistoryQ.data ?? []).flatMap(({ invoice, payments }) =>
+    payments.map((payment) => ({
+      id: payment.id,
+      label: invoice.title,
+      playerName: invoice.player?.full_name ?? "Pemain",
+      clubName: invoice.player?.clubs?.name ?? invoice.player?.team ?? "SSB",
+      amount: payment.amount,
+      paymentDate: new Date(payment.payment_date).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }),
+      method: paymentMethodLabel(payment.payment_method),
+    })),
+  );
 
   return (
     <div className="max-w-3xl">
-      {isPreview && (
-        <div className="mb-4 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
-          <p className="font-semibold">Mode Contoh (Preview)</p>
-          <p className="mt-1 text-muted-foreground">
-            {userId
-              ? "Akun ini belum terhubung ke profil anak. Data di bawah hanya ilustrasi."
-              : "Masuk dan hubungkan profil anak untuk melihat tagihan sebenarnya. "}
-            {!userId && (
-              <Link
-                to="/auth"
-                search={{ redirect: "/payments" }}
-                className="font-semibold underline"
-              >
-                Masuk
-              </Link>
-            )}
-          </p>
-        </div>
-      )}
-      <PageHeader
-        eyebrow={isPreview ? "Portal pembayaran" : "Portal orang tua"}
-        title="Tagihan & Pembayaran"
-      />
+      <PageHeader eyebrow="Portal orang tua" title="Tagihan & Pembayaran" />
 
       <div className="pitch-stripes mb-5 rounded-3xl p-5 text-pitch-foreground shadow-lift">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-pitch-muted">
@@ -349,14 +340,16 @@ function PaymentsPage() {
             </ul>
           ) : (
             <Panel>
-              <p className="text-sm text-muted-foreground">Tidak ada tagihan yang belum lunas.</p>
+              <p className="text-sm font-semibold text-success">
+                Semua tagihan lunas! Tidak ada iuran yang tertunda.
+              </p>
             </Panel>
           )}
         </section>
       ) : (
         <Panel>
           <SectionTitle eyebrow="Transaksi" title="Riwayat pembayaran" />
-          {paymentHistoryQ.isLoading && !isPreview ? (
+          {paymentHistoryQ.isLoading ? (
             <p className="text-sm text-muted-foreground">Memuat riwayat pembayaran…</p>
           ) : paymentHistoryQ.isError ? (
             <p className="text-sm text-destructive">Riwayat pembayaran gagal dimuat.</p>
@@ -425,177 +418,161 @@ function PaymentsPage() {
               </span>
             </div>
 
-            {isPreview ? (
-              <div className="mt-4 rounded-xl border bg-muted/40 p-4 text-sm">
-                <p className="font-semibold">Pratinjau pembayaran</p>
-                <p className="mt-1 text-muted-foreground">
-                  Masuk dan hubungkan profil anak untuk mengirim pembayaran sebenarnya.
-                </p>
-                <Link
-                  to="/auth"
-                  search={{ redirect: "/payments" }}
-                  className="mt-3 inline-block font-semibold underline"
-                >
-                  Masuk ke BolaID
-                </Link>
+            <>
+              <p className="mb-2 mt-4 text-xs font-semibold text-muted-foreground">
+                Metode pembayaran
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {methods.map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setMethod(id)}
+                    aria-pressed={method === id}
+                    className={cn(
+                      "flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-bold transition-colors",
+                      method === id ? "border-primary bg-secondary" : "bg-card hover:bg-muted",
+                    )}
+                  >
+                    <Icon className="h-4 w-4" /> {label}
+                  </button>
+                ))}
               </div>
-            ) : (
-              <>
-                <p className="mb-2 mt-4 text-xs font-semibold text-muted-foreground">
-                  Metode pembayaran
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {methods.map(({ id, label, icon: Icon }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setMethod(id)}
-                      aria-pressed={method === id}
-                      className={cn(
-                        "flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-bold transition-colors",
-                        method === id ? "border-primary bg-secondary" : "bg-card hover:bg-muted",
-                      )}
-                    >
-                      <Icon className="h-4 w-4" /> {label}
-                    </button>
-                  ))}
-                </div>
 
-                {method === "qris" ? (
-                  <div className="mt-4 grid gap-4 rounded-xl border bg-muted/30 p-4 sm:grid-cols-[200px_1fr] sm:items-center">
-                    <div className="mx-auto rounded-lg bg-card p-2">
-                      <QRCodeSVG
-                        value={JSON.stringify({
-                          app: "BolaID",
-                          invoice: selectedInvoice.id,
-                          club: selectedInvoice.player?.clubs?.name ?? selectedInvoice.player?.team,
-                          amount: selectedInvoice.amount,
-                        })}
-                        size={180}
-                        level="M"
-                      />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold">QR detail tagihan</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        QR ini berisi referensi, SSB, dan nominal. Gateway QRIS belum terhubung,
-                        jadi kode ini bukan instruksi pembayaran bank.
-                      </p>
-                    </div>
+              {method === "qris" ? (
+                <div className="mt-4 grid gap-4 rounded-xl border bg-muted/30 p-4 sm:grid-cols-[200px_1fr] sm:items-center">
+                  <div className="mx-auto rounded-lg bg-card p-2">
+                    <QRCodeSVG
+                      value={JSON.stringify({
+                        app: "BolaID",
+                        invoice: selectedInvoice.id,
+                        club: selectedInvoice.player?.clubs?.name ?? selectedInvoice.player?.team,
+                        amount: selectedInvoice.amount,
+                      })}
+                      size={180}
+                      level="M"
+                    />
                   </div>
-                ) : (
-                  <div className="mt-4 rounded-xl border bg-muted/30 p-4">
-                    <label className="text-xs font-semibold" htmlFor="payment-bank">
-                      Bank tujuan
-                    </label>
-                    <select
-                      id="payment-bank"
-                      value={bank}
-                      onChange={(event) =>
-                        setBank(event.target.value as (typeof bankOptions)[number])
-                      }
-                      className="mt-1 h-10 w-full rounded-lg border bg-background px-3 text-sm"
-                    >
-                      {bankOptions.map((option) => (
-                        <option key={option}>{option}</option>
-                      ))}
-                    </select>
-                    <p className="mt-3 text-sm font-semibold">
-                      Nomor rekening / VA {bank} belum dikonfigurasi
-                    </p>
+                  <div>
+                    <p className="text-sm font-semibold">QR detail tagihan</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Hubungi pengurus SSB untuk rekening resmi sebelum transfer. Jangan gunakan
-                      nomor rekening dari sumber lain.
+                      QR ini berisi referensi, SSB, dan nominal. Gateway QRIS belum terhubung, jadi
+                      kode ini bukan instruksi pembayaran bank.
                     </p>
-                    <Btn
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="mt-3"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(selectedInvoice.id);
-                        toast.success("Referensi tagihan disalin");
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" /> Salin referensi tagihan
-                    </Btn>
                   </div>
-                )}
-
-                <div className="mt-4 grid gap-3">
-                  <label className="text-xs font-semibold" htmlFor="payment-proof-file">
-                    Bukti transfer (gambar/PDF, maksimal 5 MB)
+                </div>
+              ) : (
+                <div className="mt-4 rounded-xl border bg-muted/30 p-4">
+                  <label className="text-xs font-semibold" htmlFor="payment-bank">
+                    Bank tujuan
                   </label>
-                  <input
-                    id="payment-proof-file"
-                    type="file"
-                    accept="image/*,application/pdf"
-                    onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
-                    className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-muted file:px-3 file:py-2 file:text-xs file:font-semibold"
-                  />
-                  <label className="text-xs font-semibold" htmlFor="payment-proof-url">
-                    Atau URL bukti / referensi bank
-                  </label>
-                  <input
-                    id="payment-proof-url"
-                    type="url"
-                    value={proofUrlInput}
-                    onChange={(event) => setProofUrlInput(event.target.value)}
-                    placeholder="https://…"
-                    className="h-10 rounded-lg border bg-background px-3 text-sm"
-                  />
-                  <p className="-mt-2 text-xs text-muted-foreground">
-                    Bukti yang diunggah disimpan pada bucket publik. Hindari gambar yang memuat
-                    informasi rekening atau data pribadi yang tidak diperlukan.
+                  <select
+                    id="payment-bank"
+                    value={bank}
+                    onChange={(event) =>
+                      setBank(event.target.value as (typeof bankOptions)[number])
+                    }
+                    className="mt-1 h-10 w-full rounded-lg border bg-background px-3 text-sm"
+                  >
+                    {bankOptions.map((option) => (
+                      <option key={option}>{option}</option>
+                    ))}
+                  </select>
+                  <p className="mt-3 text-sm font-semibold">
+                    Nomor rekening / VA {bank} belum dikonfigurasi
                   </p>
-                  {method === "transfer" && (
-                    <>
-                      <label className="text-xs font-semibold" htmlFor="payment-reference">
-                        Nomor referensi bank
-                      </label>
-                      <input
-                        id="payment-reference"
-                        value={bankReference}
-                        onChange={(event) => setBankReference(event.target.value)}
-                        placeholder="Opsional jika bukti sudah ditambahkan"
-                        className="h-10 rounded-lg border bg-background px-3 text-sm"
-                      />
-                    </>
-                  )}
-                  <label className="text-xs font-semibold" htmlFor="payment-note">
-                    Catatan pembayaran (opsional)
-                  </label>
-                  <textarea
-                    id="payment-note"
-                    rows={2}
-                    value={paymentNote}
-                    onChange={(event) => setPaymentNote(event.target.value)}
-                    placeholder="Contoh: Iuran SPP November"
-                    className="resize-y rounded-lg border bg-background px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Hubungi pengurus SSB untuk rekening resmi sebelum transfer. Jangan gunakan nomor
+                    rekening dari sumber lain.
+                  </p>
                   <Btn
                     type="button"
+                    size="sm"
                     variant="outline"
-                    className="flex-1"
-                    onClick={() => setOpenInvoiceId(null)}
+                    className="mt-3"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(selectedInvoice.id);
+                      toast.success("Referensi tagihan disalin");
+                    }}
                   >
-                    Batal
-                  </Btn>
-                  <Btn
-                    type="button"
-                    className="flex-1"
-                    disabled={paymentMutation.isPending}
-                    onClick={() => paymentMutation.mutate()}
-                  >
-                    <Upload className="h-4 w-4" />
-                    {paymentMutation.isPending ? "Mengirim…" : "Kirim Konfirmasi Pembayaran"}
+                    <Copy className="h-3.5 w-3.5" /> Salin referensi tagihan
                   </Btn>
                 </div>
-              </>
-            )}
+              )}
+
+              <div className="mt-4 grid gap-3">
+                <label className="text-xs font-semibold" htmlFor="payment-proof-file">
+                  Bukti transfer (gambar/PDF, maksimal 5 MB)
+                </label>
+                <input
+                  id="payment-proof-file"
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
+                  className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-muted file:px-3 file:py-2 file:text-xs file:font-semibold"
+                />
+                <label className="text-xs font-semibold" htmlFor="payment-proof-url">
+                  Atau URL bukti / referensi bank
+                </label>
+                <input
+                  id="payment-proof-url"
+                  type="url"
+                  value={proofUrlInput}
+                  onChange={(event) => setProofUrlInput(event.target.value)}
+                  placeholder="https://…"
+                  className="h-10 rounded-lg border bg-background px-3 text-sm"
+                />
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  Bukti yang diunggah disimpan pada bucket publik. Hindari gambar yang memuat
+                  informasi rekening atau data pribadi yang tidak diperlukan.
+                </p>
+                {method === "transfer" && (
+                  <>
+                    <label className="text-xs font-semibold" htmlFor="payment-reference">
+                      Nomor referensi bank
+                    </label>
+                    <input
+                      id="payment-reference"
+                      value={bankReference}
+                      onChange={(event) => setBankReference(event.target.value)}
+                      placeholder="Opsional jika bukti sudah ditambahkan"
+                      className="h-10 rounded-lg border bg-background px-3 text-sm"
+                    />
+                  </>
+                )}
+                <label className="text-xs font-semibold" htmlFor="payment-note">
+                  Catatan pembayaran (opsional)
+                </label>
+                <textarea
+                  id="payment-note"
+                  rows={2}
+                  value={paymentNote}
+                  onChange={(event) => setPaymentNote(event.target.value)}
+                  placeholder="Contoh: Iuran SPP November"
+                  className="resize-y rounded-lg border bg-background px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row">
+                <Btn
+                  type="button"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => setOpenInvoiceId(null)}
+                >
+                  Batal
+                </Btn>
+                <Btn
+                  type="button"
+                  className="flex-1"
+                  disabled={paymentMutation.isPending}
+                  onClick={() => paymentMutation.mutate()}
+                >
+                  <Upload className="h-4 w-4" />
+                  {paymentMutation.isPending ? "Mengirim…" : "Kirim Konfirmasi Pembayaran"}
+                </Btn>
+              </div>
+            </>
           </div>
         </div>
       )}

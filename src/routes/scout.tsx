@@ -2,7 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowDownUp, SearchX, ShieldCheck, SlidersHorizontal, Star, TrendingUp } from "lucide-react";
+import {
+  ArrowDownUp,
+  SearchX,
+  ShieldCheck,
+  SlidersHorizontal,
+  Star,
+  TrendingUp,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, Btn, PageHeader, Panel, Pill } from "@/components/kit";
 import {
@@ -13,7 +20,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { scoutPool } from "@/lib/mock-data";
 import { useSessionUserId } from "@/components/player-record";
 import {
   getScoutingTalentPool,
@@ -54,35 +60,13 @@ const feet = [
   { label: "Kiri", value: "left" },
   { label: "Keduanya", value: "both" },
 ] as const;
-const contactPurposes = ["Undangan Trial", "Beasiswa Akademi", "Pemantauan Jangka Panjang"] as const;
+const contactPurposes = [
+  "Undangan Trial",
+  "Beasiswa Akademi",
+  "Pemantauan Jangka Panjang",
+] as const;
 
 type ContactPurpose = (typeof contactPurposes)[number];
-
-function demoTalentPool(): ScoutTalent[] {
-  return scoutPool.filter((player) => player.consent).map((player) => {
-    const [year = "", digits = ""] = player.id.split("-");
-    return {
-      player_id: player.id,
-      masked_football_id: `IDN-FB-${year}-••••${digits.slice(-2)}`,
-      initials: player.initials,
-      birth_year: Number(year),
-      age: new Date().getFullYear() - Number(year),
-      category: player.age,
-      position: player.pos,
-      dominant_foot: player.foot === "Kanan" ? "right" : player.foot === "Kiri" ? "left" : null,
-      region: player.region,
-      club_name: "Klub contoh",
-      official_matches_count: player.matches,
-      goals_count: 0,
-      yellow_cards_count: 0,
-      red_cards_count: 0,
-      development_score: player.score,
-      trend: `+${player.trend.toFixed(1)}`,
-      is_in_watchlist: false,
-      contact_request_status: null,
-    };
-  });
-}
 
 function Chip({ on, children, onClick }: { on: boolean; children: string; onClick: () => void }) {
   return (
@@ -139,27 +123,10 @@ function ScoutPage() {
         minMatches,
       }),
   });
-  const liveReady = verified && poolQ.isSuccess;
-  const demoMode =
-    userId === null ||
-    scoutProfileQ.isError ||
-    (scoutProfileQ.isSuccess && !verified) ||
-    (verified && poolQ.isError);
-
-  const demoList = demoTalentPool().filter(
-    (player) =>
-      (age === "Semua" || player.category === age) &&
-      (position === "Semua" || player.position === position) &&
-      (!foot || player.dominant_foot === foot) &&
-      player.official_matches_count >= minMatches,
-  );
-  const talents = liveReady
-    ? (poolQ.data ?? []).map(toPublicScoutTalent)
-    : demoList;
+  const talents = (poolQ.data ?? []).map(toPublicScoutTalent);
 
   const watchlistMutation = useMutation({
-    mutationFn: (player: ScoutTalent) =>
-      toggleScoutWatchlist(player.player_id, "medium", ""),
+    mutationFn: (player: ScoutTalent) => toggleScoutWatchlist(player.player_id, "medium", ""),
     onSuccess: (isAdded, player) => {
       setWatchlistOverrides((current) => ({ ...current, [player.player_id]: isAdded }));
       toast.success(isAdded ? "Ditambahkan ke watchlist" : "Dihapus dari watchlist");
@@ -169,7 +136,11 @@ function ScoutPage() {
     onError: () => toast.error("Watchlist gagal diperbarui. Coba lagi."),
   });
   const contactMutation = useMutation({
-    mutationFn: ({ player, contactPurpose, contactMessage }: {
+    mutationFn: ({
+      player,
+      contactPurpose,
+      contactMessage,
+    }: {
       player: ScoutTalent;
       contactPurpose: ContactPurpose;
       contactMessage: string;
@@ -185,8 +156,6 @@ function ScoutPage() {
     onError: () => toast.error("Permohonan kontak gagal dikirim. Coba lagi."),
   });
 
-  const checkingAccess =
-    userId === undefined || (!!userId && scoutProfileQ.isLoading) || (verified && poolQ.isLoading);
   const statusLabel = (player: ScoutTalent) => {
     if (requestedPlayers.has(player.player_id)) return "Permohonan terkirim · menunggu wali";
     if (player.contact_request_status === "pending") return "Permohonan terkirim · menunggu wali";
@@ -195,27 +164,89 @@ function ScoutPage() {
     return null;
   };
 
+  if (userId === undefined || scoutProfileQ.isLoading) {
+    return (
+      <Panel aria-busy="true">
+        <p className="animate-pulse text-sm text-muted-foreground">Memeriksa akses scouting…</p>
+      </Panel>
+    );
+  }
+  if (userId === null) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <PageHeader eyebrow="Scouting Engine" title="Akses Scouting Berlisensi" />
+        <Panel className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Berdasarkan regulasi perlindungan anak dan persetujuan wali, basis data pemain muda
+            hanya dapat diakses oleh pemantau bakat resmi yang telah terverifikasi oleh asosiasi.
+          </p>
+          <Link
+            to="/auth"
+            search={{ intent: "scout", redirect: "/scout" }}
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            Masuk atau daftar akun scout
+          </Link>
+        </Panel>
+      </div>
+    );
+  }
+  if (scoutProfileQ.isError) {
+    return (
+      <Panel className="space-y-3">
+        <p role="alert" className="text-sm text-destructive">
+          Status verifikasi scout gagal dimuat.
+        </p>
+        <Btn variant="outline" onClick={() => void scoutProfileQ.refetch()}>
+          Coba lagi
+        </Btn>
+      </Panel>
+    );
+  }
+  if (!verified) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <PageHeader eyebrow="Scouting Engine" title="Verifikasi asosiasi diperlukan" />
+        <Panel className="flex items-start gap-3 border-warning/40 bg-warning/10">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+          <p className="text-sm leading-relaxed">
+            Akun Anda sedang dalam proses verifikasi asosiasi. Fitur pencarian bakat akan aktif
+            setelah lisensi pemantau bakat disetujui.
+          </p>
+        </Panel>
+      </div>
+    );
+  }
+  if (poolQ.isLoading) {
+    return (
+      <Panel aria-busy="true">
+        <p className="animate-pulse text-sm text-muted-foreground">Memuat talent pool berizin…</p>
+      </Panel>
+    );
+  }
+  if (poolQ.isError) {
+    return (
+      <Panel className="space-y-3">
+        <p role="alert" className="text-sm text-destructive">
+          Talent pool gagal dimuat.
+        </p>
+        <Btn variant="outline" onClick={() => void poolQ.refetch()}>
+          Coba lagi
+        </Btn>
+      </Panel>
+    );
+  }
+
   return (
     <div>
-      <PageHeader
-        eyebrow={liveReady ? "Akses scout terverifikasi" : "Ruang pencarian scout"}
-        title="Cari pemain"
-      >
-        <Link to="/scout/watchlist" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold underline">
+      <PageHeader eyebrow="Akses scout terverifikasi" title="Cari pemain">
+        <Link
+          to="/scout/watchlist"
+          className="mt-3 inline-flex items-center gap-2 text-sm font-semibold underline"
+        >
           Watchlist <ArrowDownUp className="h-4 w-4" />
         </Link>
       </PageHeader>
-
-      {demoMode && (
-        <div className="mb-4 flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3.5">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
-          <p className="text-sm">
-            <span className="font-bold">Mode demo.</span> Data contoh hanya memakai inisial dan ID
-            termasking. Pencarian live dan aksi scout tersedia untuk akun scout terverifikasi.
-            {userId === null && <> <Link to="/auth" search={{ redirect: "/scout" }} className="font-semibold underline">Masuk</Link> untuk melanjutkan.</>}
-          </p>
-        </div>
-      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr] lg:items-start">
         <Panel className="space-y-4 lg:sticky lg:top-10">
@@ -226,7 +257,9 @@ function ScoutPage() {
             <p className="mb-2 text-xs font-semibold text-muted-foreground">Kelompok umur</p>
             <div className="flex flex-wrap gap-2">
               {ages.map((value) => (
-                <Chip key={value} on={age === value} onClick={() => setAge(value)}>{value}</Chip>
+                <Chip key={value} on={age === value} onClick={() => setAge(value)}>
+                  {value}
+                </Chip>
               ))}
             </div>
           </div>
@@ -234,7 +267,9 @@ function ScoutPage() {
             <p className="mb-2 text-xs font-semibold text-muted-foreground">Posisi</p>
             <div className="flex flex-wrap gap-2">
               {positions.map((value) => (
-                <Chip key={value} on={position === value} onClick={() => setPosition(value)}>{value}</Chip>
+                <Chip key={value} on={position === value} onClick={() => setPosition(value)}>
+                  {value}
+                </Chip>
               ))}
             </div>
           </div>
@@ -242,7 +277,11 @@ function ScoutPage() {
             <p className="mb-2 text-xs font-semibold text-muted-foreground">Kaki dominan</p>
             <div className="flex flex-wrap gap-2">
               {feet.map((option) => (
-                <Chip key={option.label} on={foot === option.value} onClick={() => setFoot(option.value)}>
+                <Chip
+                  key={option.label}
+                  on={foot === option.value}
+                  onClick={() => setFoot(option.value)}
+                >
                   {option.label}
                 </Chip>
               ))}
@@ -269,20 +308,23 @@ function ScoutPage() {
         </Panel>
 
         <div className="space-y-3">
-          {checkingAccess ? (
-            <Panel><p className="text-sm text-muted-foreground">Memeriksa akses scout dan memuat talent pool…</p></Panel>
+          <p className="text-sm text-muted-foreground">
+            {talents.length} pemain dengan izin scouting aktif
+          </p>
+          {talents.length === 0 ? (
+            <Panel className="flex flex-col items-center gap-2 py-12 text-center">
+              <SearchX className="h-8 w-8 text-muted-foreground" />
+              <p className="text-sm font-semibold">
+                Tidak ada pemain yang sesuai kriteria filter saat ini atau belum ada persetujuan
+                wali yang aktif.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Coba longgarkan filter posisi atau jumlah laga.
+              </p>
+            </Panel>
           ) : (
-            <>
-              <p className="text-sm text-muted-foreground">{talents.length} pemain dengan izin scouting aktif</p>
-              {talents.length === 0 ? (
-                <Panel className="flex flex-col items-center gap-2 py-12 text-center">
-                  <SearchX className="h-8 w-8 text-muted-foreground" />
-                  <p className="text-sm font-semibold">Tidak ada pemain yang cocok</p>
-                  <p className="text-xs text-muted-foreground">Coba longgarkan filter posisi atau jumlah laga.</p>
-                </Panel>
-              ) : (
-                <ul className="grid gap-3 sm:grid-cols-2">
-                  {talents.map((player) => {
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {talents.map((player) => {
                 const starred = watchlistOverrides[player.player_id] ?? player.is_in_watchlist;
                 const contactStatus = statusLabel(player);
                 const trendValue = Number(player.trend);
@@ -292,19 +334,25 @@ function ScoutPage() {
                       <div className="flex items-start gap-3">
                         <Avatar initials={player.initials} />
                         <div className="min-w-0 flex-1">
-                          <p className="break-all font-mono text-sm font-bold">{player.masked_football_id}</p>
-                          <p className="text-xs text-muted-foreground">{player.club_name} · {player.region}</p>
+                          <p className="break-all font-mono text-sm font-bold">
+                            {player.masked_football_id}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {player.club_name} · {player.region}
+                          </p>
                         </div>
                         <button
                           type="button"
-                          disabled={!liveReady || watchlistMutation.isPending}
+                          disabled={watchlistMutation.isPending}
                           onClick={() => watchlistMutation.mutate(player)}
                           aria-label={starred ? "Hapus dari watchlist" : "Tambahkan ke watchlist"}
                           aria-pressed={starred}
-                          title={liveReady ? "Watchlist" : "Aksi tersedia untuk scout terverifikasi"}
+                          title="Watchlist"
                           className={cn(
                             "rounded-full p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                            starred ? "bg-signal text-signal-foreground" : "bg-muted text-muted-foreground",
+                            starred
+                              ? "bg-signal text-signal-foreground"
+                              : "bg-muted text-muted-foreground",
                           )}
                         >
                           <Star className={cn("h-4 w-4", starred && "fill-current")} />
@@ -313,7 +361,16 @@ function ScoutPage() {
                       <div className="mt-3 flex flex-wrap gap-1.5">
                         <Pill tone="pitch">{player.category}</Pill>
                         <Pill tone="neutral">{player.position || "Posisi —"}</Pill>
-                        <Pill tone="neutral">Kaki {player.dominant_foot === "right" ? "kanan" : player.dominant_foot === "left" ? "kiri" : player.dominant_foot === "both" ? "keduanya" : "—"}</Pill>
+                        <Pill tone="neutral">
+                          Kaki{" "}
+                          {player.dominant_foot === "right"
+                            ? "kanan"
+                            : player.dominant_foot === "left"
+                              ? "kiri"
+                              : player.dominant_foot === "both"
+                                ? "keduanya"
+                                : "—"}
+                        </Pill>
                         <Pill tone="success">Wali mengizinkan scouting</Pill>
                       </div>
                       <div className="mt-3 grid grid-cols-4 gap-2 border-t pt-3 text-center">
@@ -324,18 +381,40 @@ function ScoutPage() {
                       </div>
                       <div className="mt-3 flex items-end justify-between border-t pt-3">
                         <div>
-                          <p className="text-[10px] uppercase text-muted-foreground">Skor Filanesia</p>
-                          <p className="font-display text-xl font-extrabold tabular">{player.development_score?.toFixed(1) ?? "—"}</p>
+                          <p className="text-[10px] uppercase text-muted-foreground">
+                            Skor Filanesia
+                          </p>
+                          <p className="font-display text-xl font-extrabold tabular">
+                            {player.development_score?.toFixed(1) ?? "—"}
+                          </p>
                         </div>
-                        <p className={cn("flex items-center gap-1 text-sm font-bold tabular", trendValue >= 0 ? "text-success" : "text-destructive")}>
+                        <p
+                          className={cn(
+                            "flex items-center gap-1 text-sm font-bold tabular",
+                            trendValue >= 0 ? "text-success" : "text-destructive",
+                          )}
+                        >
                           <TrendingUp className="h-4 w-4" /> {player.trend}
                         </p>
                       </div>
-                      {contactStatus && <Pill className="mt-3" tone={player.contact_request_status === "approved" ? "success" : player.contact_request_status === "rejected" ? "danger" : "warning"}>{contactStatus}</Pill>}
+                      {contactStatus && (
+                        <Pill
+                          className="mt-3"
+                          tone={
+                            player.contact_request_status === "approved"
+                              ? "success"
+                              : player.contact_request_status === "rejected"
+                                ? "danger"
+                                : "warning"
+                          }
+                        >
+                          {contactStatus}
+                        </Pill>
+                      )}
                       <Btn
                         className="mt-3 w-full"
                         variant="outline"
-                        disabled={!liveReady || !!contactStatus || contactMutation.isPending}
+                        disabled={!!contactStatus || contactMutation.isPending}
                         onClick={() => setRequestTarget(player)}
                       >
                         Ajukan kontak melalui wali
@@ -343,10 +422,8 @@ function ScoutPage() {
                     </Panel>
                   </li>
                 );
-                  })}
-                </ul>
-              )}
-            </>
+              })}
+            </ul>
           )}
         </div>
       </div>
@@ -363,19 +440,29 @@ function ScoutPage() {
             onSubmit={(event) => {
               event.preventDefault();
               if (!requestTarget || !message.trim()) return;
-              contactMutation.mutate({ player: requestTarget, contactPurpose: purpose, contactMessage: message.trim() });
+              contactMutation.mutate({
+                player: requestTarget,
+                contactPurpose: purpose,
+                contactMessage: message.trim(),
+              });
             }}
           >
-            <label className="block text-sm font-semibold" htmlFor="scout-contact-purpose">Tujuan</label>
+            <label className="block text-sm font-semibold" htmlFor="scout-contact-purpose">
+              Tujuan
+            </label>
             <select
               id="scout-contact-purpose"
               value={purpose}
               onChange={(event) => setPurpose(event.target.value as ContactPurpose)}
               className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
-              {contactPurposes.map((option) => <option key={option}>{option}</option>)}
+              {contactPurposes.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
             </select>
-            <label className="mt-4 block text-sm font-semibold" htmlFor="scout-contact-message">Pesan untuk wali</label>
+            <label className="mt-4 block text-sm font-semibold" htmlFor="scout-contact-message">
+              Pesan untuk wali
+            </label>
             <textarea
               id="scout-contact-message"
               required

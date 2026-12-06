@@ -665,7 +665,7 @@ export function resolveRole(current: RoleId, pathname: string, section?: string)
 const STORAGE_KEY = "bolaid.role";
 const DEFAULT_ROLE: RoleId = "parent";
 
-type Ctx = { role: Role; setRole: (id: RoleId) => void };
+type Ctx = { role: Role };
 const RoleContext = createContext<Ctx | null>(null);
 
 export function RoleProvider({ children }: { children: ReactNode }) {
@@ -692,11 +692,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem(STORAGE_KEY, roleId);
   }, [roleId]);
 
-  return (
-    <RoleContext.Provider value={{ role: roleById(roleId), setRole: setRoleId }}>
-      {children}
-    </RoleContext.Provider>
-  );
+  return <RoleContext.Provider value={{ role: roleById(roleId) }}>{children}</RoleContext.Provider>;
 }
 
 export function useRole() {

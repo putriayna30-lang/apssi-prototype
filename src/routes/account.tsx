@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   ChevronRight,
@@ -43,9 +43,34 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
+type NotificationPreferences = {
+  whatsapp: boolean;
+  email: boolean;
+  reminder: boolean;
+  weekly: boolean;
+};
+
+const DEFAULT_PREFERENCES: NotificationPreferences = {
+  whatsapp: true,
+  email: false,
+  reminder: true,
+  weekly: true,
+};
+
+function parsePreferences(value: unknown): NotificationPreferences {
+  const saved = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  return {
+    whatsapp: typeof saved.whatsapp === "boolean" ? saved.whatsapp : DEFAULT_PREFERENCES.whatsapp,
+    email: typeof saved.email === "boolean" ? saved.email : DEFAULT_PREFERENCES.email,
+    reminder: typeof saved.reminder === "boolean" ? saved.reminder : DEFAULT_PREFERENCES.reminder,
+    weekly: typeof saved.weekly === "boolean" ? saved.weekly : DEFAULT_PREFERENCES.weekly,
+  };
+}
+
 function AccountPage() {
-  const { role, setRole } = useRole();
+  const { role } = useRole();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [authUserId, setAuthUserId] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -64,40 +89,54 @@ function AccountPage() {
 
       const user = authData.user;
       const today = new Date().toISOString().slice(0, 10);
-      const [profileResult, roleResult, membershipResult, linkResult, refereeResult, officialResult] =
-        await Promise.all([
-          supabase
-            .from("profiles")
-            .select("id, display_name, created_at, updated_at")
-            .eq("id", user.id)
-            .maybeSingle(),
-          supabase.from("user_roles").select("role").eq("user_id", user.id),
-          supabase
-            .from("club_members")
-            .select("club_id, role, club:clubs(name, city)")
-            .eq("user_id", user.id),
-          supabase
-            .from("player_links")
-            .select(
-              "player_id, relation, player:players(id, full_name, football_id, category, team, club_id)",
-            )
-            .eq("user_id", user.id),
-          supabase
-            .from("referee_licenses")
-            .select("id, license_level, status")
-            .eq("referee_user_id", user.id)
-            .eq("status", "verified"),
-          supabase
-            .from("apssi_officials")
-            .select("id, chapter_id, position, sk_number, tenure_start, tenure_end, status")
-            .eq("user_id", user.id)
-            .eq("status", "active")
-            .lte("tenure_start", today)
-            .gte("tenure_end", today)
-            .order("tenure_start", { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-        ]);
+      const [
+        profileResult,
+        roleResult,
+        membershipResult,
+        linkResult,
+        refereeResult,
+        officialResult,
+      ] = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", user.id),
+        supabase
+          .from("club_members")
+          .select("club_id, role, club:clubs(name, city)")
+          .eq("user_id", user.id),
+        supabase
+          .from("player_links")
+          .select(
+            "player_id, relation, player:players(id, full_name, football_id, category, team, club_id)",
+          )
+          .eq("user_id", user.id),
+        supabase
+          .from("referee_licenses")
+          .select("id, license_level, status")
+          .eq("referee_user_id", user.id)
+          .eq("status", "verified"),
+        supabase
+          .from("apssi_officials")
+          .select("id, chapter_id, position, sk_number, tenure_start, tenure_end, status")
+          .eq("user_id", user.id)
+          .eq("status", "active")
+          .lte("tenure_start", today)
+          .gte("tenure_end", today)
+          .order("tenure_start", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("scout_profiles")
+          .select("verification_status")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+        supabase
+          .from("coach_apssi_profiles")
+          .select("registration_status, dpc_verified_at, updated_at")
+          .eq("coach_user_id", user.id)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
       for (const result of [
         profileResult,
         roleResult,
@@ -105,6 +144,8 @@ function AccountPage() {
         linkResult,
         refereeResult,
         officialResult,
+        scoutResult,
+        coachKtaResult,
       ]) {
         if (result.error) throw result.error;
       }
@@ -118,36 +159,42 @@ function AccountPage() {
         : null;
       if (chapterResult?.error) throw chapterResult.error;
 
+      const profile = profileResult.data as
+        (NonNullable<typeof profileResult.data> & { preferences?: unknown }) | null;
+
       return {
         user,
-        profile: profileResult.data,
+        profile: profile
+          ? { ...profile, preferences: parsePreferences(profile.preferences) }
+          : null,
         roles: roleResult.data ?? [],
         memberships: membershipResult.data ?? [],
         links: linkResult.data ?? [],
         refereeLicenses: refereeResult.data ?? [],
+        scoutProfile: scoutResult.data,
+        coachKta: coachKtaResult.data,
         official: officialResult.data
           ? { ...officialResult.data, chapter: chapterResult?.data ?? null }
           : null,
       };
     },
   });
-  const [prefs, setPrefs] = useState({
-    whatsapp: true,
-    email: false,
-    reminder: true,
-    weekly: true,
-  });
+  const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_PREFERENCES);
+  const [displayName, setDisplayName] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [lang, setLang] = useState<"id" | "en">("id");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordPending, setPasswordPending] = useState(false);
 
   const pick = (id: RoleId) => {
-    if (!activeRoleIds.includes(id)) return;
+    if (!activeRoleIds.includes(id)) {
+      toast.error("Peran ini belum aktif untuk akun Anda.");
+      return;
+    }
     const r = roles.find((x) => x.id === id);
     const firstTab = r?.tabs[0];
     if (!r || !firstTab) return;
-    setRole(id);
     if (firstTab.search?.section) {
       navigate({ to: "/apssi", search: firstTab.search });
     } else {
@@ -155,7 +202,7 @@ function AccountPage() {
     }
   };
 
-  const prefRows: { key: keyof typeof prefs; label: string; sub: string }[] = [
+  const prefRows: { key: keyof NotificationPreferences; label: string; sub: string }[] = [
     { key: "whatsapp", label: "WhatsApp", sub: "Pengingat jadwal & tagihan" },
     { key: "email", label: "Email", sub: "Ringkasan & kuitansi" },
     { key: "reminder", label: "Pengingat H-1", sub: "Sehari sebelum latihan/laga" },
@@ -163,12 +210,28 @@ function AccountPage() {
   ];
 
   const account = accountQuery.data;
+  const accountUserId = account?.user.id;
+  const accountDisplayName = account?.profile?.display_name;
+  const accountPhone = account?.user.phone;
+  const accountPreferences = account?.profile?.preferences;
+  useEffect(() => {
+    if (!accountUserId) return;
+    setDisplayName(accountDisplayName ?? "");
+    setPhoneNumber(accountPhone ?? "");
+  }, [accountDisplayName, accountPhone, accountUserId]);
+  useEffect(() => {
+    if (accountUserId) setPrefs(accountPreferences ?? DEFAULT_PREFERENCES);
+  }, [accountPreferences, accountUserId]);
+
   const activeRoleIds: RoleId[] = account
     ? [
         ...new Set<RoleId>([
           ...(account.roles.some((item) => item.role === "admin") ? ["association" as RoleId] : []),
-          ...(account.roles.some((item) => item.role === "organizer") ? ["organizer" as RoleId] : []),
+          ...(account.roles.some((item) => item.role === "organizer")
+            ? ["organizer" as RoleId]
+            : []),
           ...(account.roles.some((item) => item.role === "coach") ? ["coach" as RoleId] : []),
+          ...(account.coachKta?.registration_status === "registered" ? ["coach" as RoleId] : []),
           ...(account.official ? ["apssi_officer" as RoleId] : []),
           ...(account.memberships.some((item) => ["admin", "owner", "staff"].includes(item.role))
             ? ["ssb" as RoleId]
@@ -177,9 +240,75 @@ function AccountPage() {
           ...(account.links.some((item) => item.relation === "parent") ? ["parent" as RoleId] : []),
           ...(account.links.some((item) => item.relation === "self") ? ["player" as RoleId] : []),
           ...(account.refereeLicenses.length > 0 ? ["referee" as RoleId] : []),
+          ...(account.scoutProfile?.verification_status === "verified" ? ["scout" as RoleId] : []),
         ]),
       ]
     : [];
+
+  const saveProfileMutation = useMutation({
+    mutationFn: async () => {
+      if (!account) throw new Error("Masuk untuk memperbarui profil.");
+      const name = displayName.trim();
+      const phone = phoneNumber.trim();
+      if (!name) throw new Error("Nama lengkap wajib diisi.");
+      if (!phone) throw new Error("Nomor WhatsApp/telepon wajib diisi.");
+
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update({ display_name: name })
+        .eq("id", account.user.id);
+      if (profileError) throw profileError;
+
+      if (phone === (account.user.phone ?? "")) {
+        return { phone, phoneError: null, phoneConfirmationPending: false };
+      }
+
+      const { data, error } = await supabase.auth.updateUser({ phone });
+      return {
+        phone,
+        phoneError: error?.message ?? null,
+        phoneConfirmationPending: !error && data.user?.phone !== phone,
+      };
+    },
+    onSuccess: async ({ phone, phoneError, phoneConfirmationPending }) => {
+      await queryClient.invalidateQueries({ queryKey: ["account-profile", account?.user.id] });
+      setPhoneNumber(phone);
+      if (phoneError) {
+        toast.error("Nama tersimpan, tetapi nomor telepon gagal diperbarui.", {
+          description: phoneError,
+        });
+      } else if (phoneConfirmationPending) {
+        toast.success("Nama tersimpan. Konfirmasi perubahan nomor melalui kode SMS.");
+      } else {
+        toast.success("Profil berhasil diperbarui.");
+      }
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const savePreferencesMutation = useMutation({
+    mutationFn: async (preferences: NotificationPreferences) => {
+      if (!account) throw new Error("Masuk untuk menyimpan preferensi.");
+      const { error } = await supabase
+        .from("profiles")
+        .update({ preferences } as never)
+        .eq("id", account.user.id);
+      if (error) throw error;
+      return preferences;
+    },
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["account-profile", account?.user.id] }),
+    onError: (error: Error) => {
+      setPrefs(account?.profile?.preferences ?? DEFAULT_PREFERENCES);
+      toast.error("Preferensi notifikasi gagal disimpan.", { description: error.message });
+    },
+  });
+
+  const updatePreference = (key: keyof NotificationPreferences, value: boolean) => {
+    const next = { ...prefs, [key]: value };
+    setPrefs(next);
+    savePreferencesMutation.mutate(next);
+  };
 
   const downloadAccountData = () => {
     if (!account || typeof window === "undefined") return;
@@ -243,6 +372,26 @@ function AccountPage() {
     toast.success("Kata sandi berhasil diperbarui");
   };
 
+  const coachRegistrationStatus = account?.coachKta?.registration_status ?? null;
+  const coachStatusLabels: Record<string, string> = {
+    draft: "Draft",
+    pending: "Review DPC",
+    pending_dpc: "Review DPC",
+    verified_dpc: "Review DPD",
+    registered: "Aktif",
+    rejected: "Perlu perbaikan",
+    suspended: "Ditangguhkan",
+    banned: "Tidak aktif",
+  };
+  const coachStatusTone =
+    coachRegistrationStatus === "registered"
+      ? "success"
+      : coachRegistrationStatus === "rejected" || coachRegistrationStatus === "banned"
+        ? "danger"
+        : coachRegistrationStatus
+          ? "warning"
+          : "neutral";
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader eyebrow="Akun" title="Akun & Peran" />
@@ -298,19 +447,67 @@ function AccountPage() {
         </Panel>
       )}
 
+      {account && (
+        <Panel className="mt-4">
+          <SectionTitle eyebrow="Profil" title="Informasi pribadi" />
+          <form
+            className="grid gap-3 sm:grid-cols-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveProfileMutation.mutate();
+            }}
+          >
+            <label className="grid gap-1.5 text-xs font-semibold text-muted-foreground">
+              Nama lengkap
+              <input
+                type="text"
+                autoComplete="name"
+                required
+                maxLength={120}
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                className="h-10 rounded-md border bg-background px-3 text-sm font-normal text-foreground"
+              />
+            </label>
+            <label className="grid gap-1.5 text-xs font-semibold text-muted-foreground">
+              Nomor WhatsApp / telepon
+              <input
+                type="tel"
+                autoComplete="tel"
+                inputMode="tel"
+                required
+                value={phoneNumber}
+                onChange={(event) => setPhoneNumber(event.target.value)}
+                className="h-10 rounded-md border bg-background px-3 text-sm font-normal text-foreground"
+              />
+              <span className="font-normal">Perubahan nomor dapat memerlukan konfirmasi SMS.</span>
+            </label>
+            <div className="sm:col-span-2">
+              <Btn type="submit" disabled={saveProfileMutation.isPending}>
+                {saveProfileMutation.isPending ? "Menyimpan…" : "Simpan Profil"}
+              </Btn>
+            </div>
+          </form>
+        </Panel>
+      )}
+
       {account?.official && (
         <Panel className="mt-4 border-primary/30 bg-primary/5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
               <Pill tone="signal">Pengurus APSSI</Pill>
               <h2 className="mt-2 font-display text-lg font-bold">
-                {account.official.position.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}
+                {account.official.position
+                  .replaceAll("_", " ")
+                  .replace(/\b\w/g, (letter) => letter.toUpperCase())}
               </h2>
               <p className="text-sm text-muted-foreground">
                 {account.official.chapter?.name ?? "Wilayah tidak ditemukan"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                SK {account.official.sk_number} · {new Date(`${account.official.tenure_start}T00:00:00`).getFullYear()}–{new Date(`${account.official.tenure_end}T00:00:00`).getFullYear()}
+                SK {account.official.sk_number} ·{" "}
+                {new Date(`${account.official.tenure_start}T00:00:00`).getFullYear()}–
+                {new Date(`${account.official.tenure_end}T00:00:00`).getFullYear()}
               </p>
             </div>
             <Link
@@ -325,61 +522,140 @@ function AccountPage() {
       )}
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel>
-          <SectionTitle eyebrow="Satu akun, banyak peran" title="Peran saya" />
-          {account && activeRoleIds.length > 0 ? (
-            <ul className="grid gap-1.5">
-              {activeRoleIds.map((id) => {
-                const r = roles.find((item) => item.id === id);
-                if (!r) return null;
-                const Icon = r.icon;
-                const on = r.id === role.id;
-                return (
-                  <li key={r.id}>
-                    <button
-                      onClick={() => pick(r.id)}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
-                        on ? "bg-secondary" : "hover:bg-muted",
-                      )}
-                    >
-                      <span
+        <div className="space-y-4">
+          <Panel>
+            <SectionTitle eyebrow="Satu akun, banyak peran" title="Peran saya" />
+            {account && activeRoleIds.length > 0 ? (
+              <ul className="grid gap-1.5">
+                {activeRoleIds.map((id) => {
+                  const r = roles.find((item) => item.id === id);
+                  if (!r) return null;
+                  const Icon = r.icon;
+                  const on = r.id === role.id;
+                  return (
+                    <li key={r.id}>
+                      <button
+                        type="button"
+                        onClick={() => pick(r.id)}
                         className={cn(
-                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                          on ? "bg-signal text-signal-foreground" : "bg-muted",
+                          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+                          on ? "bg-secondary" : "hover:bg-muted",
                         )}
                       >
-                        <Icon className="h-[18px] w-[18px]" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-bold leading-tight">{r.label}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {r.product} · {r.person}
+                        <span
+                          className={cn(
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                            on ? "bg-signal text-signal-foreground" : "bg-muted",
+                          )}
+                        >
+                          <Icon className="h-[18px] w-[18px]" />
                         </span>
-                      </span>
-                      {on ? (
-                        <Check className="h-4 w-4 text-primary" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-              {account
-                ? "Belum ada peran aktif yang terhubung ke akun ini. Hubungi administrator asosiasi atau SSB."
-                : "Masuk untuk melihat peran yang terhubung ke akun Anda."}
-            </p>
-          )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold leading-tight">{r.label}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {r.product} · {r.person}
+                          </span>
+                        </span>
+                        {on ? (
+                          <Check className="h-4 w-4 text-primary" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : account ? (
+              <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
+                <p className="text-sm font-bold">Aktifkan akses BolaID Anda</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Belum ada peran resmi yang tertaut. Mulai dengan mengklaim profil pemain/anak,
+                  mendaftarkan SSB, atau melengkapi pengajuan lisensi. Peran akan aktif setelah
+                  verifikasi yang diperlukan selesai.
+                </p>
+                <Link
+                  to="/parent/claim"
+                  className={buttonVariants({ variant: "signal", size: "sm", className: "mt-3" })}
+                >
+                  Mulai aktivasi akun
+                </Link>
+              </div>
+            ) : (
+              <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+                Masuk untuk melihat peran yang terhubung ke akun Anda.
+              </p>
+            )}
+            {account && activeRoleIds.length > 0 && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Hanya peran dan keanggotaan yang terdaftar untuk akun ini yang dapat dipilih.
+              </p>
+            )}
+          </Panel>
+
           {account && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Hanya peran dan keanggotaan yang terdaftar untuk akun ini yang dapat dipilih.
-            </p>
+            <section aria-label="Pusat Pengajuan dan Klaim Peran">
+              <SectionTitle eyebrow="Aktivasi akun" title="Pusat Pengajuan & Klaim Peran" />
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
+                  <UserRound className="h-5 w-5 text-primary" />
+                  <h3 className="mt-2 text-sm font-bold">Klaim Pemain / Anak</h3>
+                  <p className="mt-1 flex-1 text-xs text-muted-foreground">
+                    Tautkan Football ID pemain ke akun wali atau pemain.
+                  </p>
+                  <Link
+                    to="/parent/claim"
+                    className="mt-3 text-xs font-bold text-primary underline"
+                  >
+                    Mulai klaim
+                  </Link>
+                </div>
+                <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
+                  <ShieldCheck className="h-5 w-5 text-primary" />
+                  <h3 className="mt-2 text-sm font-bold">Daftarkan SSB</h3>
+                  <p className="mt-1 flex-1 text-xs text-muted-foreground">
+                    Daftarkan klub baru atau buka akses keanggotaan staf SSB.
+                  </p>
+                  <Link to="/ssb" className="mt-3 text-xs font-bold text-primary underline">
+                    Buka pendaftaran SSB
+                  </Link>
+                </div>
+                <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
+                  <KeyRound className="h-5 w-5 text-primary" />
+                  <div className="mt-2 flex w-full items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold">KTA Pelatih APSSI</h3>
+                    <Pill tone={coachStatusTone}>
+                      {coachRegistrationStatus
+                        ? (coachStatusLabels[coachRegistrationStatus] ?? "Dalam proses")
+                        : "Belum diajukan"}
+                    </Pill>
+                  </div>
+                  <p className="mt-1 flex-1 text-xs text-muted-foreground">
+                    Lanjutkan pengajuan dan pantau proses verifikasi KTA.
+                  </p>
+                  <Link to="/coach" className="mt-3 text-xs font-bold text-primary underline">
+                    {coachRegistrationStatus ? "Lanjutkan pengajuan" : "Ajukan KTA Pelatih"}
+                  </Link>
+                </div>
+                <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
+                  <ShieldCheck className="h-5 w-5 text-primary" />
+                  <h3 className="mt-2 text-sm font-bold">Lisensi Wasit & Scout</h3>
+                  <p className="mt-1 flex-1 text-xs text-muted-foreground">
+                    Kelola lisensi wasit atau ajukan verifikasi pemantau bakat.
+                  </p>
+                  <div className="mt-3 flex gap-3 text-xs font-bold text-primary">
+                    <Link to="/referee/profile" className="underline">
+                      Lisensi wasit
+                    </Link>
+                    <Link to="/scout" className="underline">
+                      Akun scout
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </section>
           )}
-        </Panel>
+        </div>
 
         <div className="space-y-4">
           <Panel>
@@ -394,7 +670,8 @@ function AccountPage() {
                   <Switch
                     label={p.label}
                     checked={prefs[p.key]}
-                    onChange={(v) => setPrefs((s) => ({ ...s, [p.key]: v }))}
+                    onChange={(value) => updatePreference(p.key, value)}
+                    disabled={!account || savePreferencesMutation.isPending}
                   />
                 </li>
               ))}
@@ -511,7 +788,11 @@ function SessionPanel({ email }: { email: string }) {
           await queryClient.cancelQueries();
           queryClient.clear();
           await supabase.auth.signOut();
-          navigate({ to: "/auth", search: { redirect: undefined, mode: undefined, recovery: false }, replace: true });
+          navigate({
+            to: "/auth",
+            search: { redirect: undefined, mode: undefined, recovery: false },
+            replace: true,
+          });
         }}
       >
         <LogOut className="h-4 w-4" /> Keluar
