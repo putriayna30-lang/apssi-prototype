@@ -7,10 +7,18 @@ describe("role-aware navigation", () => {
     expect(resolveRole("referee", "/account")).toBe("referee");
   });
 
-  it("switches to the owner role when opening a role-only page", () => {
-    expect(resolveRole("coach", "/parent/consent")).toBe("parent");
-    expect(resolveRole("parent", "/association/verification")).toBe("association");
-    expect(resolveRole("association", "/apssi")).toBe("apssi_officer");
+  it("keeps the active role when the URL owner is not verified", () => {
+    expect(resolveRole("coach", "/parent/consent", undefined, ["coach"])).toBe("coach");
+  });
+
+  it("switches only to a verified owner role", () => {
+    expect(resolveRole("coach", "/parent/consent", undefined, ["coach", "parent"])).toBe("parent");
+    expect(
+      resolveRole("parent", "/association/verification", undefined, ["parent", "association"]),
+    ).toBe("association");
+    expect(
+      resolveRole("association", "/apssi", "chapters", ["association", "apssi_officer"]),
+    ).toBe("apssi_officer");
   });
 
   it("points each specialist role to its current workflow", () => {

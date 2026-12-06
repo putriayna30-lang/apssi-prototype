@@ -8,10 +8,12 @@ export function RoleGuard({
   allowedRoles,
   children,
   fallbackPath = "/account",
+  allowClaimOnlyAccess = false,
 }: {
   allowedRoles: RoleId[];
   children: ReactNode;
   fallbackPath?: string;
+  allowClaimOnlyAccess?: boolean;
 }) {
   const navigate = useNavigate();
   const { role: activeRole } = useRole();
@@ -39,15 +41,20 @@ export function RoleGuard({
   ) {
     return children;
   }
+  if (allowClaimOnlyAccess) return children;
 
-  const returnRole = primaryRole ?? roles[0];
+  const returnRole = roles.includes(activeRole.id)
+    ? activeRole.id
+    : primaryRole && roles.includes(primaryRole)
+      ? primaryRole
+      : roles[0];
   return (
     <section className="mx-auto max-w-xl py-12" role="alert">
       <div className="border-l-4 border-warning bg-card p-6">
         <ShieldAlert className="h-8 w-8 text-warning" aria-hidden="true" />
-        <h1 className="mt-4 text-xl font-bold text-foreground">Akses Workspace Terbatas</h1>
+        <h1 className="mt-4 text-xl font-bold text-foreground">Akses Terbatas</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Akun Anda saat ini tidak memiliki hak akses untuk membuka portal ini.
+          Akun Anda belum memiliki kredensial resmi untuk peran ini. Role aktif Anda tidak berubah.
         </p>
         <button
           type="button"
@@ -60,7 +67,7 @@ export function RoleGuard({
           }}
           className="mt-5 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
         >
-          Kembali ke Workspace Saya
+          Kembali ke Dashboard Utama
         </button>
       </div>
     </section>

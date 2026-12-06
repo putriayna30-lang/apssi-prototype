@@ -15,6 +15,7 @@ import pssiLogo from "@/assets/logo-pssi.png";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { WorkspaceSwitcher } from "@/components/workspace-switcher";
+import { RoleGuard } from "@/components/role-guard";
 import {
   activeTab,
   getMobileTabs,
@@ -22,6 +23,7 @@ import {
   useRole,
   type NavTab,
   type Role,
+  type RoleId,
 } from "@/lib/roles";
 import { unreadCount, useNotifications } from "@/lib/notifications";
 
@@ -254,6 +256,19 @@ const dashboardPrefixes = [
   "/opportunities",
 ];
 
+const protectedRolePrefixes: { prefix: string; role: RoleId }[] = [
+  { prefix: "/parent", role: "parent" },
+  { prefix: "/coach", role: "coach" },
+  { prefix: "/ssb", role: "ssb" },
+  { prefix: "/organizer", role: "organizer" },
+];
+
+function protectedRoleForPath(pathname: string): RoleId | undefined {
+  return protectedRolePrefixes.find(
+    ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  )?.role;
+}
+
 const publicPrefixes = ["/auth", "/auth_/callback", "/tournament", "/match"];
 
 function matchesRoute(pathname: string, route: string) {
@@ -323,6 +338,7 @@ function ShellInner({ children }: { children: ReactNode }) {
 
 function DashboardShell({ pathname, children }: { pathname: string; children: ReactNode }) {
   const { role } = useRole();
+  const requiredRole = protectedRoleForPath(pathname);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const search = useRouterState({ select: (state) => state.location.search });
@@ -456,7 +472,16 @@ function DashboardShell({ pathname, children }: { pathname: string; children: Re
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">
-          {children}
+          {requiredRole ? (
+            <RoleGuard
+              allowedRoles={[requiredRole]}
+              allowClaimOnlyAccess={pathname === "/parent/consent"}
+            >
+              {children}
+            </RoleGuard>
+          ) : (
+            children
+          )}
         </main>
 
         {/* Mobile bottom tab bar */}

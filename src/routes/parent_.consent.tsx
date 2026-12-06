@@ -2,9 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { History } from "lucide-react";
+import { History, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader, Panel, Pill, SectionTitle, Segmented, Stat, Switch } from "@/components/kit";
+import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat, Switch } from "@/components/kit";
+import { ParentLinkClaim } from "@/components/parent-link-claim";
 import { useLinkedPlayers, useSessionUserId } from "@/components/player-record";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -149,12 +150,19 @@ function ConsentPage() {
     return (
       <div>
         <PageHeader eyebrow="Guardian consent" title="Izin & Privasi Anak" />
-        <Panel>
-          <p className="text-sm font-semibold">Belum ada anak yang terhubung.</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Hubungi admin SSB untuk menautkan akun wali ke profil anak.
+        <Panel className="mb-4 border-primary/20 bg-primary/[0.04]">
+          <SectionTitle eyebrow="Hak wali murid" title="Kelola privasi anak setelah verifikasi" />
+          <p className="mt-2 text-sm text-muted-foreground">
+            Ajukan penautan dengan Football ID dan tanggal lahir anak. Setelah admin SSB
+            memverifikasi data, Anda dapat mengatur izin scouting, media, dan privasi dari sini.
           </p>
+          <a href="#parent-link-claim-form" className="mt-4 inline-flex">
+            <Btn type="button" variant="signal">
+              <Plus className="h-4 w-4" /> Tautkan Profil Anak Sekarang
+            </Btn>
+          </a>
         </Panel>
+        {userId && <ParentLinkClaim userId={userId} />}
       </div>
     );
   }

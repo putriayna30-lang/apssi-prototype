@@ -24,7 +24,7 @@ import {
 } from "@/components/kit";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { ParentLinkClaim } from "@/components/parent-link-claim";
+import { ParentLinkClaim, ParentLinkClaimDialog } from "@/components/parent-link-claim";
 import { initials } from "@/lib/player-record";
 import { submitInvoicePayment } from "@/lib/finance";
 import { dispatchNotification } from "@/lib/notifications.service";
@@ -303,12 +303,9 @@ function RealParent({
   return (
     <div>
       <PageHeader eyebrow="Portal orang tua" title="Perkembangan anak">
-        <Link
-          to="/parent/claim"
-          className="mt-2 inline-flex text-sm font-semibold text-primary underline"
-        >
-          Tautkan anak lain
-        </Link>
+        <div className="mt-2">
+          <ParentLinkClaimDialog userId={parentId} triggerLabel="Tautkan Anak Lain" />
+        </div>
       </PageHeader>
       <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {kids.map((c) => (

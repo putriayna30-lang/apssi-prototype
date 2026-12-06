@@ -77,7 +77,7 @@ function SsbPage() {
   return <ClubDashboard memberships={memberships} userId={user.id} />;
 }
 
-function SsbOnboarding({ userId }: { userId: string }) {
+export function SsbOnboarding({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
@@ -110,6 +110,7 @@ function SsbOnboarding({ userId }: { userId: string }) {
       toast.success("Pendaftaran SSB berhasil dikirim dan masuk antrean verifikasi.");
       setOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["club-memberships", userId] });
+      await queryClient.invalidateQueries({ queryKey: ["account-profile"] });
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Pendaftaran gagal disimpan."),
   });

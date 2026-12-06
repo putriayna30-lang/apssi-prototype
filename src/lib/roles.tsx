@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { useUserRoles } from "@/lib/user-roles";
 import {
   IdCard,
   CalendarDays,
@@ -657,9 +658,15 @@ export function ownerOf(pathname: string): RoleId | undefined {
 }
 
 /** Role to use after a navigation: keep the current role if it has a tab for the path. */
-export function resolveRole(current: RoleId, pathname: string, section?: string): RoleId {
+export function resolveRole(
+  current: RoleId,
+  pathname: string,
+  section?: string,
+  verifiedRoles: RoleId[] = [],
+): RoleId {
   if (activeTab(roleById(current).tabs, pathname, section)) return current;
-  return ownerOf(pathname) ?? current;
+  const owner = ownerOf(pathname);
+  return owner && verifiedRoles.includes(owner) ? owner : current;
 }
 
 const STORAGE_KEY = "bolaid.role";
@@ -670,27 +677,31 @@ const RoleContext = createContext<Ctx | null>(null);
 
 export function RoleProvider({ children }: { children: ReactNode }) {
   const location = useRouterState({ select: (s) => s.location });
+  const { roles: verifiedRoles, isLoading, primaryRole } = useUserRoles();
   const pathname = location.pathname;
   const section =
     typeof location.search["section"] === "string" ? location.search["section"] : undefined;
-  // Derived from the URL only, so server and client render the same first frame.
-  const [roleId, setRoleId] = useState<RoleId>(() => ownerOf(pathname) ?? DEFAULT_ROLE);
-
-  // After hydration, restore the last chosen role on shared pages (Jadwal, Turnamen…).
-  useEffect(() => {
-    const saved = window.localStorage.getItem(STORAGE_KEY) as RoleId | null;
-    if (saved && roles.some((r) => r.id === saved))
-      setRoleId((cur) => resolveRole(saved, pathname, section) ?? cur);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [roleId, setRoleId] = useState<RoleId>(DEFAULT_ROLE);
 
   useEffect(() => {
-    setRoleId((cur) => resolveRole(cur, pathname, section));
-  }, [pathname, section]);
+    if (isLoading) return;
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    const savedRole = saved && roles.some((role) => role.id === saved) ? (saved as RoleId) : null;
+    setRoleId((current) => {
+      const currentRole = verifiedRoles.includes(current)
+        ? current
+        : primaryRole && verifiedRoles.includes(primaryRole)
+          ? primaryRole
+          : savedRole && verifiedRoles.includes(savedRole)
+            ? savedRole
+            : verifiedRoles[0] ?? DEFAULT_ROLE;
+      return resolveRole(currentRole, pathname, section, verifiedRoles);
+    });
+  }, [isLoading, pathname, primaryRole, section, verifiedRoles]);
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, roleId);
-  }, [roleId]);
+    if (verifiedRoles.includes(roleId)) window.localStorage.setItem(STORAGE_KEY, roleId);
+  }, [roleId, verifiedRoles]);
 
   return <RoleContext.Provider value={{ role: roleById(roleId) }}>{children}</RoleContext.Provider>;
 }

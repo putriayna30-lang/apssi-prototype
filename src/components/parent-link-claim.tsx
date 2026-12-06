@@ -1,12 +1,68 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Clock3, Link2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { CheckCircle2, Clock3, Link2, Plus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, Panel, Pill, SectionTitle } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+
+type ParentLinkClaimRow = {
+  claim_id: string;
+  player_id: string;
+  player_name: string;
+  football_id: string;
+  category: string;
+  club_id: string;
+  club_name: string;
+  status: "pending" | "approved" | "rejected";
+  review_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+export function ParentLinkClaimDialog({
+  userId,
+  triggerLabel = "Tautkan Anak Lain",
+  children,
+}: {
+  userId: string;
+  triggerLabel?: string;
+  children?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {children ?? (
+          <Btn type="button" variant="signal" size="sm">
+            <Plus className="h-4 w-4" /> {triggerLabel}
+          </Btn>
+        )}
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl border-0 bg-transparent p-0 shadow-none">
+        <DialogHeader className="sr-only">
+          <DialogTitle>Tautkan profil anak</DialogTitle>
+          <DialogDescription>Ajukan penautan anak menggunakan Football ID dan tanggal lahir.</DialogDescription>
+        </DialogHeader>
+        <ParentLinkClaim userId={userId} />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function ParentLinkClaim({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [footballId, setFootballId] = useState("");
+  const [birthDate, setBirthDate] = useState("");
   const claimsQ = useQuery({
     queryKey: ["parent-link-claims", userId],
     refetchInterval: (query) =>
@@ -14,19 +70,21 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
     queryFn: async () => {
       const { data, error } = await supabase.rpc("get_my_parent_link_claims");
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as ParentLinkClaimRow[];
     },
   });
   const requestClaim = useMutation({
     mutationFn: async ({ footballId, birthDate }: { footballId: string; birthDate: string }) => {
       const { data, error } = await supabase.rpc("request_parent_link_claim", {
-        p_football_id: footballId.trim(),
+        p_football_id: footballId.trim().toUpperCase(),
         p_birth_date: birthDate,
       });
       if (error) throw error;
       return data as { status: "pending" | "linked"; claim_id?: string };
     },
     onSuccess: async (result) => {
+      setFootballId("");
+      setBirthDate("");
       await queryClient.invalidateQueries({ queryKey: ["parent-link-claims", userId] });
       if (result.status === "linked") {
         toast.success("Akun wali sudah tertaut ke pemain ini.");
@@ -47,23 +105,26 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    requestClaim.mutate({
-      footballId: String(formData.get("footballId") ?? ""),
-      birthDate: String(formData.get("birthDate") ?? ""),
-    });
-    event.currentTarget.reset();
+    requestClaim.mutate({ footballId, birthDate });
   }
 
   return (
     <Panel>
       <SectionTitle eyebrow="Verifikasi akun wali" title="Tautkan anak" />
-      <p className="mb-4 text-sm text-muted-foreground">
-        Masukkan Football ID dan tanggal lahir. Tanggal lahir hanya digunakan untuk mencocokkan
-        tahun registrasi dan tidak disimpan. Akses rapor, latihan, serta persetujuan scouting
-        terbuka setelah admin SSB menyetujui permintaan.
-      </p>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <div className="mb-4 rounded-lg border border-primary/20 bg-primary/[0.04] p-3 text-sm">
+        <p className="font-semibold">Sebelum mengajukan</p>
+        <p className="mt-1 text-muted-foreground">
+          Football ID tertera pada Football Passport anak atau kartu pemain resmi dari SSB. Tanggal
+          lahir sesuai Akta/Kartu Keluarga digunakan sebagai kunci pengaman untuk mencocokkan data
+          sebelum admin SSB memverifikasi penautan; tanggal lahir tidak disimpan.
+        </p>
+      </div>
+      <form
+        id="parent-link-claim-form"
+        ref={formRef}
+        onSubmit={submit}
+        className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+      >
         <label className="grid gap-1 text-sm font-semibold">
           Football ID
           <input
@@ -71,7 +132,9 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
             required
             autoComplete="off"
             maxLength={40}
-            placeholder="IDN-FB-2012-000001"
+            value={footballId}
+            onChange={(event) => setFootballId(event.target.value.toUpperCase())}
+            placeholder="IDN-FB-2012-XXXXXX"
             className="h-10 rounded-lg border bg-background px-3 font-mono text-sm"
           />
         </label>
@@ -81,6 +144,8 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
             name="birthDate"
             type="date"
             required
+            value={birthDate}
+            onChange={(event) => setBirthDate(event.target.value)}
             max={new Date().toISOString().slice(0, 10)}
             className="h-10 rounded-lg border bg-background px-3 text-sm"
           />
@@ -96,32 +161,68 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
         </p>
       )}
       {claimsQ.data && claimsQ.data.length > 0 && (
-        <ul className="mt-4 divide-y">
+        <section className="mt-5 border-t pt-4" aria-label="Riwayat pengajuan penautan anak">
+          <SectionTitle eyebrow="Status verifikasi" title="Riwayat Pengajuan" />
+          <ul className="mt-2 space-y-3">
           {claimsQ.data.map((claim) => (
-            <li
-              key={claim.claim_id}
-              className="flex flex-wrap items-center gap-2 py-3 first:pt-0 last:pb-0"
-            >
-              {claim.status === "approved" ? (
-                <CheckCircle2 className="h-4 w-4 text-success" />
-              ) : claim.status === "pending" ? (
-                <Clock3 className="h-4 w-4 text-warning" />
+            <li key={claim.claim_id} className="rounded-lg border p-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">{claim.player_name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {claim.football_id} · {claim.category} · {claim.club_name}
+                  </p>
+                </div>
+                {claim.status === "pending" ? (
+                  <Pill tone="warning">
+                    <Clock3 className="mr-1 h-3.5 w-3.5" /> Menunggu Pemeriksaan Admin SSB {claim.club_name}
+                  </Pill>
+                ) : claim.status === "approved" ? (
+                  <Pill tone="success">
+                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Tautan Aktif
+                  </Pill>
+                ) : (
+                  <Pill tone="danger">Permintaan Ditolak</Pill>
+                )}
+              </div>
+              {claim.status === "pending" ? (
+                <div className="mt-2 space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    Admin SSB Anda sedang mencocokkan data dengan buku induk siswa.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Pengajuan penautan anak {claim.player_name} ({claim.football_id}) sedang ditinjau
+                    oleh Admin SSB {claim.club_name}. Kendali privasi, izin scouting, dan media akan
+                    aktif otomatis setelah disetujui.
+                  </p>
+                </div>
+              ) : claim.status === "approved" ? (
+                <Link to="/parent" className="mt-3 inline-flex text-xs font-bold text-primary underline">
+                  Buka Beranda Anak
+                </Link>
               ) : (
-                <Pill tone="danger">Ditolak</Pill>
-              )}
-              <span className="text-sm font-semibold">
-                {claim.status === "approved"
-                  ? "Tautan disetujui"
-                  : claim.status === "pending"
-                    ? "Menunggu pemeriksaan admin SSB"
-                    : "Permintaan tautan ditolak"}
-              </span>
-              {claim.review_note && (
-                <span className="text-xs text-muted-foreground">{claim.review_note}</span>
+                <div className="mt-2">
+                  <p className="text-xs text-muted-foreground">
+                    {claim.review_note || "Data belum dapat diverifikasi. Periksa kembali informasi yang dimasukkan."}
+                  </p>
+                  <Btn
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => {
+                      setFootballId(claim.football_id);
+                      formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Ajukan Ulang
+                  </Btn>
+                </div>
               )}
             </li>
           ))}
-        </ul>
+          </ul>
+        </section>
       )}
     </Panel>
   );

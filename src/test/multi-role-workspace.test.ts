@@ -133,7 +133,29 @@ describe("multi-role workspace access", () => {
       ),
     );
 
-    expect(screen.getByRole("heading", { name: "Akses Workspace Terbatas" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Akses Terbatas" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Kembali ke Dashboard Utama" })).toBeInTheDocument();
     expect(screen.queryByText("Protected finance content")).not.toBeInTheDocument();
+  });
+
+  it("allows authenticated users to reach only the parent consent claim surface", () => {
+    mocks.roleHook = () => ({
+      roles: ["coach"],
+      isLoading: false,
+      isAuthenticated: true,
+      primaryRole: "coach",
+      switchWorkspace: vi.fn(),
+    });
+
+    render(
+      createElement(RoleGuard, {
+        allowedRoles: ["parent"],
+        allowClaimOnlyAccess: true,
+        children: createElement("p", null, "Parent claim form"),
+      }),
+    );
+
+    expect(screen.getByText("Parent claim form")).toBeInTheDocument();
+    expect(mocks.roleHook?.()).toMatchObject({ roles: ["coach"] });
   });
 });

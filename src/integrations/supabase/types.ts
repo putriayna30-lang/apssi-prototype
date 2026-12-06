@@ -3106,11 +3106,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           claim_id: string
-          created_at: string
           player_id: string
-          review_note: string
-          reviewed_at: string
+          player_name: string
+          football_id: string
+          category: string
+          club_id: string
+          club_name: string
           status: string
+          review_note: string | null
+          created_at: string
+          reviewed_at: string | null
         }[]
       }
       get_parent_scout_contact_requests: {

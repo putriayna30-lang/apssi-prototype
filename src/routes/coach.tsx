@@ -42,7 +42,7 @@ export const Route = createFileRoute("/coach")({
     ],
   }),
   component: () => (
-    <RoleGuard allowedRoles={["coach", "ssb"]}>
+    <RoleGuard allowedRoles={["coach"]}>
       <CoachPage />
     </RoleGuard>
   ),

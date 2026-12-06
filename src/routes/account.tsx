@@ -25,6 +25,17 @@ import { roles, useRole, type RoleId } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
 import { buttonVariants } from "@/components/kit";
+import { ParentLinkClaimDialog } from "@/components/parent-link-claim";
+import { CoachApssiKta } from "@/components/coach-apssi-kta";
+import { SsbOnboarding } from "@/routes/ssb";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/account")({
   head: () => ({
@@ -413,26 +424,6 @@ function AccountPage() {
     toast.success("Kata sandi berhasil diperbarui");
   };
 
-  const coachRegistrationStatus = account?.coachKta?.registration_status ?? null;
-  const coachStatusLabels: Record<string, string> = {
-    draft: "Draft",
-    pending: "Review DPC",
-    pending_dpc: "Review DPC",
-    verified_dpc: "Review DPD",
-    registered: "Aktif",
-    rejected: "Perlu perbaikan",
-    suspended: "Ditangguhkan",
-    banned: "Tidak aktif",
-  };
-  const coachStatusTone =
-    coachRegistrationStatus === "registered"
-      ? "success"
-      : coachRegistrationStatus === "rejected" || coachRegistrationStatus === "banned"
-        ? "danger"
-        : coachRegistrationStatus
-          ? "warning"
-          : "neutral";
-
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader eyebrow="Akun" title="Akun & Peran" />
@@ -652,12 +643,12 @@ function AccountPage() {
                   mendaftarkan SSB, atau melengkapi pengajuan lisensi. Peran akan aktif setelah
                   verifikasi yang diperlukan selesai.
                 </p>
-                <Link
-                  to="/parent/claim"
-                  className={buttonVariants({ variant: "signal", size: "sm", className: "mt-3" })}
-                >
-                  Mulai aktivasi akun
-                </Link>
+                <div className="mt-3">
+                  <ParentLinkClaimDialog
+                    userId={account.user.id}
+                    triggerLabel="Mulai aktivasi akun"
+                  />
+                </div>
               </div>
             ) : (
               <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
@@ -681,39 +672,20 @@ function AccountPage() {
                   <p className="mt-1 flex-1 text-xs text-muted-foreground">
                     Tautkan Football ID pemain ke akun wali atau pemain.
                   </p>
-                  <Link
-                    to="/parent/claim"
-                    className="mt-3 text-xs font-bold text-primary underline"
-                  >
-                    Mulai klaim
-                  </Link>
-                </div>
-                <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
-                  <ShieldCheck className="h-5 w-5 text-primary" />
-                  <h3 className="mt-2 text-sm font-bold">Daftarkan SSB</h3>
-                  <p className="mt-1 flex-1 text-xs text-muted-foreground">
-                    Daftarkan klub baru atau buka akses keanggotaan staf SSB.
-                  </p>
-                  <Link to="/ssb" className="mt-3 text-xs font-bold text-primary underline">
-                    Buka pendaftaran SSB
-                  </Link>
-                </div>
-                <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
-                  <KeyRound className="h-5 w-5 text-primary" />
-                  <div className="mt-2 flex w-full items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold">KTA Pelatih APSSI</h3>
-                    <Pill tone={coachStatusTone}>
-                      {coachRegistrationStatus
-                        ? (coachStatusLabels[coachRegistrationStatus] ?? "Dalam proses")
-                        : "Belum diajukan"}
-                    </Pill>
+                  <div className="mt-3">
+                    <ParentLinkClaimDialog
+                      userId={account.user.id}
+                      triggerLabel="Mulai klaim"
+                    />
                   </div>
-                  <p className="mt-1 flex-1 text-xs text-muted-foreground">
-                    Lanjutkan pengajuan dan pantau proses verifikasi KTA.
-                  </p>
-                  <Link to="/coach" className="mt-3 text-xs font-bold text-primary underline">
-                    {coachRegistrationStatus ? "Lanjutkan pengajuan" : "Ajukan KTA Pelatih"}
-                  </Link>
+                </div>
+                {!activeRoleIds.includes("ssb") && (
+                  <div className="sm:col-span-2">
+                    <SsbOnboarding userId={account.user.id} />
+                  </div>
+                )}
+                <div className="sm:col-span-2">
+                  <CoachApssiKta />
                 </div>
                 <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
                   <ShieldCheck className="h-5 w-5 text-primary" />
@@ -721,13 +693,17 @@ function AccountPage() {
                   <p className="mt-1 flex-1 text-xs text-muted-foreground">
                     Kelola lisensi wasit atau ajukan verifikasi pemantau bakat.
                   </p>
-                  <div className="mt-3 flex gap-3 text-xs font-bold text-primary">
-                    <Link to="/referee/profile" className="underline">
-                      Lisensi wasit
-                    </Link>
-                    <Link to="/scout" className="underline">
-                      Akun scout
-                    </Link>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <RoleApplicationDialog
+                      roleName="Wasit"
+                      description="Akses wasit diberikan setelah lisensi resmi dan penugasan diverifikasi. Hubungi pengurus federasi untuk proses akreditasi."
+                      triggerLabel="Info lisensi wasit"
+                    />
+                    <RoleApplicationDialog
+                      roleName="Scout"
+                      description="Akses scouting hanya tersedia bagi pemantau bakat dengan profil dan verifikasi resmi. Hubungi pengurus asosiasi untuk proses verifikasi."
+                      triggerLabel="Info akun scout"
+                    />
                   </div>
                 </div>
               </div>
@@ -825,11 +801,29 @@ function AccountPage() {
                 </form>
               </li>
               <li>
-                <Link to="/parent/consent" className="flex w-full items-center gap-3 py-2.5">
-                  <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-                  <span className="flex-1 text-sm font-semibold">Izin data anak</span>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                </Link>
+                {account && activeRoleIds.includes("parent") ? (
+                  <Link to="/parent/consent" className="flex w-full items-center gap-3 py-2.5">
+                    <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                    <span className="flex-1 text-sm font-semibold">Izin data anak</span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                ) : account ? (
+                  <ParentLinkClaimDialog userId={account.user.id}>
+                    <button className="flex w-full items-center gap-3 py-2.5 text-left">
+                      <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                      <span className="flex-1 text-sm font-semibold">
+                        Tautkan anak untuk mengatur izin data
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </button>
+                  </ParentLinkClaimDialog>
+                ) : (
+                  <Link to="/auth" search={{ redirect: "/account" }} className="flex w-full items-center gap-3 py-2.5">
+                    <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                    <span className="flex-1 text-sm font-semibold">Masuk untuk menautkan anak</span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                )}
               </li>
               <li>
                 <button
@@ -849,6 +843,36 @@ function AccountPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function RoleApplicationDialog({
+  roleName,
+  description,
+  triggerLabel,
+}: {
+  roleName: string;
+  description: string;
+  triggerLabel?: string;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Btn type="button" size="sm" variant="outline">
+          {triggerLabel ?? `Info pengajuan ${roleName}`}
+        </Btn>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Pengajuan peran {roleName}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          Dialog ini tidak mengaktifkan role. Hak akses workspace hanya diberikan setelah data dan
+          kredensial resmi diverifikasi oleh pengurus terkait.
+        </p>
+      </DialogContent>
+    </Dialog>
   );
 }
 
