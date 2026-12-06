@@ -40,6 +40,10 @@ import {
   fetchChapterOfficials,
   fetchCurrentOfficerContext,
   fetchPendingKtaApplications,
+  apssiOfficialPositions,
+  issueApssiEventCertificates,
+  searchOfficialCandidates,
+  upsertApssiOfficial,
   reviewCoachKtaTiered,
   filterApssiChapters,
   filterCoachApssiProfiles,
@@ -47,6 +51,7 @@ import {
   type ApssiOfficial,
   type ApssiOfficerContext,
   type CoachApssiProfile,
+  type UpsertOfficialInput,
 } from "@/lib/apssi";
 import { getApssiChapterScope, getApssiKtaReviewActions, type KtaReviewAction } from "@/lib/apssi-governance";
 import {
@@ -195,7 +200,7 @@ function ApssiPortal() {
   );
   const officialsTargetChapterId = activeChapterFilter || context?.chapter_id || province?.id || "";
   const officialsQ = useQuery({
-    queryKey: ["apssi-chapter-officials", officialsTargetChapterId],
+    queryKey: ["apssi-officials", officialsTargetChapterId],
     queryFn: () => fetchChapterOfficials(officialsTargetChapterId),
     enabled: tab === "officials" && authorized && Boolean(officialsTargetChapterId),
   });
@@ -405,6 +410,8 @@ function ApssiPortal() {
           officials={officialsQ.data ?? []}
           loading={officialsQ.isLoading}
           failed={officialsQ.isError}
+          chapterId={officialsTargetChapterId}
+          canManage={authorized}
           chapterName={chapters.find((chapter) => chapter.id === officialsTargetChapterId)?.name ?? "Pilih wilayah"}
         />
       )}
@@ -576,6 +583,15 @@ function ApssiEventsPanel({ chapterId }: { chapterId: string }) {
   const [manualToken, setManualToken] = useState("");
   const [form, setForm] = useState({ title:"", event_type:"coaching_clinic", venue:"", start_date:"", end_date:"", quota:"50", cpd_points:"0", fee_type:"free", fee_amount:"0", instructor_name:"" });
   const eventsQ = useQuery({ queryKey:["apssi-events",chapterId], queryFn:()=>fetchUpcomingApssiEvents({ chapterId }), enabled:Boolean(chapterId) });
+  const issueCertificates = useMutation({
+    mutationFn: issueApssiEventCertificates,
+    onSuccess: async (count) => {
+      toast.success(`Berhasil menerbitkan ${count} sertifikat CPD`);
+      await queryClient.invalidateQueries({ queryKey: ["apssi-events"] });
+      await queryClient.invalidateQueries({ queryKey: ["apssi-intelligence-metrics"] });
+    },
+    onError: (error: Error) => toast.error(error.message || "Sertifikat CPD gagal diterbitkan."),
+  });
   const createEvent=useMutation({ mutationFn:async()=>{
     const { data:userData,error:userError}=await supabase.auth.getUser(); if(userError) throw userError; if(!userData.user) throw new Error("Autentikasi diperlukan.");
     assertApssiEventInput({ title:form.title, venue:form.venue, start_date:form.start_date, end_date:form.end_date, quota:Number(form.quota), cpd_points:Number(form.cpd_points) });
@@ -587,7 +603,7 @@ function ApssiEventsPanel({ chapterId }: { chapterId: string }) {
   return (
     <section className="pt-5" role="tabpanel" aria-label="Agenda dan event">
       <div className="flex flex-wrap items-center justify-between gap-3"><SectionTitle eyebrow="Kalender organisasi" title="Agenda & Event" /><div className="flex gap-2"><Btn variant="outline" onClick={()=>setScannerOpen(true)} disabled={!eventsQ.data?.length}>Scanner Presensi QR</Btn><Btn onClick={()=>setCreateOpen(true)} disabled={!chapterId}><CalendarDays className="h-4 w-4" />Buat Event</Btn></div></div>
-      {eventsQ.isLoading?<p className="text-sm text-muted-foreground">Memuat agenda…</p>:eventsQ.isError?<p className="text-sm text-destructive">Agenda gagal dimuat.</p>:!eventsQ.data?.length?<Panel><p className="text-sm text-muted-foreground">Belum ada agenda APSSI pada wilayah ini.</p></Panel>:<div className="mt-4 grid gap-3 lg:grid-cols-2">{eventsQ.data.map((event:ApssiEvent)=><article key={event.id} className="rounded-lg border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-2"><Pill tone="pitch">{event.event_type.replaceAll("_"," ")}</Pill><Pill tone={event.registered_count>=event.quota?"warning":"success"}>{event.registered_count}/{event.quota} peserta</Pill></div><h3 className="mt-3 font-semibold">{event.title}</h3><p className="mt-1 text-xs text-muted-foreground">{event.venue} · {new Date(event.start_date).toLocaleString("id-ID")}</p><p className="mt-2 text-xs">{event.cpd_points} jam/kredit CPD · {event.fee_type==="free"?"Gratis":`Rp ${Number(event.fee_amount).toLocaleString("id-ID")}`}</p><button type="button" onClick={()=>{setEventId(event.id);setScannerOpen(true);}} className="mt-3 text-xs font-semibold text-primary underline">Presensi event ini</button></article>)}</div>}
+      {eventsQ.isLoading?<p className="text-sm text-muted-foreground">Memuat agenda…</p>:eventsQ.isError?<p className="text-sm text-destructive">Agenda gagal dimuat.</p>:!eventsQ.data?.length?<Panel><p className="text-sm text-muted-foreground">Belum ada agenda APSSI pada wilayah ini.</p></Panel>:<div className="mt-4 grid gap-3 lg:grid-cols-2">{eventsQ.data.map((event:ApssiEvent)=><article key={event.id} className="rounded-lg border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-2"><Pill tone="pitch">{event.event_type.replaceAll("_"," ")}</Pill><Pill tone={event.registered_count>=event.quota?"warning":"success"}>{event.registered_count}/{event.quota} peserta</Pill></div><h3 className="mt-3 font-semibold">{event.title}</h3><p className="mt-1 text-xs text-muted-foreground">{event.venue} · {new Date(event.start_date).toLocaleString("id-ID")}</p><p className="mt-2 text-xs">{event.cpd_points} jam/kredit CPD · {event.fee_type==="free"?"Gratis":`Rp ${Number(event.fee_amount).toLocaleString("id-ID")}`}</p><div className="mt-3 flex flex-wrap gap-3"><button type="button" onClick={()=>{setEventId(event.id);setScannerOpen(true);}} className="text-xs font-semibold text-primary underline">Presensi event ini</button>{["ongoing","completed"].includes(event.status)&&<Btn size="sm" variant="outline" disabled={issueCertificates.isPending} onClick={()=>issueCertificates.mutate(event.id)}><FileText className="h-4 w-4" />Terbitkan Sertifikat CPD Masal</Btn>}</div></article>)}</div>}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto"><DialogHeader><DialogTitle>Buat Agenda APSSI</DialogTitle><DialogDescription>Atur lokasi, kuota, biaya, dan jam kredit CPD.</DialogDescription></DialogHeader><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold sm:col-span-2">Nama kegiatan<input value={form.title} onChange={(e)=>setForm({...form,title:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Jenis event<select value={form.event_type} onChange={(e)=>setForm({...form,event_type:e.target.value})} className={fieldClass}><option value="coaching_clinic">Coaching Clinic</option><option value="workshop">Workshop</option><option value="seminar">Seminar</option><option value="kursus_lisensi">Kursus Lisensi</option><option value="gathering">Gathering</option><option value="turnamen_asosiasi">Turnamen Asosiasi</option></select></label><label className="text-xs font-semibold">Instruktur<input value={form.instructor_name} onChange={(e)=>setForm({...form,instructor_name:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold sm:col-span-2">Lokasi<input value={form.venue} onChange={(e)=>setForm({...form,venue:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Mulai<input type="datetime-local" value={form.start_date} onChange={(e)=>setForm({...form,start_date:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Selesai<input type="datetime-local" value={form.end_date} onChange={(e)=>setForm({...form,end_date:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Kuota<input type="number" min="0" value={form.quota} onChange={(e)=>setForm({...form,quota:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Kredit CPD<input type="number" min="0" value={form.cpd_points} onChange={(e)=>setForm({...form,cpd_points:e.target.value})} className={fieldClass}/></label><label className="text-xs font-semibold">Jenis biaya<select value={form.fee_type} onChange={(e)=>setForm({...form,fee_type:e.target.value})} className={fieldClass}><option value="free">Gratis</option><option value="paid">Berbayar</option></select></label><label className="text-xs font-semibold">Biaya<input type="number" min="0" value={form.fee_amount} onChange={(e)=>setForm({...form,fee_amount:e.target.value})} className={fieldClass}/></label></div><DialogFooter><Btn variant="outline" onClick={()=>setCreateOpen(false)}>Batal</Btn><Btn disabled={createEvent.isPending||!form.title.trim()||!form.venue.trim()||!form.start_date||!form.end_date} onClick={()=>createEvent.mutate()}>Simpan & Buka Event</Btn></DialogFooter></DialogContent></Dialog>
 
@@ -802,16 +818,59 @@ function OfficialsPanel({
   officials,
   loading,
   failed,
+  chapterId,
+  canManage,
   chapterName,
 }: {
   officials: ApssiOfficial[];
   loading: boolean;
   failed: boolean;
+  chapterId: string;
+  canManage: boolean;
   chapterName: string;
 }) {
+  const queryClient = useQueryClient();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [candidateQuery, setCandidateQuery] = useState("");
+  const [userId, setUserId] = useState("");
+  const [position, setPosition] = useState<UpsertOfficialInput["position"]>("ketua");
+  const [skNumber, setSkNumber] = useState("");
+  const [tenureStart, setTenureStart] = useState("");
+  const [tenureEnd, setTenureEnd] = useState("");
+  const [status, setStatus] = useState<"active" | "demisioner">("active");
+  const [skDocumentUrl, setSkDocumentUrl] = useState("");
+  const candidatesQ = useQuery({
+    queryKey: ["apssi-official-candidates", chapterId, candidateQuery.trim()],
+    queryFn: () => searchOfficialCandidates(candidateQuery, chapterId),
+    enabled: dialogOpen && canManage && candidateQuery.trim().length >= 2 && Boolean(chapterId),
+  });
+  const saveOfficial = useMutation({
+    mutationFn: () => upsertApssiOfficial({
+      chapterId,
+      userId,
+      position,
+      skNumber,
+      tenureStart,
+      tenureEnd,
+      status,
+      ...(skDocumentUrl ? { skDocumentUrl } : {}),
+    }),
+    onSuccess: async () => {
+      toast.success("Pengurus dan SK berhasil diterbitkan.");
+      setDialogOpen(false);
+      setCandidateQuery("");
+      setUserId("");
+      await queryClient.invalidateQueries({ queryKey: ["apssi-officials", chapterId] });
+    },
+    onError: (error: Error) => toast.error(error.message || "Pengurus gagal disimpan."),
+  });
+
   return (
     <section className="pt-5" role="tabpanel" aria-label="Susunan Pengurus Wilayah">
-      <SectionTitle title="Susunan Pengurus Wilayah" eyebrow={chapterName} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionTitle title="Susunan Pengurus Wilayah" eyebrow={chapterName} />
+        {canManage && <Btn onClick={() => setDialogOpen(true)} disabled={!chapterId}><FileText className="h-4 w-4" />Angkat Pengurus / Terbitkan SK</Btn>}
+      </div>
       {loading ? (
         <p className="py-8 text-sm text-muted-foreground">Memuat susunan pengurus…</p>
       ) : failed ? (
@@ -844,6 +903,52 @@ function OfficialsPanel({
           ))}
         </div>
       )}
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Angkat Pengurus / Terbitkan SK</DialogTitle>
+            <DialogDescription>{chapterName}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold sm:col-span-2">Cari calon pengurus
+              <input value={candidateQuery} onChange={(event) => { setCandidateQuery(event.target.value); setUserId(""); }} className={fieldClass} placeholder="Ketik minimal 2 karakter nama" />
+            </label>
+            <label className="text-xs font-semibold sm:col-span-2">Profil aktif
+              <select value={userId} onChange={(event) => setUserId(event.target.value)} className={fieldClass} disabled={candidatesQ.isLoading || !candidatesQ.data?.length}>
+                <option value="">{candidatesQ.isLoading ? "Mencari calon…" : "Pilih calon pengurus"}</option>
+                {candidatesQ.data?.map((candidate) => <option key={candidate.user_id} value={candidate.user_id}>{candidate.display_name}</option>)}
+              </select>
+              {candidatesQ.isError && <span className="mt-1 block text-destructive">Pencarian calon gagal.</span>}
+              {!candidatesQ.isLoading && candidateQuery.trim().length >= 2 && !candidatesQ.isError && candidatesQ.data?.length === 0 && <span className="mt-1 block text-muted-foreground">Tidak ada profil yang cocok.</span>}
+            </label>
+            <label className="text-xs font-semibold">Jabatan
+              <select value={position} onChange={(event) => setPosition(event.target.value as UpsertOfficialInput["position"])} className={fieldClass}>
+                {apssiOfficialPositions.map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold">Status
+              <select value={status} onChange={(event) => setStatus(event.target.value as "active" | "demisioner")} className={fieldClass}>
+                <option value="active">Aktif</option><option value="demisioner">Demisioner</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold sm:col-span-2">Nomor SK Pengurus
+              <input value={skNumber} onChange={(event) => setSkNumber(event.target.value)} className={fieldClass} />
+            </label>
+            <label className="text-xs font-semibold">Mulai masa bakti<input type="date" value={tenureStart} onChange={(event) => setTenureStart(event.target.value)} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Akhir masa bakti<input type="date" value={tenureEnd} onChange={(event) => setTenureEnd(event.target.value)} className={fieldClass} /></label>
+            <label className="text-xs font-semibold sm:col-span-2">Tautan dokumen SK (opsional)
+              <input type="url" value={skDocumentUrl} onChange={(event) => setSkDocumentUrl(event.target.value)} className={fieldClass} />
+            </label>
+          </div>
+          <DialogFooter>
+            <Btn variant="outline" onClick={() => setDialogOpen(false)}>Batal</Btn>
+            <Btn disabled={saveOfficial.isPending || !userId || !skNumber.trim() || !tenureStart || !tenureEnd} onClick={() => saveOfficial.mutate()}>
+              {saveOfficial.isPending ? "Menyimpan…" : "Terbitkan SK"}
+            </Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

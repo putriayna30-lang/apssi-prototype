@@ -200,6 +200,86 @@ export type ApssiOfficial = {
   chapter?: { id: string; name: string; level: string; city_regency: string };
 };
 
+export const apssiOfficialPositions = [
+  "ketua",
+  "wakil_ketua",
+  "sekretaris",
+  "bendahara",
+  "komisi_diklat",
+  "komisi_organisasi",
+  "komisi_disiplin",
+  "staf_admin",
+] as const;
+
+export type UpsertOfficialInput = {
+  chapterId: string;
+  userId: string;
+  position: (typeof apssiOfficialPositions)[number];
+  skNumber: string;
+  tenureStart: string;
+  tenureEnd: string;
+  status?: "active" | "demisioner" | "revoked";
+  skDocumentUrl?: string | undefined;
+};
+
+export function assertUpsertOfficialInput(input: UpsertOfficialInput) {
+  if (!apssiOfficialPositions.includes(input.position)) {
+    throw new Error("Posisi jabatan tidak valid.");
+  }
+  if (!input.skNumber.trim()) throw new Error("Nomor SK wajib diisi.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.tenureStart) || !/^\d{4}-\d{2}-\d{2}$/.test(input.tenureEnd)) {
+    throw new Error("Tanggal masa bakti tidak valid.");
+  }
+  if (input.tenureEnd < input.tenureStart) {
+    throw new Error("Tanggal berakhir masa bakti harus setelah tanggal mulai.");
+  }
+  if (input.status && !["active", "demisioner", "revoked"].includes(input.status)) {
+    throw new Error("Status kepengurusan tidak valid.");
+  }
+}
+
+export async function upsertApssiOfficial(input: UpsertOfficialInput) {
+  assertUpsertOfficialInput(input);
+  const { data, error } = await (supabase as any).rpc("upsert_apssi_official", {
+    p_chapter_id: input.chapterId,
+    p_user_id: input.userId,
+    p_position: input.position,
+    p_sk_number: input.skNumber.trim(),
+    p_tenure_start: input.tenureStart,
+    p_tenure_end: input.tenureEnd,
+    p_status: input.status ?? "active",
+    p_sk_document_url: input.skDocumentUrl?.trim() || null,
+  });
+  if (error) throw error;
+  return data as ApssiOfficial;
+}
+
+export async function issueApssiEventCertificates(eventId: string): Promise<number> {
+  if (!eventId.trim()) throw new Error("Event wajib dipilih.");
+  const { data, error } = await (supabase as any).rpc("issue_event_certificates", {
+    p_event_id: eventId,
+  });
+  if (error) throw error;
+  const issuedCount = Number((data as { issued_count?: unknown } | null)?.issued_count);
+  if (!Number.isInteger(issuedCount) || issuedCount < 0) {
+    throw new Error("Respons penerbitan sertifikat tidak valid.");
+  }
+  return issuedCount;
+}
+
+export type OfficialCandidate = { user_id: string; display_name: string };
+
+export async function searchOfficialCandidates(query: string, chapterId: string): Promise<OfficialCandidate[]> {
+  if (query.trim().length < 2) return [];
+  if (!chapterId.trim()) throw new Error("Wilayah pengurus belum dipilih.");
+  const { data, error } = await (supabase as any).rpc("search_apssi_official_candidates", {
+    p_chapter_id: chapterId,
+    p_query: query.trim(),
+  });
+  if (error) throw error;
+  return (data ?? []) as OfficialCandidate[];
+}
+
 export type ApssiOfficerContext = {
   chapter_id: string | null;
   chapter_name: string | null;

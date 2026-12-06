@@ -78,6 +78,48 @@ export async function fetchTournamentSanctionQueue() {
   return data;
 }
 
+export async function fetchActiveTournamentsMonitoring() {
+  await requireAssociationAdmin();
+  const { data, error } = await supabase
+    .from("tournaments")
+    .select("id, name, slug, start_date, end_date, status, sanction_status, sanction_number, referee_assignment_authority, tournament_categories(code, min_birth_year, max_birth_year)")
+    .or("sanction_status.eq.submitted,status.in.(open_registration,ongoing)")
+    .order("start_date");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export type VerifiedClubDirectoryEntry = {
+  id: string;
+  name: string;
+  city: string;
+  registration_number: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
+  logo_url: string | null;
+  legal_status: string;
+};
+
+export async function fetchVerifiedClubsDirectory(): Promise<VerifiedClubDirectoryEntry[]> {
+  await requireAssociationAdmin();
+  const { data, error } = await (supabase as any).rpc("get_verified_clubs_directory");
+  if (error) throw error;
+  return (data ?? []) as VerifiedClubDirectoryEntry[];
+}
+
+export async function fetchActiveRefereeCount(): Promise<number> {
+  await requireAssociationAdmin();
+  const today = new Date().toISOString().slice(0, 10);
+  const { count, error } = await (supabase as any)
+    .from("referee_licenses")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "verified")
+    .in("license_level", ["C1_NATIONAL", "GRASSROOTS"])
+    .or(`expiry_date.is.null,expiry_date.gte.${today}`);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function fetchRefereeLicenseQueue() {
   await requireAssociationAdmin();
   const { data, error } = await supabase

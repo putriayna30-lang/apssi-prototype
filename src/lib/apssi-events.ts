@@ -84,7 +84,7 @@ export async function fetchUpcomingApssiEvents(filters: ApssiEventFilters = {}) 
     .from("apssi_events")
     .select("*")
     .in("status", ["open", "ongoing", "completed"])
-    .gte("end_date", new Date().toISOString())
+    .or(`status.eq.completed,end_date.gte.${new Date().toISOString()}`)
     .order("start_date", { ascending: true });
   if (filters.chapterId) query = query.eq("chapter_id", filters.chapterId);
   if (filters.status) query = query.eq("status", filters.status);
