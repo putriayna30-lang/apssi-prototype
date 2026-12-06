@@ -142,7 +142,7 @@ function ParentEmptyState({ userId }: { userId: string | null }) {
           </p>
           <Link
             to="/auth"
-            search={{ intent: "parent", redirect: "/parent" }}
+            search={{ redirect: "/parent" }}
             className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
           >
             Masuk sebagai wali

@@ -6,18 +6,16 @@ import { Btn, PageHeader, Panel, Segmented } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import {
+  AUTH_REDIRECT_KEY,
   authCallbackUrl,
   isSafeAuthRedirect,
-  resolveSmartRedirect,
+  resolvePostAuthRedirect,
   safeAuthRedirect,
 } from "@/lib/auth-redirect";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): AuthSearch => ({
     redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
-    intent: ["parent", "player", "scout"].includes(String(search["intent"]))
-      ? (search["intent"] as SignupIntent)
-      : undefined,
     mode: ["in", "up", "reset"].includes(String(search["mode"]))
       ? (search["mode"] as AuthMode)
       : undefined,
@@ -39,26 +37,12 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-const REDIRECT_KEY = "bolaid.after-auth";
 type AuthMode = "in" | "up" | "reset";
 type AuthSearch = {
   redirect?: string | undefined;
-  intent?: SignupIntent | undefined;
   mode?: AuthMode | undefined;
   recovery?: boolean | undefined;
 };
-
-type SignupIntent = "parent" | "player" | "scout" | "coach" | "club_admin" | "referee" | "general";
-
-const signupIntents: { value: SignupIntent; label: string }[] = [
-  { value: "parent", label: "Wali / Orang Tua" },
-  { value: "player", label: "Pemain" },
-  { value: "scout", label: "Pemantau Bakat" },
-  { value: "coach", label: "Pelatih" },
-  { value: "club_admin", label: "Pengurus SSB" },
-  { value: "referee", label: "Wasit" },
-  { value: "general", label: "Umum" },
-];
 
 function localizedAuthError(error: unknown) {
   const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
@@ -84,7 +68,6 @@ function AuthPage() {
   const [mode, setMode] = useState<AuthMode>(search.recovery ? "reset" : (search.mode ?? "in"));
   const [isRecovery, setIsRecovery] = useState(search.recovery ?? false);
   const [fullName, setFullName] = useState("");
-  const [signupIntent, setSignupIntent] = useState<SignupIntent>(search.intent ?? "general");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -94,10 +77,6 @@ function AuthPage() {
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
-
-  useEffect(() => {
-    if (search.intent) setSignupIntent(search.intent);
-  }, [search.intent]);
 
   useEffect(() => {
     if (search.recovery) {
@@ -115,11 +94,14 @@ function AuthPage() {
     const go = async (userId: string) => {
       if (!active || redirecting) return;
       redirecting = true;
-      const storedTarget = window.sessionStorage.getItem(REDIRECT_KEY);
-      window.sessionStorage.removeItem(REDIRECT_KEY);
-      const destination =
-        [requestedTarget, storedTarget].find(isSafeAuthRedirect) ??
-        (await resolveSmartRedirect(userId));
+      const storedTarget = window.sessionStorage.getItem(AUTH_REDIRECT_KEY);
+      const target = [requestedTarget, storedTarget].find(isSafeAuthRedirect);
+      const destination = await resolvePostAuthRedirect(userId, target);
+      if (destination === "/activate" && target) {
+        window.sessionStorage.setItem(AUTH_REDIRECT_KEY, target);
+      } else {
+        window.sessionStorage.removeItem(AUTH_REDIRECT_KEY);
+      }
       if (active) {
         void navigate({ to: safeAuthRedirect(destination) as "/account", replace: true });
       }
@@ -137,8 +119,8 @@ function AuthPage() {
   }, [isRecovery, navigate, requestedTarget]);
 
   function rememberRequestedRedirect() {
-    if (requestedTarget) window.sessionStorage.setItem(REDIRECT_KEY, requestedTarget);
-    else window.sessionStorage.removeItem(REDIRECT_KEY);
+    if (requestedTarget) window.sessionStorage.setItem(AUTH_REDIRECT_KEY, requestedTarget);
+    else window.sessionStorage.removeItem(AUTH_REDIRECT_KEY);
   }
 
   async function submit(e: FormEvent) {
@@ -173,7 +155,7 @@ function AuthPage() {
           password,
           options: {
             emailRedirectTo: authCallbackUrl(window.location.origin),
-            data: { full_name: fullName.trim(), role_context: signupIntent },
+            data: { full_name: fullName.trim() },
           },
         });
         if (error) throw error;
@@ -220,7 +202,16 @@ function AuthPage() {
       setMode("in");
       return;
     }
-    const destination = requestedTarget ?? (await resolveSmartRedirect(data.user.id));
+    const storedTarget = window.sessionStorage.getItem(AUTH_REDIRECT_KEY);
+    const destination = await resolvePostAuthRedirect(
+      data.user.id,
+      requestedTarget ?? (isSafeAuthRedirect(storedTarget) ? storedTarget : undefined),
+    );
+    if (destination === "/activate") {
+      if (requestedTarget) window.sessionStorage.setItem(AUTH_REDIRECT_KEY, requestedTarget);
+    } else {
+      window.sessionStorage.removeItem(AUTH_REDIRECT_KEY);
+    }
     void navigate({ to: safeAuthRedirect(destination) as "/account", replace: true });
   }
 
@@ -350,31 +341,6 @@ function AuthPage() {
                       className="h-11 rounded-xl border bg-background px-3 font-normal"
                     />
                   </label>
-                  <fieldset className="grid gap-2">
-                    <legend className="text-sm font-semibold">Saya mendaftar sebagai</legend>
-                    <div className="flex flex-wrap gap-2">
-                      {signupIntents.map(({ value, label }) => (
-                        <label
-                          key={value}
-                          className={`cursor-pointer rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
-                            signupIntent === value
-                              ? "border-primary bg-secondary text-foreground"
-                              : "bg-background text-muted-foreground hover:bg-muted"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="signup-intent"
-                            value={value}
-                            checked={signupIntent === value}
-                            onChange={() => setSignupIntent(value)}
-                            className="sr-only"
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </fieldset>
                 </>
               )}
               {!isRecovery && (

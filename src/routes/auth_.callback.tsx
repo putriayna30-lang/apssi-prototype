@@ -4,12 +4,11 @@ import { ShieldAlert } from "lucide-react";
 import { PageHeader, Panel } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  AUTH_REDIRECT_KEY,
   isSafeAuthRedirect,
-  resolveSmartRedirect,
+  resolvePostAuthRedirect,
   safeAuthRedirect,
 } from "@/lib/auth-redirect";
-
-const REDIRECT_KEY = "bolaid.after-auth";
 
 export const Route = createFileRoute("/auth_/callback")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -30,10 +29,10 @@ function AuthCallbackPage() {
     const finish = (userId: string, recovery = false) => {
       if (completed) return;
       completed = true;
-      const storedTarget = window.sessionStorage.getItem(REDIRECT_KEY);
-      window.sessionStorage.removeItem(REDIRECT_KEY);
+      const storedTarget = window.sessionStorage.getItem(AUTH_REDIRECT_KEY);
       const hashType = new URLSearchParams(window.location.hash.slice(1)).get("type");
       if (recovery || hashType === "recovery") {
+        window.sessionStorage.removeItem(AUTH_REDIRECT_KEY);
         void navigate({
           to: "/auth",
           search: { mode: "reset", recovery: true },
@@ -43,7 +42,13 @@ function AuthCallbackPage() {
       }
       const requestedTarget = [redirect, storedTarget].find(isSafeAuthRedirect);
       void (async () => {
-        const destination = requestedTarget ?? (await resolveSmartRedirect(userId));
+        const destination = await resolvePostAuthRedirect(userId, requestedTarget);
+        if (destination === "/activate" && requestedTarget) {
+          window.sessionStorage.setItem(AUTH_REDIRECT_KEY, requestedTarget);
+        } else {
+          window.sessionStorage.removeItem(AUTH_REDIRECT_KEY);
+        }
+        if (!active) return;
         await navigate({ to: safeAuthRedirect(destination) as "/account", replace: true });
       })();
     };

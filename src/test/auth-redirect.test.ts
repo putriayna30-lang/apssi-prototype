@@ -9,7 +9,13 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-import { authCallbackUrl, isSafeAuthRedirect, resolveSmartRedirect, safeAuthRedirect } from "@/lib/auth-redirect";
+import {
+  authCallbackUrl,
+  isSafeAuthRedirect,
+  resolvePostAuthRedirect,
+  resolveSmartRedirect,
+  safeAuthRedirect,
+} from "@/lib/auth-redirect";
 
 beforeEach(() => {
   mocks.rows.clear();
@@ -67,6 +73,19 @@ describe("auth callback redirects", () => {
     expect(safeAuthRedirect(undefined)).toBe("/account");
   });
 
+  it("routes new users to activation before honoring a requested destination", async () => {
+    mocks.rows.set("account_onboarding", { completed_at: null });
+
+    await expect(resolvePostAuthRedirect("user-1", "/coach")).resolves.toBe("/activate");
+  });
+
+  it("honors a safe destination after onboarding and ignores unsafe destinations", async () => {
+    mocks.rows.set("account_onboarding", { completed_at: "2026-12-07T00:00:00Z" });
+
+    await expect(resolvePostAuthRedirect("user-1", "/parent/claim")).resolves.toBe("/parent/claim");
+    await expect(resolvePostAuthRedirect("user-1", "https://evil.example")).resolves.toBe("/account");
+  });
+
   it("resolves the highest-priority database role", async () => {
     mocks.rows.set("coach_apssi_profiles", { id: "coach-profile" });
 
@@ -97,13 +116,4 @@ describe("auth callback redirects", () => {
     await expect(resolveSmartRedirect("user-1")).resolves.toBe("/account");
   });
 
-  it("routes new coach-context signups to the coach dashboard without a profile", async () => {
-    mocks.user = { id: "user-1", user_metadata: { role_context: "coach" } };
-    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/coach");
-  });
-
-  it("routes new club-admin-context signups to the SSB dashboard", async () => {
-    mocks.user = { id: "user-1", user_metadata: { role_context: "club_admin" } };
-    await expect(resolveSmartRedirect("user-1")).resolves.toBe("/ssb");
-  });
 });

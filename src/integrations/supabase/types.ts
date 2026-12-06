@@ -2309,6 +2309,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          bola_id: string
           created_at: string
           display_name: string
           id: string
@@ -2317,6 +2318,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bola_id?: string
           created_at?: string
           display_name?: string
           id: string
@@ -2324,11 +2326,33 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bola_id?: string
           created_at?: string
           display_name?: string
           id?: string
           preferences?: NonNullable<Json>
           updated_at?: string
+        }
+        Relationships: []
+      }
+      account_onboarding: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          selected_intent: string | null
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          selected_intent?: string | null
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          selected_intent?: string | null
+          user_id?: string
         }
         Relationships: []
       }
@@ -3032,6 +3056,10 @@ export type Database = {
       }
       check_in_player: {
         Args: { _code: string; _match_id: string; _method?: string }
+        Returns: Json
+      }
+      complete_account_onboarding: {
+        Args: { p_selected_intent: string }
         Returns: Json
       }
       clone_session_plan: { Args: { _source_id: string }; Returns: string }

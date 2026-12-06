@@ -14,6 +14,8 @@ export function safeAuthRedirect(value: unknown): string {
   return isSafeAuthRedirect(value) ? value : "/account";
 }
 
+export const AUTH_REDIRECT_KEY = "bolaid.after-auth";
+
 const roleHome: Record<string, string> = {
   apssi_officer: "/apssi",
   ssb: "/ssb",
@@ -32,6 +34,36 @@ type RoleRpcClient = {
     args: Record<string, unknown>,
   ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
 };
+
+type OnboardingQueryClient = {
+  from: (table: string) => {
+    select: (columns: string) => {
+      eq: (column: string, value: string) => {
+        maybeSingle: () => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+      };
+    };
+  };
+};
+
+export async function resolvePostAuthRedirect(
+  userId: string,
+  requestedTarget?: string,
+): Promise<string> {
+  const onboardingClient = supabase as unknown as OnboardingQueryClient;
+  const onboarding = await onboardingClient
+    .from("account_onboarding")
+    .select("completed_at")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (onboarding.error) return "/activate";
+  const completedAt = (onboarding.data as { completed_at?: string | null } | null)?.completed_at;
+  if (onboarding.data && !completedAt) return "/activate";
+
+  return isSafeAuthRedirect(requestedTarget)
+    ? requestedTarget
+    : resolveSmartRedirect(userId);
+}
 
 export async function resolveSmartRedirect(userId: string): Promise<string> {
   const profile = await supabase
@@ -85,17 +117,6 @@ export async function resolveSmartRedirect(userId: string): Promise<string> {
     .maybeSingle();
   if (coach.error) return "/account";
   if (coach.data) return "/coach";
-
-  const authResult = await supabase.auth.getUser();
-  const isClubAdminContext =
-    authResult.data.user?.id === userId &&
-    authResult.data.user.user_metadata?.["role_context"] === "club_admin";
-  if (isClubAdminContext) return "/ssb";
-
-  const isCoachContext =
-    authResult.data.user?.id === userId &&
-    authResult.data.user.user_metadata?.["role_context"] === "coach";
-  if (isCoachContext) return "/coach";
 
   const parent = await supabase
     .from("player_links")

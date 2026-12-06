@@ -68,6 +68,16 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   weekly: true,
 };
 
+const onboardingIntentLabels: Record<string, string> = {
+  parent: "Wali / Orang Tua",
+  player: "Pemain",
+  scout: "Pemantau Bakat",
+  coach: "Pelatih",
+  club_admin: "Pengurus SSB",
+  referee: "Wasit",
+  general: "Umum / Belum menentukan",
+};
+
 function parsePreferences(value: unknown): NotificationPreferences {
   const saved = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   return {
@@ -102,6 +112,7 @@ function AccountPage() {
       const today = new Date().toISOString().slice(0, 10);
       const [
         profileResult,
+        onboardingResult,
         roleResult,
         membershipResult,
         linkResult,
@@ -111,6 +122,11 @@ function AccountPage() {
         coachKtaResult,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        supabase
+          .from("account_onboarding")
+          .select("selected_intent, completed_at")
+          .eq("user_id", user.id)
+          .maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", user.id),
         supabase
           .from("club_members")
@@ -152,6 +168,7 @@ function AccountPage() {
       ]);
       for (const result of [
         profileResult,
+        onboardingResult,
         roleResult,
         membershipResult,
         linkResult,
@@ -191,6 +208,7 @@ function AccountPage() {
               preferences: parsePreferences(profile.preferences),
             }
           : null,
+        onboarding: onboardingResult.data,
         roles: roleResult.data ?? [],
         memberships: membershipResult.data ?? [],
         links: linkResult.data ?? [],
@@ -372,6 +390,7 @@ function AccountPage() {
       exported_at: new Date().toISOString(),
       profile: {
         user_id: account.user.id,
+        bola_id: account.profile?.bola_id ?? null,
         full_name: account.profile?.display_name || null,
         email: account.user.email ?? null,
         phone: accountPhone || null,
@@ -474,6 +493,9 @@ function AccountPage() {
             </p>
             <p className="truncate text-xs text-muted-foreground">
               {account.user.email || "Email tidak tersedia"}
+            </p>
+            <p className="mt-1 font-mono text-xs font-semibold text-primary">
+              BolaID: {account.profile?.bola_id ?? "Belum tersedia"}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Telepon: {accountPhone || "Belum ditambahkan"}
@@ -671,6 +693,12 @@ function AccountPage() {
           {account && (
             <section aria-label="Pusat Pengajuan dan Klaim Peran">
               <SectionTitle eyebrow="Aktivasi akun" title="Pusat Pengajuan & Klaim Peran" />
+              {account.onboarding?.selected_intent && (
+                <p className="mb-3 text-sm text-muted-foreground">
+                  Jalur yang dipilih: {onboardingIntentLabels[account.onboarding.selected_intent] ?? "Umum"}.
+                  Pilihan ini bukan pemberian akses; peran resmi aktif setelah proses terkait selesai.
+                </p>
+              )}
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
                   <UserRound className="h-5 w-5 text-primary" />

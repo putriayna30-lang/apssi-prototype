@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as ActivateRouteImport } from './routes/activate'
 import { Route as ApssiRouteImport } from './routes/apssi'
 import { Route as AssociationRouteImport } from './routes/association'
 import { Route as AuthRouteImport } from './routes/auth'
@@ -66,6 +67,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ActivateRoute = ActivateRouteImport.update({
+  id: '/activate',
+  path: '/activate',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApssiRoute = ApssiRouteImport.update({
@@ -281,6 +287,7 @@ const RefereeMatchMatchIdRoute = RefereeMatchMatchIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/activate': typeof ActivateRoute
   '/apssi': typeof ApssiRoute
   '/association': typeof AssociationRoute
   '/auth': typeof AuthRoute
@@ -326,6 +333,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/activate': typeof ActivateRoute
   '/apssi': typeof ApssiRoute
   '/association': typeof AssociationRoute
   '/auth': typeof AuthRoute
@@ -373,6 +381,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/account': typeof AccountRoute
+  '/activate': typeof ActivateRoute
   '/apssi': typeof ApssiRoute
   '/association': typeof AssociationRoute
   '/auth': typeof AuthRoute
@@ -420,6 +429,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/activate'
     | '/apssi'
     | '/association'
     | '/auth'
@@ -465,6 +475,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/activate'
     | '/apssi'
     | '/association'
     | '/auth'
@@ -511,6 +522,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/account'
+    | '/activate'
     | '/apssi'
     | '/association'
     | '/auth'
@@ -558,6 +570,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AccountRoute: typeof AccountRoute
+  ActivateRoute: typeof ActivateRoute
   ApssiRoute: typeof ApssiRoute
   AssociationRoute: typeof AssociationRoute
   AuthRoute: typeof AuthRoute
@@ -617,6 +630,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/activate': {
+      id: '/activate'
+      path: '/activate'
+      fullPath: '/activate'
+      preLoaderRoute: typeof ActivateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/apssi': {
@@ -932,6 +952,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AccountRoute: AccountRoute,
+  ActivateRoute: ActivateRoute,
   ApssiRoute: ApssiRoute,
   AssociationRoute: AssociationRoute,
   AuthRoute: AuthRoute,

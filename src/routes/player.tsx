@@ -77,7 +77,7 @@ function PlayerPage() {
           <div className="flex flex-wrap gap-2">
             <Link
               to="/auth"
-              search={{ intent: "player", redirect: "/player" }}
+              search={{ redirect: "/player" }}
               className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
             >
               Masuk ke Akun Pemain / Wali
