@@ -174,11 +174,22 @@ function AccountPage() {
 
       const profile = profileResult.data as
         (NonNullable<typeof profileResult.data> & { preferences?: unknown }) | null;
+      const savedPreferences =
+        profile?.preferences && typeof profile.preferences === "object"
+          ? (profile.preferences as Record<string, unknown>)
+          : {};
 
       return {
         user,
         profile: profile
-          ? { ...profile, preferences: parsePreferences(profile.preferences) }
+          ? {
+              ...profile,
+              contactPhone:
+                typeof savedPreferences["contact_phone"] === "string"
+                  ? savedPreferences["contact_phone"]
+                  : "",
+              preferences: parsePreferences(profile.preferences),
+            }
           : null,
         roles: roleResult.data ?? [],
         memberships: membershipResult.data ?? [],
@@ -225,7 +236,12 @@ function AccountPage() {
   const account = accountQuery.data;
   const accountUserId = account?.user.id;
   const accountDisplayName = account?.profile?.display_name;
-  const accountPhone = account?.user.phone;
+  const accountPhone =
+    account?.profile?.contactPhone ||
+    (typeof account?.user.user_metadata?.["phone"] === "string"
+      ? account.user.user_metadata["phone"]
+      : account?.user.phone) ||
+    "";
   const accountPreferences = account?.profile?.preferences;
   useEffect(() => {
     if (!accountUserId) return;
@@ -307,33 +323,21 @@ function AccountPage() {
 
       const { error: profileError } = await supabase
         .from("profiles")
-        .update({ display_name: name })
+        .update({
+          display_name: name,
+          preferences: { ...prefs, contact_phone: phone },
+        } as never)
         .eq("id", account.user.id);
       if (profileError) throw profileError;
 
-      if (phone === (account.user.phone ?? "")) {
-        return { phone, phoneError: null, phoneConfirmationPending: false };
-      }
-
-      const { data, error } = await supabase.auth.updateUser({ phone });
-      return {
-        phone,
-        phoneError: error?.message ?? null,
-        phoneConfirmationPending: !error && data.user?.phone !== phone,
-      };
+      const { error: metadataError } = await supabase.auth.updateUser({ data: { phone } });
+      if (metadataError) throw metadataError;
+      return { phone };
     },
-    onSuccess: async ({ phone, phoneError, phoneConfirmationPending }) => {
+    onSuccess: async ({ phone }) => {
       await queryClient.invalidateQueries({ queryKey: ["account-profile", account?.user.id] });
       setPhoneNumber(phone);
-      if (phoneError) {
-        toast.error("Nama tersimpan, tetapi nomor telepon gagal diperbarui.", {
-          description: phoneError,
-        });
-      } else if (phoneConfirmationPending) {
-        toast.success("Nama tersimpan. Konfirmasi perubahan nomor melalui kode SMS.");
-      } else {
-        toast.success("Profil berhasil diperbarui.");
-      }
+      toast.success("Profil berhasil diperbarui.");
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -343,7 +347,7 @@ function AccountPage() {
       if (!account) throw new Error("Masuk untuk menyimpan preferensi.");
       const { error } = await supabase
         .from("profiles")
-        .update({ preferences } as never)
+        .update({ preferences: { ...preferences, contact_phone: accountPhone } } as never)
         .eq("id", account.user.id);
       if (error) throw error;
       return preferences;
@@ -370,7 +374,7 @@ function AccountPage() {
         user_id: account.user.id,
         full_name: account.profile?.display_name || null,
         email: account.user.email ?? null,
-        phone: account.user.phone ?? null,
+        phone: accountPhone || null,
         created_at: account.profile?.created_at ?? null,
       },
       active_roles: activeRoleIds.map((id) => ({
@@ -472,7 +476,7 @@ function AccountPage() {
               {account.user.email || "Email tidak tersedia"}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Telepon: {account.user.phone || "Belum ditambahkan"}
+              Telepon: {accountPhone || "Belum ditambahkan"}
             </p>
           </div>
           {account.user.email_confirmed_at && <Pill tone="success">Email terverifikasi</Pill>}
@@ -512,7 +516,9 @@ function AccountPage() {
                 onChange={(event) => setPhoneNumber(event.target.value)}
                 className="h-10 rounded-md border bg-background px-3 text-sm font-normal text-foreground"
               />
-              <span className="font-normal">Perubahan nomor dapat memerlukan konfirmasi SMS.</span>
+              <span className="font-normal">
+                Nomor aktif untuk menerima pemberitahuan jadwal dan kuitansi.
+              </span>
             </label>
             <div className="sm:col-span-2">
               <Btn type="submit" disabled={saveProfileMutation.isPending}>
