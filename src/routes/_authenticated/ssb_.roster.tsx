@@ -308,6 +308,9 @@ function ParentLinkClaimsPanel() {
     mutationFn: async ({
       claimId,
       decision,
+      claimantUserId,
+      playerId,
+      playerName,
     }: {
       claimId: string;
       decision: "approved" | "rejected";

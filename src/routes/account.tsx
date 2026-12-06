@@ -60,10 +60,10 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
 function parsePreferences(value: unknown): NotificationPreferences {
   const saved = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   return {
-    whatsapp: typeof saved.whatsapp === "boolean" ? saved.whatsapp : DEFAULT_PREFERENCES.whatsapp,
-    email: typeof saved.email === "boolean" ? saved.email : DEFAULT_PREFERENCES.email,
-    reminder: typeof saved.reminder === "boolean" ? saved.reminder : DEFAULT_PREFERENCES.reminder,
-    weekly: typeof saved.weekly === "boolean" ? saved.weekly : DEFAULT_PREFERENCES.weekly,
+    whatsapp: typeof saved["whatsapp"] === "boolean" ? saved["whatsapp"] : DEFAULT_PREFERENCES.whatsapp,
+    email: typeof saved["email"] === "boolean" ? saved["email"] : DEFAULT_PREFERENCES.email,
+    reminder: typeof saved["reminder"] === "boolean" ? saved["reminder"] : DEFAULT_PREFERENCES.reminder,
+    weekly: typeof saved["weekly"] === "boolean" ? saved["weekly"] : DEFAULT_PREFERENCES.weekly,
   };
 }
 
@@ -96,6 +96,8 @@ function AccountPage() {
         linkResult,
         refereeResult,
         officialResult,
+        scoutResult,
+        coachKtaResult,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", user.id),
@@ -131,7 +133,7 @@ function AccountPage() {
           .maybeSingle(),
         supabase
           .from("coach_apssi_profiles")
-          .select("registration_status, dpc_verified_at, updated_at")
+          .select("registration_status, updated_at")
           .eq("coach_user_id", user.id)
           .order("updated_at", { ascending: false })
           .limit(1)

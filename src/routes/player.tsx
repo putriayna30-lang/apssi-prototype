@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { PageHeader, Panel, Pill, SectionTitle, Segmented } from "@/components/kit";
+import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import type { PlayerSuspensionStatus } from "@/lib/discipline";
 import { getSuspensionNotice } from "@/lib/lineup-suspension";

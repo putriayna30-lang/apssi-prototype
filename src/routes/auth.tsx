@@ -13,7 +13,7 @@ import {
 } from "@/lib/auth-redirect";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): AuthSearch => ({
     redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
     intent: ["parent", "player", "scout"].includes(String(search["intent"]))
       ? (search["intent"] as SignupIntent)
@@ -41,6 +41,13 @@ export const Route = createFileRoute("/auth")({
 
 const REDIRECT_KEY = "bolaid.after-auth";
 type AuthMode = "in" | "up" | "reset";
+type AuthSearch = {
+  redirect?: string | undefined;
+  intent?: SignupIntent | undefined;
+  mode?: AuthMode | undefined;
+  recovery?: boolean | undefined;
+};
+
 type SignupIntent = "parent" | "player" | "scout" | "coach" | "club_admin" | "referee" | "general";
 
 const signupIntents: { value: SignupIntent; label: string }[] = [
@@ -75,7 +82,7 @@ function AuthPage() {
   const navigate = useNavigate();
   const requestedTarget = isSafeAuthRedirect(search.redirect) ? search.redirect : undefined;
   const [mode, setMode] = useState<AuthMode>(search.recovery ? "reset" : (search.mode ?? "in"));
-  const [isRecovery, setIsRecovery] = useState(search.recovery);
+  const [isRecovery, setIsRecovery] = useState(search.recovery ?? false);
   const [fullName, setFullName] = useState("");
   const [signupIntent, setSignupIntent] = useState<SignupIntent>(search.intent ?? "general");
   const [email, setEmail] = useState("");

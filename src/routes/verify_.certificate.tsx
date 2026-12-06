@@ -7,7 +7,7 @@ import { verifyApssiCertificateByToken } from "@/lib/apssi-events";
 
 export const Route = createFileRoute("/verify_/certificate")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>) => ({ token: typeof search.token === "string" ? search.token : "" }),
+  validateSearch: (search: Record<string, unknown>) => ({ token: typeof search["token"] === "string" ? search["token"] : "" }),
   head: () => ({
     meta: [{ title: "Verifikasi Sertifikat APSSI · BolaID" }, { name: "description", content: "Validasi resmi sertifikat pelatih dan acara APSSI." }],
   }),

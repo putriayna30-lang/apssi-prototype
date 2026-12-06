@@ -54,9 +54,9 @@ export type CreateReplyInput = {
 };
 
 export type CommunityFilters = {
-  categoryId?: string;
-  sort?: "latest" | "popular";
-  search?: string;
+  categoryId?: string | undefined;
+  sort?: "latest" | "popular" | undefined;
+  search?: string | undefined;
 };
 
 export function getAuthorBadge(profile: {

@@ -34,7 +34,7 @@ export async function dispatchNotification({
   if (error) throw error;
   if (typeof data !== "string") throw new Error("Notifikasi tidak berhasil disimpan.");
 
-  const webhookUrl = import.meta.env.VITE_NOTIFICATION_WEBHOOK_URL as string | undefined;
+  const webhookUrl = import.meta.env["VITE_NOTIFICATION_WEBHOOK_URL"] as string | undefined;
   if (webhookUrl) {
     void fetch(webhookUrl, {
       method: "POST",

@@ -147,7 +147,6 @@ function RealFinancePage() {
         p_amount: Number(invoice.amount),
         p_payment_method: "transfer",
         p_payment_date: new Date().toISOString(),
-        p_proof_url: null,
         p_notes: "Ditetapkan lunas oleh staf SSB",
       });
       if (error) throw error;

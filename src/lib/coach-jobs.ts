@@ -36,11 +36,11 @@ export type JobApplication = {
 };
 
 export type JobFilter = {
-  query?: string;
-  employmentType?: JobPosting["employment_type"];
-  ageGroup?: string;
-  chapterId?: string;
-  minLicense?: string;
+  query?: string | undefined;
+  employmentType?: JobPosting["employment_type"] | undefined;
+  ageGroup?: string | undefined;
+  chapterId?: string | undefined;
+  minLicense?: string | undefined;
 };
 
 const licenseRank: Record<string, number> = {
@@ -199,7 +199,7 @@ export async function createClubJobPosting(clubId: string, values: Omit<JobPosti
   const { data, error } = await disciplineSupabase
     .from("coach_job_postings")
     .insert({
-      ...values,
+      ...(({ preferred_chapter_name: _omit, ...rest }) => rest)(values),
       club_id: clubId,
       created_by: userData.user.id,
     })
@@ -314,7 +314,7 @@ export async function applyCoachJob(jobId: string, coverLetter: string, portfoli
   const { data, error } = await disciplineSupabase.rpc("apply_coach_job", {
     _job_id: jobId,
     _cover_letter: coverLetter,
-    _portfolio_summary: portfolioSummary?.trim() || null,
+    ...(portfolioSummary?.trim() ? { _portfolio_summary: portfolioSummary.trim() } : {}),
   });
   if (error) throw error;
   return data as unknown as { success: boolean; application_id: string };

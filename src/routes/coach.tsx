@@ -342,7 +342,7 @@ function CoachPage() {
                             <p className="text-xs font-semibold">{session.session_plan.title}</p>
                             <p className="mt-1 text-xs text-muted-foreground">{session.session_plan.training_objective} · {session.session_plan.total_duration_minutes} menit</p>
                             <div className="mt-2 flex flex-wrap gap-2">
-                              {session.session_plan.phases?.slice(0, 4).map((phase: { type: string; title: string; duration_minutes: number }) => (
+                              {(session.session_plan.phases as Array<{ type: string; title: string; duration_minutes: number }> | null | undefined)?.slice(0, 4).map((phase: { type: string; title: string; duration_minutes: number }) => (
                                 <Pill key={phase.type} tone="pitch">{phase.duration_minutes}' · {phase.title}</Pill>
                               ))}
                             </div>

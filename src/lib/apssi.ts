@@ -603,11 +603,11 @@ export async function submitCoachKtaApplication(input: CoachKtaApplicationInput)
     _photo_url: input.photoUrl,
     _id_card_url: input.idCardUrl,
     _phone_contact: input.phoneContact,
-    _license_doc_url: input.licenseDocUrl ?? null,
-    _license_level: input.licenseLevel ?? null,
-    _license_number: input.licenseNumber ?? null,
-    _issued_year: input.issuedYear ?? null,
-    _expiry_date: input.expiryDate ?? null,
+    ...(input.licenseDocUrl != null ? { _license_doc_url: input.licenseDocUrl } : {}),
+    ...(input.licenseLevel != null ? { _license_level: input.licenseLevel } : {}),
+    ...(input.licenseNumber != null ? { _license_number: input.licenseNumber } : {}),
+    ...(input.issuedYear != null ? { _issued_year: input.issuedYear } : {}),
+    ...(input.expiryDate != null ? { _expiry_date: input.expiryDate } : {}),
   });
   if (error) throw error;
   return data as unknown as { success: boolean; profile_id: string };
@@ -621,12 +621,14 @@ export async function reviewCoachKtaApplication(
   reason?: string,
   notes?: string,
 ) {
-  const { data, error } = await supabase.rpc("review_coach_kta_application", {
+  // The RPC accepts SQL NULL for missing reason/notes; generated types only allow omission.
+  const args = {
     _profile_id: profileId,
     _action: action,
     _rejection_reason: reason ?? null,
     _notes: notes ?? null,
-  });
+  } as unknown as { _profile_id: string; _action: string };
+  const { data, error } = await supabase.rpc("review_coach_kta_application", args);
   if (error) throw error;
   return data as unknown as Record<string, unknown>;
 }

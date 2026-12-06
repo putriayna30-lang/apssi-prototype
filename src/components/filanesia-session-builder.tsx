@@ -141,7 +141,7 @@ export function FilanesiaSessionBuilder({ clubId }: { clubId?: string }) {
         <Panel>
           <SectionTitle eyebrow="4 fase baku" title="Editor Fase Latihan" />
           <div className="mt-4 flex flex-wrap gap-2">
-            {phases.map((phase) => <Btn key={phase.type} size="sm" variant={activePhase === phase.type ? "default" : "outline"} onClick={() => setActivePhase(phase.type)}>{phaseLabels[phase.type]} · {phase.duration_minutes}'</Btn>)}
+            {phases.map((phase) => <Btn key={phase.type} size="sm" variant={activePhase === phase.type ? "primary" : "outline"} onClick={() => setActivePhase(phase.type)}>{phaseLabels[phase.type]} · {phase.duration_minutes}'</Btn>)}
           </div>
           <div className="mt-4 grid gap-3">
             <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
