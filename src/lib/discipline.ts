@@ -179,16 +179,54 @@ export async function issueSanction(input: SanctionInput) {
     ...(input.endDate == null ? {} : { p_end_date: input.endDate }),
   });
   if (error) throw error;
+  if (input.issuerOrg === "association_komdis") {
+    const { error: auditError } = await supabase.rpc("log_association_activity", {
+      p_action_type: "sanction_issued",
+      p_target_type: input.targetType,
+      p_target_id: input.targetId,
+      p_target_name: input.targetName,
+      p_notes: input.reason,
+      p_metadata: {
+        sanction_type: input.sanctionType,
+        violation_category: input.violationCategory,
+        sk_decision_number: input.skDecisionNumber,
+        end_date: input.endDate ?? null,
+      },
+    });
+    if (auditError) throw auditError;
+  }
   return data;
 }
 
 export async function revokeSanction(sanctionId: string, reason: string) {
   if (!reason.trim()) throw new Error("Alasan pencabutan sanksi wajib diisi.");
+  let sanctionRow: { target_type?: string; target_id?: string; target_name?: string } | null = null;
+  if (typeof (supabase as any).from === "function") {
+    try {
+      const { data } = await (supabase as any)
+        .from("disciplinary_sanctions")
+        .select("target_type, target_id, target_name")
+        .eq("id", sanctionId)
+        .maybeSingle();
+      sanctionRow = data ?? null;
+    } catch {
+      sanctionRow = null;
+    }
+  }
   const { error } = await supabase.rpc("revoke_disciplinary_sanction", {
     p_sanction_id: sanctionId,
     p_revoke_reason: reason.trim(),
   });
   if (error) throw error;
+  const { error: auditError } = await supabase.rpc("log_association_activity", {
+    p_action_type: "sanction_revoked",
+    p_target_type: parseSanctionTarget(sanctionRow?.target_type ?? "club"),
+    p_target_id: sanctionRow?.target_id ?? sanctionId,
+    p_target_name: sanctionRow?.target_name ?? `Sanksi ${sanctionId}`,
+    p_notes: reason.trim(),
+    p_metadata: {},
+  });
+  if (auditError) throw auditError;
 }
 
 export type MatchCardEvent = {

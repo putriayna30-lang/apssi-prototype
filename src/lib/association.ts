@@ -25,6 +25,21 @@ export type DelegatedMatch = {
   status: string;
 };
 
+export const ASSOCIATION_AUDIT_QUERY_KEY = ["association-audit-logs"] as const;
+
+export type AssociationAuditLog = {
+  id: string;
+  actor_user_id: string;
+  actor_name?: string | null;
+  action_type: string;
+  target_type: string;
+  target_id: string;
+  target_name: string;
+  notes: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
 export type EligibleReferee = {
   referee_user_id: string;
   referee_name: string;
@@ -156,7 +171,51 @@ export async function fetchRefereeLicenseQueue() {
   return data;
 }
 
-async function reviewClub(clubId: string, status: "verified" | "rejected", reason?: string) {
+export async function logAssociationActivity(input: {
+  action_type: string;
+  target_type: string;
+  target_id: string;
+  target_name: string;
+  notes?: string;
+  metadata?: Record<string, unknown>;
+}) {
+  const { data, error } = await supabase.rpc("log_association_activity", {
+    p_action_type: input.action_type,
+    p_target_type: input.target_type,
+    p_target_id: input.target_id,
+    p_target_name: input.target_name,
+    p_notes: input.notes ?? null,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export function filterAssociationAuditLogs(
+  logs: AssociationAuditLog[],
+  filter: "all" | "club" | "license" | "sanction" | "referee",
+): AssociationAuditLog[] {
+  if (filter === "all") return logs;
+  if (filter === "club") return logs.filter((log) => log.target_type === "club" || log.action_type.includes("club"));
+  if (filter === "license") return logs.filter((log) => log.action_type.includes("license") || log.target_type === "coach" || log.target_type === "referee");
+  if (filter === "sanction") return logs.filter((log) => log.action_type.includes("sanction"));
+  return logs.filter((log) => log.action_type.includes("referee") || log.target_type === "match");
+}
+
+export async function fetchAssociationAuditLogs(limit = 50): Promise<AssociationAuditLog[]> {
+  const { data, error } = await (supabase as any)
+    .from("association_audit_logs")
+    .select("*, profiles:actor_user_id(display_name)")
+    .order("created_at", { ascending: false })
+    .limit(Math.max(1, Math.min(limit, 500)));
+  if (error) throw error;
+  return (data ?? []).map((row: any) => ({
+    ...row,
+    actor_name: row.profiles?.display_name ?? null,
+  })) as AssociationAuditLog[];
+}
+
+async function reviewClub(clubId: string, status: "verified" | "rejected", reason?: string, targetName?: string) {
   await requireAssociationAdmin();
   if (status === "rejected") assertRejectionReason(reason ?? "");
   const { error } = await supabase.rpc("review_club_verification", {
@@ -165,9 +224,21 @@ async function reviewClub(clubId: string, status: "verified" | "rejected", reaso
     ...(reason === undefined ? {} : { p_reason: reason }),
   });
   if (error) throw error;
+  let name = targetName ?? clubId;
+  if (!targetName) {
+    const { data } = await supabase.from("clubs").select("name").eq("id", clubId).maybeSingle();
+    name = data?.name ?? clubId;
+  }
+  await logAssociationActivity({
+    action_type: status === "verified" ? "verify_club" : "reject_club",
+    target_type: "club",
+    target_id: clubId,
+    target_name: name,
+    notes: reason ?? null,
+  });
 }
 
-async function reviewCoachLicense(licenseId: string, status: "verified" | "rejected", reason?: string) {
+async function reviewCoachLicense(licenseId: string, status: "verified" | "rejected", reason?: string, targetName?: string) {
   await requireAssociationAdmin();
   if (status === "rejected") assertRejectionReason(reason ?? "");
   const { error } = await supabase.rpc("review_coach_license", {
@@ -176,6 +247,18 @@ async function reviewCoachLicense(licenseId: string, status: "verified" | "rejec
     ...(reason === undefined ? {} : { p_reason: reason }),
   });
   if (error) throw error;
+  let name = targetName ?? licenseId;
+  if (!targetName) {
+    const { data } = await supabase.from("coach_licenses").select("coach_name").eq("id", licenseId).maybeSingle();
+    name = data?.coach_name ?? licenseId;
+  }
+  await logAssociationActivity({
+    action_type: status === "verified" ? "verify_license" : "reject_license",
+    target_type: "coach",
+    target_id: licenseId,
+    target_name: name,
+    notes: reason ?? null,
+  });
 }
 
 export const approveClubVerification = (clubId: string) => reviewClub(clubId, "verified");
@@ -220,6 +303,14 @@ async function reviewRefereeLicense(
     ...(reason === undefined ? {} : { p_reason: reason.trim() }),
   });
   if (error) throw error;
+  const { data } = await supabase.from("referee_licenses").select("referee_name").eq("id", licenseId).maybeSingle();
+  await logAssociationActivity({
+    action_type: status === "verified" ? "verify_license" : "reject_license",
+    target_type: "referee",
+    target_id: licenseId,
+    target_name: data?.referee_name ?? licenseId,
+    notes: reason ?? null,
+  });
 }
 
 export const approveTournamentSanction = (
@@ -260,6 +351,16 @@ export async function fetchDelegatedMatches(tournamentId?: string): Promise<Dele
   return (data ?? []) as DelegatedMatch[];
 }
 
+export async function fetchGrassrootsTalentSummary() {
+  const { data, error } = await (supabase as any).rpc("fetch_grassroots_talent_summary");
+  if (error) throw error;
+  return data as {
+    age_distribution: Array<{ category: string; total_players: number }>;
+    active_competition_players: number;
+    top_talents: Array<{ player_name: string; category: string; club_name: string; caps: number; minutes_played: number; average_rating: number }>;
+  };
+}
+
 export async function fetchEligibleReferees(): Promise<EligibleReferee[]> {
   const { data, error } = await (supabase as any).rpc("get_eligible_referees_for_assignment");
   if (error) throw error;
@@ -272,4 +373,11 @@ export async function assignMatchReferee(matchId: string, refereeUserId: string)
     p_referee_user_id: refereeUserId,
   });
   if (error) throw error;
+  await logAssociationActivity({
+    action_type: "referee_assigned",
+    target_type: "match",
+    target_id: matchId,
+    target_name: `Wasit ${refereeUserId}`,
+    metadata: { referee_user_id: refereeUserId },
+  });
 }

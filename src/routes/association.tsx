@@ -13,9 +13,21 @@ import {
   fetchDelegatedMatches,
   fetchEligibleReferees,
   assignMatchReferee,
+  fetchAssociationAuditLogs,
+  filterAssociationAuditLogs,
+  fetchGrassrootsTalentSummary,
+  ASSOCIATION_AUDIT_QUERY_KEY,
   type DelegatedMatch,
 } from "@/lib/association";
 import { cn } from "@/lib/utils";
+import { fetchAssociationSanctions } from "@/lib/discipline";
+import {
+  downloadCsvReport,
+  exportActiveSanctionsCsv,
+  exportClubsDirectoryCsv,
+  exportRefereesDirectoryCsv,
+  exportTournamentsMonitoringCsv,
+} from "@/lib/export-reports";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -49,6 +61,7 @@ function AssociationPage() {
   const [tournamentFilter, setTournamentFilter] = useState("");
   const [selectedMatch, setSelectedMatch] = useState<DelegatedMatch | null>(null);
   const [selectedRefereeId, setSelectedRefereeId] = useState("");
+  const [auditFilter, setAuditFilter] = useState<"all" | "club" | "license" | "sanction" | "referee">("all");
   const operationsQ = useQuery({
     queryKey: ["association-operations-summary"],
     retry: false,
@@ -81,6 +94,21 @@ function AssociationPage() {
     retry: false,
     queryFn: () => fetchDelegatedMatches(tournamentFilter || undefined),
   });
+  const auditQ = useQuery({
+    queryKey: ["association-audit-logs"],
+    retry: false,
+    queryFn: () => fetchAssociationAuditLogs(50),
+  });
+  const talentQ = useQuery({
+    queryKey: ["association-grassroots-talents"],
+    retry: false,
+    queryFn: fetchGrassrootsTalentSummary,
+  });
+  const sanctionsQ = useQuery({
+    queryKey: ["association-active-sanctions-report"],
+    retry: false,
+    queryFn: fetchAssociationSanctions,
+  });
   const eligibleRefereesQ = useQuery({
     queryKey: ["association-eligible-referees"],
     retry: false,
@@ -94,6 +122,7 @@ function AssociationPage() {
       setSelectedMatch(null);
       setSelectedRefereeId("");
       void queryClient.invalidateQueries({ queryKey: ["association-delegated-matches"] });
+      void queryClient.invalidateQueries({ queryKey: ASSOCIATION_AUDIT_QUERY_KEY });
     },
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Penugasan wasit gagal disimpan."),
@@ -165,6 +194,89 @@ function AssociationPage() {
             </div>
           )}
         </Panel>
+      </section>
+
+      <section className="mt-6" aria-label="Pusat laporan ekosistem">
+        <SectionTitle eyebrow="Akuntabilitas regulasi" title="Unduh Laporan Resmi (.CSV)" />
+        <Panel className="mt-3 flex flex-wrap gap-2">
+          <Btn size="sm" variant="outline" onClick={() => downloadCsvReport("direktori-ssb-terakreditasi.csv", exportClubsDirectoryCsv(clubs))}>Rekap Direktori SSB Terakreditasi</Btn>
+          <Btn size="sm" variant="outline" onClick={() => downloadCsvReport("perangkat-wasit-aktif.csv", exportRefereesDirectoryCsv(eligibleRefereesQ.data ?? []))}>Rekap Perangkat Wasit Aktif & Lisensi</Btn>
+          <Btn size="sm" variant="outline" onClick={() => downloadCsvReport("izin-rekomendasi-turnamen.csv", exportTournamentsMonitoringCsv(activeTournaments))}>Rekap Izin Turnamen</Btn>
+          <Btn size="sm" variant="outline" onClick={() => downloadCsvReport("sanksi-komdis-aktif.csv", exportActiveSanctionsCsv((sanctionsQ.data ?? []).filter((sanction) => sanction.issuer_org === "association_komdis")))}>Rekap Sanksi Komdis Aktif</Btn>
+        </Panel>
+      </section>
+
+      <section className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_.9fr]" aria-label="Audit dan talenta grassroots">
+        <div>
+          <SectionTitle eyebrow="Riwayat keputusan" title="Audit Trail & Catatan Regulasi" />
+          <Panel className="mt-3">
+            <div className="mb-3 flex flex-wrap gap-2">
+              {([
+                ["all", "Semua"], ["club", "Verifikasi SSB"], ["license", "Lisensi Pelatih/Wasit"],
+                ["sanction", "Sanksi Komdis"], ["referee", "Penugasan Wasit"],
+              ] as const).map(([value, label]) => (
+                <button key={value} type="button" onClick={() => setAuditFilter(value)} className={cn("rounded-md border px-3 py-1.5 text-xs", auditFilter === value && "border-primary bg-primary/5 text-primary")}>{label}</button>
+              ))}
+            </div>
+            {auditQ.isLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Memuat audit trail…</p>
+            ) : auditQ.isError ? (
+              <p className="py-6 text-sm text-destructive">Audit trail gagal dimuat.</p>
+            ) : filterAssociationAuditLogs(auditQ.data ?? [], auditFilter).length === 0 ? (
+              <p className="py-6 text-sm text-muted-foreground">Belum ada catatan keputusan regulasi.</p>
+            ) : (
+              <div className="divide-y">
+                {filterAssociationAuditLogs(auditQ.data ?? [], auditFilter).map((log) => (
+                  <article key={log.id} className="py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString("id-ID")}</span>
+                      <span className="rounded-sm border px-2 py-0.5 text-xs font-semibold">{log.action_type.replaceAll("_", " ")}</span>
+                    </div>
+                    <p className="mt-1 text-sm"><span className="font-semibold">{log.actor_name || log.actor_user_id}</span> · {log.target_name}</p>
+                    {log.notes && <p className="mt-1 text-xs text-muted-foreground">{log.notes}</p>}
+                  </article>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
+
+        <div>
+          <SectionTitle eyebrow="Pemantauan usia dini" title="Talenta Grassroots" />
+          <Panel className="mt-3">
+            {talentQ.isLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Memuat ringkasan talenta…</p>
+            ) : talentQ.isError ? (
+              <p className="py-6 text-sm text-destructive">Ringkasan talenta gagal dimuat.</p>
+            ) : talentQ.data ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {["U-10", "U-12", "U-14", "U-16"].map((category) => {
+                    const count = talentQ.data.age_distribution.find((item) => item.category === category)?.total_players ?? 0;
+                    return <div key={category} className="rounded-md border p-3"><p className="text-xs text-muted-foreground">{category}</p><p className="mt-1 text-xl font-semibold">{count}</p></div>;
+                  })}
+                </div>
+                <div className="mt-3 border-t pt-3">
+                  <p className="text-xs text-muted-foreground">Pemain aktif kompetisi resmi</p>
+                  <p className="text-2xl font-semibold">{talentQ.data.active_competition_players}</p>
+                </div>
+                <div className="mt-3 border-t pt-3">
+                  <p className="mb-2 text-xs font-semibold text-muted-foreground">Top talenta</p>
+                  {talentQ.data.top_talents.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada data laga resmi.</p> : (
+                    <div className="divide-y">
+                      {talentQ.data.top_talents.slice(0, 5).map((talent) => (
+                        <div key={`${talent.player_name}-${talent.club_name}`} className="flex items-center justify-between gap-3 py-2 text-sm">
+                          <div><p className="font-semibold">{talent.player_name}</p><p className="text-xs text-muted-foreground">{talent.club_name} · {talent.category}</p></div>
+                          <span className="shrink-0 text-right text-xs"><b>{talent.caps}</b> caps · <b>{talent.average_rating}</b>/10</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : null}
+          </Panel>
+        </div>
       </section>
 
       <section className="mt-6" aria-label="Penugasan perangkat pertandingan">

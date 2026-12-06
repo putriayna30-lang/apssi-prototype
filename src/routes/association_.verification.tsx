@@ -16,6 +16,7 @@ import {
   rejectCoachLicense,
   rejectRefereeLicense,
   rejectTournamentSanction,
+  ASSOCIATION_AUDIT_QUERY_KEY,
 } from "@/lib/association";
 import { supabase } from "@/integrations/supabase/client";
 import { getClubDocumentSignedUrl } from "@/lib/ssb-registration";
@@ -98,6 +99,7 @@ function VerificationPage() {
     void queryClient.invalidateQueries({ queryKey: ["association-verification-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["association-tournament-sanction-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["association-referee-license-queue"] });
+    void queryClient.invalidateQueries({ queryKey: ASSOCIATION_AUDIT_QUERY_KEY });
   };
   const [kind, setKind] = useState<"all" | "club" | "license" | "tournament" | "referee" | "discipline">("all");
   const [clubStatus, setClubStatus] = useState<"pending" | "verified" | "rejected">("pending");
