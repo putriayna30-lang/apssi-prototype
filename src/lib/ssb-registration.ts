@@ -21,6 +21,29 @@ export type ResubmitDocsInput = {
   notes?: string | null;
 };
 
+export type VerifiedClubMatch = {
+  club_code: string;
+  name: string;
+  city: string;
+};
+
+export type ClubJoinRequestRow = {
+  id: string;
+  requester_user_id: string;
+  requester_email: string;
+  requested_role: "admin" | "staff" | "coach";
+  created_at: string;
+};
+
+type ClubJoinRpcClient = {
+  rpc: (
+    functionName: string,
+    args: Record<string, unknown>,
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+
+const clubJoinRpc = supabase as unknown as ClubJoinRpcClient;
+
 export function assertRegisterClubPayload(payload: RegisterClubInput) {
   if (!payload.name.trim()) throw new Error("Nama SSB wajib diisi.");
   if (!payload.city.trim()) throw new Error("Kota/Kabupaten wajib diisi.");
@@ -73,6 +96,59 @@ export async function resubmitClubDocs(payload: ResubmitDocsInput) {
     _registration_number: payload.registration_number.trim(),
     _document_url: payload.document_url.trim(),
     _notes: payload.notes?.trim() || null,
+  });
+  if (error) throw error;
+}
+
+export async function searchVerifiedClub(clubCode: string): Promise<VerifiedClubMatch | null> {
+  const { data, error } = await clubJoinRpc.rpc("search_verified_clubs", {
+    p_club_code: clubCode.trim().toUpperCase(),
+  });
+  if (error) throw error;
+  const match = Array.isArray(data) ? data[0] : null;
+  return match && typeof match === "object" ? (match as VerifiedClubMatch) : null;
+}
+
+export async function requestClubMembership(clubCode: string) {
+  const { data, error } = await clubJoinRpc.rpc("request_club_membership", {
+    p_club_code: clubCode.trim().toUpperCase(),
+    p_requested_role: "admin",
+  });
+  if (error) throw error;
+  return data as { status: "pending" | "already_member"; request_id?: string };
+}
+
+export async function acceptClubInvitation(token: string) {
+  const { data, error } = await clubJoinRpc.rpc("accept_club_invitation", {
+    p_token: token.trim(),
+  });
+  if (error) throw error;
+  return data as { club_id: string; club_name: string; role: string; status: "accepted" };
+}
+
+export async function createClubInvitation(
+  clubId: string,
+  invitedEmail: string,
+  invitedRole: "admin" | "staff" | "coach",
+) {
+  const { data, error } = await clubJoinRpc.rpc("create_club_invitation", {
+    p_club_id: clubId,
+    p_invited_email: invitedEmail.trim(),
+    p_invited_role: invitedRole,
+  });
+  if (error) throw error;
+  return data as { token: string; expires_at: string };
+}
+
+export async function reviewClubMembershipRequest(
+  requestId: string,
+  decision: "approved" | "rejected",
+  note?: string,
+) {
+  const { error } = await clubJoinRpc.rpc("review_club_membership_request", {
+    p_request_id: requestId,
+    p_decision: decision,
+    p_note: note?.trim() || null,
   });
   if (error) throw error;
 }

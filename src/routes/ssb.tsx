@@ -1,7 +1,7 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { CalendarDays, CheckCircle2, MapPin, Search, ShieldAlert, Upload } from "lucide-react";
+import { CalendarDays, CheckCircle2, Link2, MapPin, Search, ShieldAlert, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Segmented, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,9 +16,16 @@ import {
 } from "@/components/ui/dialog";
 import { fetchClubCoaches } from "@/lib/coach-harmony";
 import {
+  acceptClubInvitation,
+  createClubInvitation,
+  requestClubMembership,
   registerClub,
   resubmitClubDocs,
+  reviewClubMembershipRequest,
+  searchVerifiedClub,
   uploadClubDocument,
+  type ClubJoinRequestRow,
+  type VerifiedClubMatch,
 } from "@/lib/ssb-registration";
 
 const db = supabase;
@@ -56,9 +63,9 @@ function SsbPage() {
   const membershipsQ = useQuery({
     queryKey: ["club-memberships", user.id],
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await (db as any)
         .from("club_members")
-        .select("club_id, role, created_at, clubs(id, name, city, legal_status, verified, rejection_reason, registration_number, document_url, contact_name, contact_phone, address, founded_year, legal_entity_type, logo_url)")
+        .select("club_id, role, created_at, clubs(id, name, city, club_code, legal_status, verified, rejection_reason, registration_number, document_url, contact_name, contact_phone, address, founded_year, legal_entity_type, logo_url)")
         .eq("user_id", user.id)
         .order("created_at");
       if (error) throw error;
@@ -109,6 +116,11 @@ export function SsbOnboarding({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [uploading, setUploading] = useState(false);
+  const [joinMethod, setJoinMethod] = useState<"invite" | "idclub">("invite");
+  const [invitationCode, setInvitationCode] = useState("");
+  const [clubCode, setClubCode] = useState("");
+  const [verifiedClub, setVerifiedClub] = useState<VerifiedClubMatch | null>(null);
+  const [joinRequestPending, setJoinRequestPending] = useState(false);
   const [form, setForm] = useState({
     name: "",
     city: "",
@@ -119,6 +131,37 @@ export function SsbOnboarding({ userId }: { userId: string }) {
     contact_phone: "",
     registration_number: "",
     document_url: "",
+  });
+
+  const acceptInvitation = useMutation({
+    mutationFn: () => acceptClubInvitation(invitationCode),
+    onSuccess: async (result) => {
+      toast.success(`Undangan ${result.club_name} berhasil diterima.`);
+      await queryClient.invalidateQueries({ queryKey: ["club-memberships", userId] });
+      await queryClient.invalidateQueries({ queryKey: ["account-profile"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Undangan tidak dapat diterima."),
+  });
+  const findVerifiedClub = useMutation({
+    mutationFn: () => searchVerifiedClub(clubCode),
+    onSuccess: (result) => {
+      setVerifiedClub(result);
+      setJoinRequestPending(false);
+      if (!result) toast.error("IDClub tidak ditemukan atau SSB belum terverifikasi.");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Pencarian IDClub gagal."),
+  });
+  const requestMembership = useMutation({
+    mutationFn: () => requestClubMembership(clubCode),
+    onSuccess: (result) => {
+      if (result.status === "already_member") {
+        toast.info("Akun Anda sudah terhubung dengan SSB ini.");
+      } else {
+        setJoinRequestPending(true);
+        toast.success("Permintaan bergabung dikirim untuk ditinjau admin SSB.");
+      }
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Permintaan bergabung gagal."),
   });
 
   const register = useMutation({
@@ -169,18 +212,109 @@ export function SsbOnboarding({ userId }: { userId: string }) {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader eyebrow="Onboarding SSB" title="Bangun Ekosistem SSB BolaID" />
-      <Panel className="mt-4 border-primary/20 bg-primary/[0.03]">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex gap-3">
-            <ShieldAlert className="h-7 w-7 shrink-0 text-primary" />
-            <div>
-              <p className="font-semibold">Selamat datang di Dashboard SSB BolaID</p>
-              <p className="mt-1 text-sm text-muted-foreground">Daftarkan klub, unggah legalitas, dan ikuti proses verifikasi resmi APSSI.</p>
+      <div className="mt-4 grid gap-3 lg:grid-cols-[1.2fr_0.8fr]">
+        <Panel>
+          <SectionTitle eyebrow="SSB sudah terdaftar" title="Gabung ke SSB" />
+          <Segmented
+            value={joinMethod}
+            onChange={(value) => setJoinMethod(value as "invite" | "idclub")}
+            options={[
+              { value: "invite", label: "Undangan" },
+              { value: "idclub", label: "Cari IDClub" },
+            ]}
+          />
+          {joinMethod === "invite" ? (
+            <form
+              className="mt-4 grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                acceptInvitation.mutate();
+              }}
+            >
+              <p className="text-sm text-muted-foreground">
+                Masukkan kode undangan dari admin SSB terverifikasi. Undangan hanya berlaku untuk email akun yang dituju.
+              </p>
+              <label className="grid gap-1 text-sm font-semibold">
+                Kode undangan
+                <input
+                  required
+                  autoComplete="off"
+                  value={invitationCode}
+                  onChange={(event) => setInvitationCode(event.target.value.trim())}
+                  className="h-10 rounded-md border bg-background px-3 font-mono text-sm"
+                  placeholder="Tempel kode undangan"
+                />
+              </label>
+              <Btn type="submit" disabled={activationQ.data !== true || acceptInvitation.isPending}>
+                <Link2 className="h-4 w-4" />
+                {acceptInvitation.isPending ? "Memeriksa undangan…" : "Terima Undangan"}
+              </Btn>
+            </form>
+          ) : (
+            <div className="mt-4 grid gap-3">
+              <p className="text-sm text-muted-foreground">
+                Cari dengan IDClub. Hasil hanya menampilkan SSB yang sudah diverifikasi asosiasi; admin SSB tetap menyetujui permintaan sinkronisasi.
+              </p>
+              <form
+                className="grid gap-2 sm:grid-cols-[1fr_auto]"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setVerifiedClub(null);
+                  setJoinRequestPending(false);
+                  findVerifiedClub.mutate();
+                }}
+              >
+                <label className="grid gap-1 text-sm font-semibold">
+                  IDClub
+                  <input
+                    required
+                    autoComplete="off"
+                    value={clubCode}
+                    onChange={(event) => setClubCode(event.target.value.toUpperCase())}
+                    className="h-10 rounded-md border bg-background px-3 font-mono text-sm"
+                    placeholder="IDCLUB-XXXXXXXXXXXX"
+                  />
+                </label>
+                <Btn type="submit" className="self-end" variant="outline" disabled={findVerifiedClub.isPending}>
+                  <Search className="h-4 w-4" />
+                  {findVerifiedClub.isPending ? "Mencari…" : "Cari"}
+                </Btn>
+              </form>
+              {verifiedClub && (
+                <div className="rounded-md border p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-semibold">{verifiedClub.name}</p>
+                      <p className="text-sm text-muted-foreground">{verifiedClub.city}</p>
+                      <p className="mt-1 font-mono text-xs">{verifiedClub.club_code}</p>
+                    </div>
+                    {joinRequestPending ? (
+                      <Pill tone="warning">Menunggu persetujuan admin</Pill>
+                    ) : (
+                      <Btn
+                        size="sm"
+                        disabled={activationQ.data !== true || requestMembership.isPending}
+                        onClick={() => requestMembership.mutate()}
+                      >
+                        {requestMembership.isPending ? "Mengirim…" : "Minta Bergabung"}
+                      </Btn>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-          <Btn onClick={() => { setStep(1); setOpen(true); }}>Daftarkan SSB Baru</Btn>
-        </div>
-      </Panel>
+          )}
+        </Panel>
+        <Panel className="flex flex-col items-start">
+          <SectionTitle eyebrow="SSB belum terdaftar" title="Daftarkan SSB baru" />
+          <p className="flex-1 text-sm text-muted-foreground">
+            Kirim data dan legalitas klub. SSB baru akan berstatus menunggu verifikasi asosiasi.
+          </p>
+          <Btn className="mt-4" disabled={activationQ.data !== true} onClick={() => { setStep(1); setOpen(true); }}>
+            Daftarkan SSB Baru
+          </Btn>
+        </Panel>
+      </div>
       <Panel className="mt-3">
         <SectionTitle eyebrow="Identitas BolaID" title="Klub tujuan" />
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
@@ -284,6 +418,7 @@ type ClubMembership = {
     id: string;
     name: string;
     city: string;
+    club_code?: string;
     legal_status?: string;
     verified?: boolean;
     rejection_reason?: string | null;
@@ -300,10 +435,55 @@ function ClubDashboard({ memberships, userId }: { memberships: ClubMembership[];
   const clubId = membership?.club_id ?? "";
   const club = membership?.clubs;
   const queryClient = useQueryClient();
+  const [invitedEmail, setInvitedEmail] = useState("");
+  const [invitedRole, setInvitedRole] = useState<"admin" | "staff" | "coach">("admin");
+  const [invitationToken, setInvitationToken] = useState("");
+  const [joinReviewNote, setJoinReviewNote] = useState("");
   const [resubmitOpen, setResubmitOpen] = useState(false);
   const [registrationNumber, setRegistrationNumber] = useState(club?.registration_number ?? "");
   const [resubmitDocumentUrl, setResubmitDocumentUrl] = useState("");
   const [resubmitUploading, setResubmitUploading] = useState(false);
+  const canManageMembership =
+    membership?.role === "admin" && club?.legal_status === "verified" && club.verified === true;
+  const joinRequestsQ = useQuery({
+    queryKey: ["club-join-requests", clubId],
+    enabled: canManageMembership,
+    queryFn: async () => {
+      const { data, error } = await (db as any)
+        .from("club_join_requests")
+        .select("id, requester_user_id, requester_email, requested_role, created_at")
+        .eq("club_id", clubId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as ClubJoinRequestRow[];
+    },
+  });
+
+  const createInvitationM = useMutation({
+    mutationFn: () => createClubInvitation(clubId, invitedEmail, invitedRole),
+    onSuccess: async (result) => {
+      setInvitationToken(result.token);
+      setInvitedEmail("");
+      await queryClient.invalidateQueries({ queryKey: ["club-invitations", clubId] });
+      toast.success("Kode undangan dibuat", {
+        description: `Berlaku sampai ${new Date(result.expires_at).toLocaleDateString("id-ID")}. Salin dan kirim ke email yang diundang.`,
+      });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Undangan gagal dibuat."),
+  });
+
+  const reviewJoinRequestM = useMutation({
+    mutationFn: ({ requestId, decision }: { requestId: string; decision: "approved" | "rejected" }) =>
+      reviewClubMembershipRequest(requestId, decision, joinReviewNote),
+    onSuccess: async (_result, variables) => {
+      setJoinReviewNote("");
+      toast.success(variables.decision === "approved" ? "Permintaan disetujui." : "Permintaan ditolak.");
+      await queryClient.invalidateQueries({ queryKey: ["club-join-requests", clubId] });
+      await queryClient.invalidateQueries({ queryKey: ["club-memberships"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Review permintaan gagal."),
+  });
 
   const resubmit = useMutation({
     mutationFn: () => resubmitClubDocs({
@@ -408,8 +588,12 @@ function ClubDashboard({ memberships, userId }: { memberships: ClubMembership[];
       <Panel className="mb-4">
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div>
-            <dt className="text-xs text-muted-foreground">Club ID</dt>
-            <dd className="mt-1 break-all font-mono font-semibold">{clubId}</dd>
+            <dt className="text-xs text-muted-foreground">IDClub</dt>
+            <dd className="mt-1 font-mono font-semibold">
+              {club?.legal_status === "verified" && club.verified
+                ? club.club_code ?? "Belum tersedia"
+                : "Dapat dicari setelah verifikasi"}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Status verifikasi</dt>
@@ -439,6 +623,121 @@ function ClubDashboard({ memberships, userId }: { memberships: ClubMembership[];
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
           <CheckCircle2 className="h-4 w-4" /> Terverifikasi resmi asosiasi
         </div>
+      )}
+
+      {canManageMembership && (
+        <Panel className="mb-4">
+          <SectionTitle eyebrow="Akses SSB" title="Undangan & permintaan bergabung" />
+          <form
+            className="grid gap-3 sm:grid-cols-[1fr_170px_auto] sm:items-end"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setInvitationToken("");
+              createInvitationM.mutate();
+            }}
+          >
+            <label className="grid gap-1 text-sm font-semibold">
+              Email pengurus yang diundang
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={invitedEmail}
+                onChange={(event) => setInvitedEmail(event.target.value)}
+                className="h-10 rounded-md border bg-background px-3 text-sm font-normal"
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              Peran setelah menerima
+              <select
+                value={invitedRole}
+                onChange={(event) => setInvitedRole(event.target.value as "admin" | "staff" | "coach")}
+                className="h-10 rounded-md border bg-background px-3 text-sm font-normal"
+              >
+                <option value="admin">Admin SSB</option>
+                <option value="staff">Staf</option>
+                <option value="coach">Pelatih</option>
+              </select>
+            </label>
+            <Btn type="submit" disabled={createInvitationM.isPending}>
+              {createInvitationM.isPending ? "Membuat…" : "Buat Undangan"}
+            </Btn>
+          </form>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Kode berlaku tujuh hari, hanya dapat digunakan oleh akun dengan email tujuan, dan tampil sekali setelah dibuat.
+          </p>
+          {invitationToken && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3">
+              <code className="min-w-0 flex-1 break-all text-xs">{invitationToken}</code>
+              <Btn
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(invitationToken);
+                    toast.success("Kode undangan disalin.");
+                  } catch {
+                    toast.error("Kode tidak dapat disalin otomatis. Pilih dan salin kodenya.");
+                  }
+                }}
+              >
+                Salin Kode
+              </Btn>
+            </div>
+          )}
+
+          <div className="mt-5 border-t pt-4">
+            <SectionTitle eyebrow="IDClub" title="Permintaan sinkronisasi akun" />
+            <label className="mt-3 grid max-w-xl gap-1 text-sm font-semibold">
+              Catatan review (wajib saat menolak)
+              <input
+                value={joinReviewNote}
+                onChange={(event) => setJoinReviewNote(event.target.value)}
+                className="h-10 rounded-md border bg-background px-3 text-sm font-normal"
+                placeholder="Alasan atau catatan untuk pemohon"
+              />
+            </label>
+            {joinRequestsQ.isLoading ? (
+              <p className="mt-3 text-sm text-muted-foreground">Memuat permintaan…</p>
+            ) : joinRequestsQ.isError ? (
+              <p role="alert" className="mt-3 text-sm text-destructive">Permintaan bergabung gagal dimuat.</p>
+            ) : !joinRequestsQ.data?.length ? (
+              <p className="mt-3 text-sm text-muted-foreground">Belum ada permintaan bergabung.</p>
+            ) : (
+              <ul className="mt-3 divide-y">
+                {joinRequestsQ.data.map((request) => (
+                  <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">{request.requester_email}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {request.requested_role === "admin" ? "Admin SSB" : request.requested_role === "coach" ? "Pelatih" : "Staf"}
+                        {" · "}{new Date(request.created_at).toLocaleDateString("id-ID")}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Btn
+                        size="sm"
+                        disabled={reviewJoinRequestM.isPending}
+                        onClick={() => reviewJoinRequestM.mutate({ requestId: request.id, decision: "approved" })}
+                      >
+                        Setujui
+                      </Btn>
+                      <Btn
+                        size="sm"
+                        variant="outline"
+                        disabled={reviewJoinRequestM.isPending || !joinReviewNote.trim()}
+                        onClick={() => reviewJoinRequestM.mutate({ requestId: request.id, decision: "rejected" })}
+                      >
+                        Tolak
+                      </Btn>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
       )}
 
       {memberships.length > 1 && (
