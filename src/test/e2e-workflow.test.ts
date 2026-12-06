@@ -539,6 +539,10 @@ workflowDescribe("staging database E2E workflows (real PostgreSQL, rollback fixt
         `IDN-FB-2012-${randomUUID().slice(0, 8)}`,
       );
       await tx.unsafe(
+        "INSERT INTO public.account_role_applications (user_id, role_key, status) VALUES ($1, 'parent', 'verified')",
+        [parent.id],
+      );
+      await tx.unsafe(
         "INSERT INTO public.scout_profiles (user_id, full_name, organization_name, verification_status) VALUES ($1, 'Scout E2E', 'Akademi E2E', 'verified')",
         [scout.id],
       );
@@ -638,6 +642,83 @@ workflowDescribe("staging database E2E workflows (real PostgreSQL, rollback fixt
       const rejectedContact = releasedContacts.find((row) => row.id === rejectedId);
       expect(approvedContact?.guardian_contact_email).toBe(parent.email);
       expect(rejectedContact?.guardian_contact_email).toBeNull();
+    });
+  });
+
+  it("blocks player-link claims for an account whose role verification is pending", async () => {
+    await rollbackFixture(async (tx) => {
+      const parent = await createAuthUser(tx, "pending-guardian");
+      const club = await createClub(tx, `E2E Pending Claim Club ${randomUUID()}`);
+      const player = await createPlayer(
+        tx,
+        club,
+        "Pemain Pending E2E",
+        `IDN-FB-2012-${randomUUID().slice(0, 8)}`,
+      );
+      await tx.unsafe(
+        "INSERT INTO public.account_role_applications (user_id, role_key, status) VALUES ($1, 'parent', 'pending')",
+        [parent.id],
+      );
+
+      const eligibility = await asAuthenticated(tx, parent.id, () =>
+        tx.unsafe("SELECT public.can_link_account_entities() AS allowed"),
+      );
+      expect(eligibility[0]?.allowed).toBe(false);
+
+      await asAuthenticated(tx, parent.id, () =>
+        tx.unsafe(`DO $guard$
+          BEGIN
+            BEGIN
+              PERFORM public.request_parent_link_claim('${player.footballId}', '2012-09-10'::date);
+              RAISE EXCEPTION 'Expected an unverified account to be rejected';
+            EXCEPTION WHEN insufficient_privilege THEN
+              NULL;
+            END;
+          END
+        $guard$;`),
+      );
+
+      const claims = await tx.unsafe(
+        "SELECT count(*)::integer AS total FROM public.parent_link_claims WHERE claimant_user_id = $1",
+        [parent.id],
+      );
+      expect(claims[0]?.total).toBe(0);
+    });
+  });
+
+  it("allows a player-link claim when the account already has an active linked role", async () => {
+    await rollbackFixture(async (tx) => {
+      const parent = await createAuthUser(tx, "active-guardian");
+      const club = await createClub(tx, `E2E Active Claim Club ${randomUUID()}`);
+      const linkedPlayer = await createPlayer(
+        tx,
+        club,
+        "Pemain Tertaut E2E",
+        `IDN-FB-2012-${randomUUID().slice(0, 8)}`,
+      );
+      const requestedPlayer = await createPlayer(
+        tx,
+        club,
+        "Pemain Baru E2E",
+        `IDN-FB-2012-${randomUUID().slice(0, 8)}`,
+      );
+      await tx.unsafe(
+        "INSERT INTO public.player_links (user_id, player_id, relation) VALUES ($1, $2, 'parent')",
+        [parent.id, linkedPlayer.id],
+      );
+
+      const eligibility = await asAuthenticated(tx, parent.id, () =>
+        tx.unsafe("SELECT public.can_link_account_entities() AS allowed"),
+      );
+      expect(eligibility[0]?.allowed).toBe(true);
+
+      const claimRows = await asAuthenticated(tx, parent.id, () =>
+        tx.unsafe(
+          "SELECT public.request_parent_link_claim($1, '2012-09-10'::date) AS result",
+          [requestedPlayer.footballId],
+        ),
+      );
+      expect(jsonObject(claimRows[0]?.result).status).toBe("pending");
     });
   });
 });

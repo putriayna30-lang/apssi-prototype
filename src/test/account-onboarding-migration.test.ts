@@ -17,6 +17,14 @@ const roleStatusDrizzleMigration = readFileSync(
   "drizzle/migrations/0054_role_application_status.sql",
   "utf8",
 );
+const entityLinkGateSupabaseMigration = readFileSync(
+  "supabase/migrations/20261218000000_account_entity_link_verification_gate.sql",
+  "utf8",
+);
+const entityLinkGateDrizzleMigration = readFileSync(
+  "drizzle/migrations/0055_account_entity_link_verification_gate.sql",
+  "utf8",
+);
 
 describe("account onboarding migration", () => {
   it("keeps the Supabase and Drizzle migrations synchronized", () => {
@@ -29,6 +37,16 @@ describe("account onboarding migration", () => {
     expect(roleStatusDrizzleMigration.replaceAll(/\s+/g, " ").trim()).toBe(
       roleStatusSupabaseMigration.replaceAll(/\s+/g, " ").trim(),
     );
+  });
+
+  it("synchronizes and protects account entity-link verification", () => {
+    expect(entityLinkGateDrizzleMigration.replaceAll(/\s+/g, " ").trim()).toBe(
+      entityLinkGateSupabaseMigration.replaceAll(/\s+/g, " ").trim(),
+    );
+    expect(entityLinkGateSupabaseMigration).toContain("application.status = 'verified'");
+    expect(entityLinkGateSupabaseMigration).toContain("public.get_user_active_roles");
+    expect(entityLinkGateSupabaseMigration).toContain("parent_link_claim_requires_verified_account");
+    expect(entityLinkGateSupabaseMigration).toContain("FROM PUBLIC, anon");
   });
 
   it("creates protected account IDs and verified-email onboarding", () => {

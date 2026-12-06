@@ -38,6 +38,9 @@ export function ParentLinkClaimDialog({
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const eligibilityQ = useAccountLinkEligibility(userId);
+  if (eligibilityQ.data !== true) return null;
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -63,8 +66,10 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [footballId, setFootballId] = useState("");
   const [birthDate, setBirthDate] = useState("");
+  const eligibilityQ = useAccountLinkEligibility(userId);
   const claimsQ = useQuery({
     queryKey: ["parent-link-claims", userId],
+    enabled: eligibilityQ.data === true,
     refetchInterval: (query) =>
       query.state.data?.some((claim) => claim.status === "pending") ? 5_000 : false,
     queryFn: async () => {
@@ -106,6 +111,22 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     requestClaim.mutate({ footballId, birthDate });
+  }
+
+  if (eligibilityQ.data !== true) {
+    return (
+      <Panel>
+        <SectionTitle eyebrow="Status akun" title="Penautan belum tersedia" />
+        <p className="text-sm text-muted-foreground">
+          Penautan profil pemain tersedia setelah akun terverifikasi atau salah satu peran Anda aktif.
+        </p>
+        {eligibilityQ.isError && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            Status verifikasi gagal diperiksa. Coba muat ulang halaman.
+          </p>
+        )}
+      </Panel>
+    );
   }
 
   return (
@@ -226,4 +247,26 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
       )}
     </Panel>
   );
+}
+
+type AccountLinkEligibilityClient = {
+  rpc: (
+    functionName: string,
+    args: Record<string, never>,
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+
+function useAccountLinkEligibility(userId: string) {
+  return useQuery({
+    queryKey: ["account-link-eligibility", userId],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const { data, error } = await (supabase as unknown as AccountLinkEligibilityClient).rpc(
+        "can_link_account_entities",
+        {},
+      );
+      if (error) throw error;
+      return data === true;
+    },
+  });
 }

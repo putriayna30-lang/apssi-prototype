@@ -316,6 +316,8 @@ function AccountPage() {
         ]),
       ]
     : [];
+  const canLinkEntities =
+    account?.roleApplication?.status === "verified" || activeRoleIds.length > 0;
   const singleActiveRole = activeRoleIds.length === 1
     ? roles.find((item) => item.id === activeRoleIds[0])
     : undefined;
@@ -692,16 +694,14 @@ function AccountPage() {
               <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
                 <p className="text-sm font-bold">Aktifkan akses BolaID Anda</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Belum ada peran resmi yang tertaut. Mulai dengan mengklaim profil pemain/anak,
-                  mendaftarkan SSB, atau melengkapi pengajuan lisensi. Peran akan aktif setelah
-                  verifikasi yang diperlukan selesai.
+                  Belum ada peran resmi yang tertaut. Mendaftarkan SSB atau melengkapi pengajuan
+                  lisensi tetap tersedia melalui pusat pengajuan.
                 </p>
-                <div className="mt-3">
-                  <ParentLinkClaimDialog
-                    userId={account.user.id}
-                    triggerLabel="Mulai aktivasi akun"
-                  />
-                </div>
+                {!canLinkEntities && (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Penautan profil pemain/anak tersedia setelah akun terverifikasi atau peran aktif.
+                  </p>
+                )}
               </div>
             ) : (
               <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
@@ -751,19 +751,21 @@ function AccountPage() {
                 </div>
               )}
               <div className="grid gap-2 sm:grid-cols-2">
-                <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
-                  <UserRound className="h-5 w-5 text-primary" />
-                  <h3 className="mt-2 text-sm font-bold">Klaim Pemain / Anak</h3>
-                  <p className="mt-1 flex-1 text-xs text-muted-foreground">
-                    Tautkan Football ID pemain ke akun wali atau pemain.
-                  </p>
-                  <div className="mt-3">
-                    <ParentLinkClaimDialog
-                      userId={account.user.id}
-                      triggerLabel="Mulai klaim"
-                    />
+                {canLinkEntities && (
+                  <div className="flex min-h-36 flex-col items-start rounded-xl border bg-card p-3">
+                    <UserRound className="h-5 w-5 text-primary" />
+                    <h3 className="mt-2 text-sm font-bold">Klaim Pemain / Anak</h3>
+                    <p className="mt-1 flex-1 text-xs text-muted-foreground">
+                      Tautkan Football ID pemain ke akun wali atau pemain.
+                    </p>
+                    <div className="mt-3">
+                      <ParentLinkClaimDialog
+                        userId={account.user.id}
+                        triggerLabel="Mulai klaim"
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
                 {!activeRoleIds.includes("ssb") && (
                   <div className="sm:col-span-2">
                     <SsbOnboarding userId={account.user.id} />
@@ -885,7 +887,7 @@ function AccountPage() {
                   </button>
                 </form>
               </li>
-              <li>
+              {(!account || canLinkEntities) && <li>
                 {account && activeRoleIds.includes("parent") ? (
                   <Link to="/parent/consent" className="flex w-full items-center gap-3 py-2.5">
                     <ShieldCheck className="h-4 w-4 text-muted-foreground" />
@@ -909,7 +911,7 @@ function AccountPage() {
                     <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Link>
                 )}
-              </li>
+              </li>}
               <li>
                 <button
                   className="flex w-full items-center gap-3 py-2.5 text-left"
