@@ -140,7 +140,7 @@ function SchedulePage() {
   };
 
   return (
-    <div className="max-w-3xl">
+    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader eyebrow={`${weekLabel} · Kalender kompetisi`} title="Jadwal pertandingan" />
       {matchesQ.isError && (
         <Panel className="mb-4">
@@ -157,40 +157,52 @@ function SchedulePage() {
         </Panel>
       )}
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-2">
+      <div className="mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-xl border bg-card p-2 sm:px-4">
         <button
           type="button"
           onClick={() => setWeekOffset((offset) => offset - 1)}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
+          className={buttonVariants({
+            variant: "outline",
+            size: "sm",
+            className: "min-h-11 px-2 sm:px-3",
+          })}
           aria-label="Minggu lalu"
         >
           <ChevronLeft className="h-4 w-4" />
-          <span className="hidden sm:inline">Minggu Lalu</span>
+          <span className="hidden md:inline">Minggu Lalu</span>
         </button>
-        <p className="min-w-0 flex-1 text-center text-sm font-bold" aria-live="polite">
+        <p className="min-w-0 text-center text-xs font-bold sm:text-sm" aria-live="polite">
           {weekLabel}
         </p>
         <button
           type="button"
           onClick={() => setWeekOffset((offset) => offset + 1)}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
+          className={buttonVariants({
+            variant: "outline",
+            size: "sm",
+            className: "min-h-11 px-2 sm:px-3",
+          })}
           aria-label="Minggu depan"
         >
-          <span className="hidden sm:inline">Minggu Depan</span>
+          <span className="hidden md:inline">Minggu Depan</span>
           <ChevronRight className="h-4 w-4" />
         </button>
         {weekOffset !== 0 && (
           <button
             type="button"
             onClick={() => setWeekOffset(0)}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "sm",
+              className: "col-span-3 min-h-11 justify-self-center px-4",
+            })}
           >
             Hari Ini
           </button>
         )}
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_12rem]">
+      <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_13rem_11rem]">
         <label className="relative block">
           <span className="sr-only">Cari tim, turnamen, atau venue</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -199,7 +211,7 @@ function SchedulePage() {
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Cari tim, turnamen, venue..."
-            className="h-10 w-full rounded-md border bg-card pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground"
+            className="h-11 w-full rounded-md border bg-card pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground sm:h-10"
           />
         </label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
@@ -207,7 +219,7 @@ function SchedulePage() {
           <select
             value={tournamentFilter}
             onChange={(event) => setTournamentFilter(event.target.value)}
-            className="h-10 rounded-md border bg-card px-3 text-sm text-foreground"
+            className="h-11 rounded-md border bg-card px-3 text-sm text-foreground sm:h-10"
             aria-label="Turnamen"
           >
             <option value="all">Semua Turnamen</option>
@@ -223,7 +235,7 @@ function SchedulePage() {
           <select
             value={categoryFilter}
             onChange={(event) => setCategoryFilter(event.target.value)}
-            className="h-10 rounded-md border bg-card px-3 text-sm text-foreground"
+            className="h-11 rounded-md border bg-card px-3 text-sm text-foreground sm:h-10"
             aria-label="Kategori umur"
           >
             <option value="all">Semua kategori</option>
@@ -285,7 +297,7 @@ function SchedulePage() {
               aria-label={`${weekDay.date.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}${today ? ", hari ini" : ""}, ${count} pertandingan`}
               title={today ? "Hari Ini" : undefined}
               className={cn(
-                "relative flex h-20 w-14 shrink-0 flex-col items-center justify-center rounded-xl border transition-colors",
+                "relative flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-xl border transition-colors sm:w-16",
                 on ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
                 today && !on && "border-primary ring-1 ring-primary/20",
               )}
@@ -373,12 +385,18 @@ function SchedulePage() {
                       const kickoff = new Date(match.kickoff_at);
                       const hasScore =
                         match.status === "in_progress" || match.status === "completed";
+                      const statusLabel =
+                        match.status === "in_progress"
+                          ? "Live"
+                          : match.status === "completed"
+                            ? "Selesai"
+                            : "Akan datang";
                       return (
                         <li
                           key={match.id}
-                          className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-3 rounded-xl border bg-card p-3 shadow-card animate-rise"
+                          className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-2 rounded-xl border bg-card p-3 shadow-card animate-rise sm:grid-cols-[3.25rem_minmax(0,1fr)_auto] sm:gap-3 sm:p-4"
                         >
-                          <div className="w-12 shrink-0 text-center">
+                          <div className="w-12 shrink-0 text-center sm:w-[3.25rem]">
                             <p className="font-mono text-sm font-bold">
                               {kickoff.toLocaleTimeString("id-ID", {
                                 hour: "2-digit",
@@ -392,33 +410,19 @@ function SchedulePage() {
                               </span>
                             )}
                           </div>
-                          <div className="min-w-0 border-l border-border pl-3">
+                          <div className="min-w-0 border-l border-border pl-3 sm:pl-4">
                             <div className="mb-2 flex items-center justify-between gap-2">
                               <p className="min-w-0 truncate text-xs font-semibold text-muted-foreground">
                                 {match.tournament_name} · {match.category}
                               </p>
-                              <Pill
-                                tone={
-                                  match.status === "in_progress"
-                                    ? "success"
-                                    : match.status === "completed"
-                                      ? "neutral"
-                                      : "warning"
-                                }
-                                className="shrink-0 sm:hidden"
-                              >
-                                {match.status === "in_progress"
-                                  ? "Live"
-                                  : match.status === "completed"
-                                    ? "Selesai"
-                                    : "Akan datang"}
-                              </Pill>
                             </div>
                             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                              <p className="truncate text-sm font-bold">{match.home_team}</p>
+                              <p className="truncate text-right text-sm font-bold">
+                                {match.home_team}
+                              </p>
                               <p
                                 className={cn(
-                                  "font-display text-lg font-black tabular-nums",
+                                  "min-w-[2.25rem] text-center font-display text-lg font-black tabular-nums",
                                   hasScore ? "text-foreground" : "text-muted-foreground",
                                 )}
                               >
@@ -426,18 +430,18 @@ function SchedulePage() {
                                   ? `${match.home_score ?? 0}–${match.away_score ?? 0}`
                                   : "vs"}
                               </p>
-                              <p className="truncate text-right text-sm font-bold">
+                              <p className="truncate text-left text-sm font-bold">
                                 {match.away_team}
                               </p>
                             </div>
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="mt-2 flex min-w-0 items-center justify-between gap-2">
                               <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
                                 <MapPin className="h-3 w-3 shrink-0" />
                                 <span className="truncate">
                                   {match.venue || "Venue belum ditentukan"}
                                 </span>
                               </p>
-                              <div className="flex items-center gap-2">
+                              <div className="flex shrink-0 items-center gap-2 sm:hidden">
                                 <Pill
                                   tone={
                                     match.status === "in_progress"
@@ -446,26 +450,46 @@ function SchedulePage() {
                                         ? "neutral"
                                         : "warning"
                                   }
-                                  className="hidden sm:inline-flex"
+                                  className="sm:hidden"
                                 >
-                                  {match.status === "in_progress" && (
-                                    <span className="mr-1 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                                  )}
-                                  {match.status === "in_progress"
-                                    ? "Live"
-                                    : match.status === "completed"
-                                      ? "Selesai"
-                                      : "Akan datang"}
+                                  {statusLabel}
                                 </Pill>
                                 <Link
                                   to="/match/$matchId"
                                   params={{ matchId: match.id }}
-                                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                                  className={buttonVariants({
+                                    variant: "outline",
+                                    size: "sm",
+                                    className: "min-h-11 px-2 sm:min-h-0 sm:px-3",
+                                  })}
                                 >
                                   Match Sheet
                                 </Link>
                               </div>
                             </div>
+                          </div>
+                          <div className="hidden shrink-0 items-center gap-2 sm:flex">
+                            <Pill
+                              tone={
+                                match.status === "in_progress"
+                                  ? "success"
+                                  : match.status === "completed"
+                                    ? "neutral"
+                                    : "warning"
+                              }
+                            >
+                              {match.status === "in_progress" && (
+                                <span className="mr-1 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                              )}
+                              {statusLabel}
+                            </Pill>
+                            <Link
+                              to="/match/$matchId"
+                              params={{ matchId: match.id }}
+                              className={buttonVariants({ variant: "outline", size: "sm" })}
+                            >
+                              Match Sheet
+                            </Link>
                           </div>
                         </li>
                       );
