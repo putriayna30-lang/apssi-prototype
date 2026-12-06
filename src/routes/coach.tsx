@@ -8,10 +8,10 @@ import {
   FileText,
   MapPin,
   Timer,
-  Users,
   ChevronRight,
 } from "lucide-react";
 import { PageHeader, Panel, Pill, SectionTitle, Stat, buttonVariants } from "@/components/kit";
+import { RoleGuard } from "@/components/role-guard";
 import { cn } from "@/lib/utils";
 import { CoachApssiKta } from "@/components/coach-apssi-kta";
 import { CoachJobMarket } from "@/components/coach-job-market";
@@ -41,7 +41,11 @@ export const Route = createFileRoute("/coach")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: CoachPage,
+  component: () => (
+    <RoleGuard allowedRoles={["coach", "ssb"]}>
+      <CoachPage />
+    </RoleGuard>
+  ),
 });
 
 function CoachPage() {
@@ -222,6 +226,7 @@ function CoachPage() {
     queryFn: () => fetchCoachCpdSummary(authUserId!),
   });
   const dashboard = dashboardQuery.data;
+  const hasClub = (dashboard?.memberships?.length ?? 0) > 0;
   const coachName =
     dashboard?.kta?.full_name ||
     dashboard?.profile?.display_name ||
@@ -299,7 +304,9 @@ function CoachPage() {
         </div>
       )}
       {dashboard && <CoachCvEditor coachUserId={dashboard.user.id} />}
-      <CoachJobMarket />
+      <div id="job-market">
+        <CoachJobMarket />
+      </div>
       {dashboard && (
         <>
           {intelligenceQ.data && (
@@ -354,7 +361,7 @@ function CoachPage() {
             <Stat label="Evaluasi belum diisi" value={dashboard.pendingEvaluations} />
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
+          {hasClub && <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
             <div className="space-y-4">
               <Panel>
                 <SectionTitle eyebrow="Agenda klub" title="Sesi latihan hari ini" />
@@ -398,13 +405,9 @@ function CoachPage() {
                           </p>
                         )}
                         <div className="mt-4 flex flex-wrap gap-2">
-                          <Link
-                            to="/ssb/attendance"
-                            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                          >
-                            <Users className="h-4 w-4" />
-                            Absensi
-                          </Link>
+                          <p className="self-center text-xs text-muted-foreground">
+                            Absensi dan administrasi sesi dikelola pengurus SSB.
+                          </p>
                           <Link
                             to="/coach/assessment"
                             className={cn(buttonVariants({ variant: "signal", size: "sm" }))}
@@ -421,12 +424,9 @@ function CoachPage() {
                     <p className="text-sm text-muted-foreground">
                       Belum ada sesi latihan yang dijadwalkan untuk hari ini.
                     </p>
-                    <Link
-                      to="/ssb/training"
-                      className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                    >
-                      Buat jadwal latihan
-                    </Link>
+                    <p className="text-xs text-muted-foreground">
+                      Jadwal latihan dikelola oleh pengurus SSB.
+                    </p>
                   </div>
                 )}
               </Panel>
@@ -494,7 +494,31 @@ function CoachPage() {
                 <ChevronRight className="h-5 w-5 text-muted-foreground" />
               </Link>
             </div>
-          </div>
+          </div>}
+          {!hasClub && (
+            <Panel className="mt-4 border-warning/30 bg-warning/5 p-6">
+              <SectionTitle eyebrow="Afiliasi Klub" title="Belum Terafiliasi dengan Klub / SSB" />
+              <p className="mt-2 text-sm text-muted-foreground">
+                Akun pelatih Anda belum terhubung dengan staf klub SSB mana pun. Agenda latihan,
+                jadwal pertandingan, dan penilaian pemain akan aktif otomatis setelah pengurus SSB
+                menambahkan Anda ke daftar staf pelatih.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <a
+                  href="#job-market"
+                  className={buttonVariants({ variant: "signal", size: "sm" })}
+                >
+                  Cari Peluang di Bursa Kerja
+                </a>
+                <Link
+                  to="/coach/knowledge"
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                >
+                  Buka Knowledge Hub
+                </Link>
+              </div>
+            </Panel>
+          )}
         </>
       )}
     </div>

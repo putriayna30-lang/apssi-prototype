@@ -249,6 +249,42 @@ function AccountPage() {
   const singleActiveRole = activeRoleIds.length === 1
     ? roles.find((item) => item.id === activeRoleIds[0])
     : undefined;
+  const getDynamicRoleSubtitle = (roleId: RoleId) => {
+    const userName =
+      account?.profile?.display_name || account?.user.email?.split("@")[0] || "";
+    if (!account) return roles.find((item) => item.id === roleId)?.desc ?? "";
+    if (roleId === "coach") {
+      const membership = account.memberships.find(
+        (item) => item.role === "coach" || item.role === "admin",
+      );
+      return membership?.club?.name
+        ? `Afiliasi: ${membership.club.name}`
+        : `Pelatih Mandiri · ${userName}`;
+    }
+    if (roleId === "ssb") {
+      const membership = account.memberships.find((item) =>
+        ["admin", "owner", "staff"].includes(item.role),
+      );
+      return membership?.club?.name
+        ? `Manajemen ${membership.club.name}`
+        : `Admin SSB · ${userName}`;
+    }
+    if (roleId === "referee") {
+      const license = account.refereeLicenses[0];
+      return license
+        ? `Lisensi ${license.license_level} · ${userName}`
+        : `Wasit Terakreditasi · ${userName}`;
+    }
+    if (roleId === "parent") {
+      return account.links.length > 0
+        ? `${account.links.length} Pemain Tertaut`
+        : `Wali Pemain · ${userName}`;
+    }
+    if (roleId === "apssi_officer") {
+      return account.official?.position ?? "Pengurus APSSI";
+    }
+    return userName ? `Akun: ${userName}` : roles.find((item) => item.id === roleId)?.desc ?? "";
+  };
 
   const saveProfileMutation = useMutation({
     mutationFn: async () => {
@@ -529,7 +565,16 @@ function AccountPage() {
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Panel>
-            <SectionTitle eyebrow="Satu akun, banyak peran" title="Peran saya" />
+            <SectionTitle
+              eyebrow={
+                activeRoleIds.length === 1
+                  ? "Identitas & Hak Akses"
+                  : activeRoleIds.length > 1
+                    ? "Multi-Peran Terdaftar"
+                    : "Satu akun, banyak peran"
+              }
+              title="Peran saya"
+            />
             {account && activeRoleIds.length > 0 ? (
               activeRoleIds.length === 1 && singleActiveRole ? (
                 <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
@@ -541,7 +586,7 @@ function AccountPage() {
                       <div>
                         <p className="font-display text-base font-bold">{singleActiveRole.label}</p>
                         <p className="text-xs text-muted-foreground">
-                          {singleActiveRole.product} · {singleActiveRole.person}
+                          {getDynamicRoleSubtitle(singleActiveRole.id)}
                         </p>
                       </div>
                     </div>
@@ -585,7 +630,7 @@ function AccountPage() {
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-bold leading-tight">{r.label}</span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {r.product} · {r.person}
+                            {getDynamicRoleSubtitle(r.id)}
                           </span>
                         </span>
                         {on ? (

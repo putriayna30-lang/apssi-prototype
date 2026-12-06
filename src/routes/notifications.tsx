@@ -61,7 +61,7 @@ function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader eyebrow={`${role.label} · ${role.person}`} title="Notifikasi">
+      <PageHeader eyebrow={`${role.label} · BolaID`} title="Notifikasi">
         <p className="mt-2 text-sm text-muted-foreground">
           {unread > 0 ? `${unread} belum dibaca` : "Semua sudah dibaca"}
         </p>

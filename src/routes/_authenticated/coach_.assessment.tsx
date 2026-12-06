@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
@@ -149,11 +149,8 @@ function Assessment() {
       ) : (
         <Panel>
           <p className="text-sm text-muted-foreground">
-            Belum ada pemain.{" "}
-            <Link to="/ssb/roster" className="underline">
-              Tambah pemain di roster
-            </Link>
-            .
+            Belum ada pemain yang dapat dinilai. Penilaian perkembangan pemain memerlukan
+            keanggotaan aktif dalam staf pelatih klub SSB.
           </p>
         </Panel>
       )}
