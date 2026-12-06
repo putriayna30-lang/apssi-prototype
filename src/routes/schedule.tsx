@@ -38,10 +38,13 @@ function SchedulePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [tournamentFilter, setTournamentFilter] = useState("all");
   const [selectedDayKey, setSelectedDayKey] = useState<string | "all">("all");
   const days = useMemo(() => getWeek(weekOffset), [weekOffset]);
-  const weekStart = days[0].date;
-  const weekEnd = new Date(days[6].date);
+  const firstDay = days[0]?.date ?? new Date();
+  const lastDay = days[days.length - 1]?.date ?? firstDay;
+  const weekStart = firstDay;
+  const weekEnd = new Date(lastDay);
   weekEnd.setHours(23, 59, 59, 999);
   const matchesQ = useQuery({
     queryKey: ["public-schedule-matches", localDateKey(weekStart)],
@@ -60,20 +63,29 @@ function SchedulePage() {
       return data ?? [];
     },
   });
-  const hasLiveMatches = matchesQ.data?.some((match) => match.status === "in_progress") ?? false;
 
   useEffect(() => {
-    if (!hasLiveMatches) return;
+    setSelectedDayKey("all");
+  }, [weekOffset]);
+
+  useEffect(() => {
     const channel = supabase
       .channel("public:matches")
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches" }, () => {
-        void queryClient.invalidateQueries({ queryKey: ["public-schedule-matches"] });
-      })
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "matches" },
+        () => void queryClient.invalidateQueries({ queryKey: ["public-schedule-matches"] }),
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "matches" },
+        () => void queryClient.invalidateQueries({ queryKey: ["public-schedule-matches"] }),
+      )
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [hasLiveMatches, queryClient]);
+  }, [queryClient]);
 
   const availableCategories = useMemo(() => {
     const categories = new Set(STANDARD_CATEGORIES);
@@ -83,6 +95,14 @@ function SchedulePage() {
     return [...categories].sort((a, b) => a.localeCompare(b, "id-ID", { numeric: true }));
   }, [matchesQ.data]);
 
+  const availableTournaments = useMemo(
+    () =>
+      [...new Set((matchesQ.data ?? []).map((match) => match.tournament_name))].sort((a, b) =>
+        a.localeCompare(b, "id-ID"),
+      ),
+    [matchesQ.data],
+  );
+
   const filteredMatches = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase("id-ID");
     return (matchesQ.data ?? []).filter((match) => {
@@ -90,15 +110,17 @@ function SchedulePage() {
       const matchStatus = statusFilter === "all" || match.status === statusFilter;
       const matchDay = selectedDayKey === "all" || matchDateKey === selectedDayKey;
       const matchCategory = categoryFilter === "all" || match.category === categoryFilter;
+      const matchTournament =
+        tournamentFilter === "all" || match.tournament_name === tournamentFilter;
       const matchSearch =
         !query ||
         match.home_team.toLocaleLowerCase("id-ID").includes(query) ||
         match.away_team.toLocaleLowerCase("id-ID").includes(query) ||
         match.tournament_name.toLocaleLowerCase("id-ID").includes(query) ||
         (match.venue ?? "").toLocaleLowerCase("id-ID").includes(query);
-      return matchStatus && matchDay && matchCategory && matchSearch;
+      return matchStatus && matchDay && matchCategory && matchTournament && matchSearch;
     });
-  }, [matchesQ.data, statusFilter, selectedDayKey, categoryFilter, searchQuery]);
+  }, [matchesQ.data, statusFilter, selectedDayKey, categoryFilter, tournamentFilter, searchQuery]);
 
   const shownDays = days.filter((weekDay) =>
     filteredMatches.some(
@@ -106,13 +128,14 @@ function SchedulePage() {
     ),
   );
   const todayKey = localDateKey(new Date());
-  const weekLabel = `${formatWeekDate(weekStart)} – ${formatWeekDate(days[6].date)} ${days[6].date.getFullYear()}`;
+  const weekLabel = `${formatWeekDate(weekStart)} – ${formatWeekDate(lastDay)} ${lastDay.getFullYear()}`;
 
   const resetFilters = () => {
     setWeekOffset(0);
     setSearchQuery("");
     setStatusFilter("all");
     setCategoryFilter("all");
+    setTournamentFilter("all");
     setSelectedDayKey("all");
   };
 
@@ -124,6 +147,13 @@ function SchedulePage() {
           <p className="text-sm text-destructive">
             Data jadwal gagal dimuat. Coba muat ulang halaman.
           </p>
+          <button
+            type="button"
+            onClick={() => void matchesQ.refetch()}
+            className={buttonVariants({ variant: "outline", size: "sm", className: "mt-3" })}
+          >
+            Muat ulang
+          </button>
         </Panel>
       )}
 
@@ -160,7 +190,7 @@ function SchedulePage() {
         )}
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_12rem_12rem]">
         <label className="relative block">
           <span className="sr-only">Cari tim, turnamen, atau venue</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -171,6 +201,22 @@ function SchedulePage() {
             placeholder="Cari tim, turnamen, venue..."
             className="h-10 w-full rounded-md border bg-card pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground"
           />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
+          <span className="sr-only">Turnamen</span>
+          <select
+            value={tournamentFilter}
+            onChange={(event) => setTournamentFilter(event.target.value)}
+            className="h-10 rounded-md border bg-card px-3 text-sm text-foreground"
+            aria-label="Turnamen"
+          >
+            <option value="all">Semua Turnamen</option>
+            {availableTournaments.map((tournament) => (
+              <option key={tournament} value={tournament}>
+                {tournament}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
           <span className="sr-only">Kategori umur</span>
@@ -202,8 +248,16 @@ function SchedulePage() {
           ]}
         />
       </div>
+      <div className="-mt-2 mb-4 flex items-center justify-end gap-3 text-[10px] font-semibold text-muted-foreground">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-success" /> Live
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-destructive" /> Selesai
+        </span>
+      </div>
 
-      <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <div className="no-scrollbar -mx-4 mb-5 flex scroll-smooth gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <button
           type="button"
           onClick={() => setSelectedDayKey("all")}
@@ -226,10 +280,12 @@ function SchedulePage() {
             <button
               key={dateKey}
               type="button"
-              onClick={() => setDay(dateKey)}
+              onClick={() => setSelectedDayKey(dateKey)}
               aria-pressed={on}
+              aria-label={`${weekDay.date.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}${today ? ", hari ini" : ""}, ${count} pertandingan`}
+              title={today ? "Hari Ini" : undefined}
               className={cn(
-                "relative flex h-16 w-12 shrink-0 flex-col items-center justify-center rounded-2xl border transition-colors",
+                "relative flex h-20 w-14 shrink-0 flex-col items-center justify-center rounded-xl border transition-colors",
                 on ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
                 today && !on && "border-primary ring-1 ring-primary/20",
               )}
@@ -245,6 +301,7 @@ function SchedulePage() {
               <span className="font-display text-lg font-extrabold leading-tight">
                 {weekDay.date.getDate()}
               </span>
+              {today && <span className="text-[8px] font-bold text-primary">Hari Ini</span>}
               <span className="absolute bottom-1 flex items-center gap-1">
                 {count > 0 && (
                   <span className={cn("h-1 w-1 rounded-full", on ? "bg-signal" : "bg-primary")} />
@@ -283,7 +340,7 @@ function SchedulePage() {
           <CalendarX2 className="h-9 w-9 text-muted-foreground" />
           <p className="text-sm font-semibold">Tidak ada pertandingan yang cocok</p>
           <p className="text-xs text-muted-foreground">
-            Coba ubah pencarian, status, kategori, tanggal, atau minggu.
+            Coba ubah pencarian, status, turnamen, kategori, tanggal, atau minggu.
           </p>
           <button
             type="button"
