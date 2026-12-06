@@ -4,6 +4,7 @@ import {
   calculateInvoiceSummary,
   calculatePaymentOverview,
   filterInvoicesByLinkedPlayers,
+  parseInvoiceStatus,
   submitInvoicePayment,
   validatePaymentInput,
 } from "../src/lib/finance";
@@ -34,6 +35,15 @@ describe("finance portal helpers", () => {
     expect(() => validatePaymentInput(0, "transfer")).toThrow("lebih dari nol");
     expect(() => validatePaymentInput(100_000, "ewallet")).toThrow("tidak valid");
     expect(() => validatePaymentInput(100_000, "qris")).not.toThrow();
+  });
+
+  it("membatasi status invoice ke nilai yang didukung", () => {
+    expect(["pending", "paid", "cancelled"].map(parseInvoiceStatus)).toEqual([
+      "pending",
+      "paid",
+      "cancelled",
+    ]);
+    expect(() => parseInvoiceStatus("refunded")).toThrow("Status invoice tidak dikenal");
   });
 
   it("memanggil RPC pencatatan pembayaran dengan parameter yang benar", async () => {

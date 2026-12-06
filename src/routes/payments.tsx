@@ -399,6 +399,9 @@ function PaymentsPage() {
                   {selectedInvoice.player?.full_name} ·{" "}
                   {selectedInvoice.player?.clubs?.name ?? selectedInvoice.player?.team}
                 </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Jatuh tempo {dateLabel(selectedInvoice.due_date)}
+                </p>
               </div>
               <Btn
                 type="button"
@@ -456,8 +459,8 @@ function PaymentsPage() {
                   <div>
                     <p className="text-sm font-semibold">QR detail tagihan</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      QR ini berisi referensi, SSB, dan nominal. Gateway QRIS belum terhubung, jadi
-                      kode ini bukan instruksi pembayaran bank.
+                      Ini simulasi detail tagihan. Gateway QRIS belum terhubung, jadi kode ini bukan
+                      instruksi pembayaran bank.
                     </p>
                   </div>
                 </div>
@@ -569,7 +572,7 @@ function PaymentsPage() {
                   onClick={() => paymentMutation.mutate()}
                 >
                   <Upload className="h-4 w-4" />
-                  {paymentMutation.isPending ? "Mengirim…" : "Kirim Konfirmasi Pembayaran"}
+                  {paymentMutation.isPending ? "Mencatat…" : "Konfirmasi Pembayaran Simulasi"}
                 </Btn>
               </div>
             </>

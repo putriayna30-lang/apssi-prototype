@@ -5,7 +5,7 @@ import { BellRing, CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, Meter, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
-import { calculateInvoiceSummary } from "@/lib/finance";
+import { calculateInvoiceSummary, parseInvoiceStatus } from "@/lib/finance";
 import { dispatchNotification } from "@/lib/notifications.service";
 
 export const Route = createFileRoute("/ssb_/finance")({
@@ -90,6 +90,7 @@ function RealFinancePage() {
       return (data ?? []).map((invoice) => ({
         ...invoice,
         amount: Number(invoice.amount),
+        status: parseInvoiceStatus(invoice.status),
       }));
     },
   });

@@ -1,11 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { BadgeCheck, CalendarDays, ClipboardCheck, FileText, MapPin, Users } from "lucide-react";
+import { BadgeCheck, CalendarDays, ClipboardCheck, FileText, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Pill, SectionTitle, Stat, buttonVariants } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
-import { assignments, referee } from "@/lib/mock-data";
 import { confirmMatchAssignment } from "@/lib/referee";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +26,19 @@ export const Route = createFileRoute("/referee")({
   }),
   component: RefereePage,
 });
+
+type RefereeDashboardMatch = {
+  id: string;
+  tournament_name: string;
+  category: string;
+  home_team: string;
+  away_team: string;
+  kickoff_at: string;
+  venue: string | null;
+  status: string;
+  referee_confirmed_at: string | null;
+  match_report_submitted_at: string | null;
+};
 
 function RefereePage() {
   const queryClient = useQueryClient();
@@ -57,9 +68,9 @@ function RefereePage() {
   });
   const matchesQ = useQuery({
     queryKey: ["referee-dashboard-matches", userQ.data?.id],
-    enabled: !!userQ.data,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
+    enabled: Boolean(userQ.data && licensesQ.data?.length),
+    queryFn: async (): Promise<RefereeDashboardMatch[]> => {
+      const { data, error } = await supabase
         .from("matches")
         .select(
           "id, tournament_name, category, home_team, away_team, kickoff_at, venue, status, referee_confirmed_at, match_report_submitted_at",
@@ -67,7 +78,7 @@ function RefereePage() {
         .eq("referee_id", userQ.data!.id)
         .order("kickoff_at", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as unknown as RefereeDashboardMatch[];
     },
   });
   const confirmAssignment = useMutation({
@@ -86,19 +97,77 @@ function RefereePage() {
     return <p className="text-sm text-muted-foreground">Memeriksa sesi wasit…</p>;
   if (userQ.isError)
     return (
-      <DemoRefereePage guestNotice="Sesi belum dapat diverifikasi. Berikut tampilan demo portal wasit." />
+      <Panel className="space-y-3">
+        <p role="alert" className="text-sm text-destructive">
+          Sesi wasit belum dapat diverifikasi.
+        </p>
+        <Btn variant="outline" onClick={() => void userQ.refetch()}>
+          Coba lagi
+        </Btn>
+      </Panel>
     );
   if (!userQ.data)
     return (
-      <DemoRefereePage guestNotice="Anda sedang melihat portal demo. Masuk untuk melihat penugasan resmi." />
+      <div>
+        <PageHeader eyebrow="Portal wasit" title="Penugasan resmi" />
+        <Panel className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Masuk untuk memeriksa lisensi yang telah diverifikasi asosiasi dan melihat penugasan
+            pertandingan resmi.
+          </p>
+          <Link
+            to="/auth"
+            search={{ redirect: "/referee" }}
+            className={buttonVariants({ variant: "signal" })}
+          >
+            Masuk sebagai wasit
+          </Link>
+        </Panel>
+      </div>
+    );
+  if (licensesQ.isLoading)
+    return <p className="text-sm text-muted-foreground">Memeriksa lisensi wasit…</p>;
+  if (licensesQ.isError)
+    return (
+      <Panel className="space-y-3">
+        <p role="alert" className="text-sm text-destructive">
+          Lisensi wasit gagal dimuat. Penugasan ditahan sampai akses dapat diverifikasi.
+        </p>
+        <Btn variant="outline" onClick={() => void licensesQ.refetch()}>
+          Coba lagi
+        </Btn>
+      </Panel>
     );
 
   const license = licensesQ.data?.[0];
+  if (!license)
+    return (
+      <div>
+        <PageHeader eyebrow="Akses wasit" title="Lisensi resmi diperlukan" />
+        <Panel className="space-y-4">
+          <Pill tone="warning">Belum ada lisensi aktif terverifikasi</Pill>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Penugasan resmi hanya tersedia setelah asosiasi memverifikasi lisensi wasit Anda. Ajukan
+            dan pantau verifikasi melalui pusat akun, lalu periksa status lisensi di halaman profil
+            wasit.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link to="/account" className={buttonVariants({ variant: "signal" })}>
+              Pusat pengajuan akun
+            </Link>
+            <Link to="/referee/profile" className={buttonVariants({ variant: "outline" })}>
+              Profil & lisensi
+            </Link>
+          </div>
+        </Panel>
+      </div>
+    );
+
   const matches = matchesQ.data ?? [];
-  const upcoming = matches.filter((match: any) => match.status !== "completed");
-  const unconfirmed = upcoming.filter((match: any) => !match.referee_confirmed_at).length;
+  const upcoming = matches.filter((match) => match.status !== "completed");
+  const unconfirmed = upcoming.filter((match) => !match.referee_confirmed_at).length;
   const pendingReports = matches.filter(
-    (match: any) => match.status === "completed" && !match.match_report_submitted_at,
+    (match) => match.status === "completed" && !match.match_report_submitted_at,
   ).length;
   const displayName =
     license?.referee_name || userQ.data.user_metadata?.["full_name"] || userQ.data.email || "Wasit";
@@ -153,7 +222,7 @@ function RefereePage() {
         )}
         {!!matches.length && (
           <ul className="divide-y border-t">
-            {matches.map((match: any) => (
+            {matches.map((match) => (
               <li key={match.id} className="space-y-3 px-4 py-4 sm:px-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -214,168 +283,6 @@ function RefereePage() {
           </ul>
         )}
       </Panel>
-    </div>
-  );
-}
-
-function DemoRefereePage({ guestNotice }: { guestNotice?: string } = {}) {
-  const [status, setStatus] = useState<Record<string, "pending" | "confirmed" | "declined">>(
-    Object.fromEntries(assignments.map((a) => [a.id, a.status])),
-  );
-  const [first, ...rest] = assignments;
-
-  return (
-    <div>
-      {guestNotice && (
-        <Panel className="mb-4">
-          <p className="text-sm text-muted-foreground">{guestNotice}</p>
-        </Panel>
-      )}
-      <PageHeader eyebrow={referee.refId} title={referee.name}>
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Pill tone="success">
-            <BadgeCheck className="h-3 w-3" /> {referee.license}
-          </Pill>
-          {referee.level} · {referee.region}
-        </p>
-      </PageHeader>
-
-      <div className="grid grid-cols-3 gap-3">
-        <Stat label="Laga dipimpin" value={referee.matches} />
-        <Stat label="Minggu ini" value={assignments.length} />
-        <Stat label="Laporan tertunda" value={1} />
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
-        {first && (
-          <div className="pitch-stripes rounded-3xl p-5 text-pitch-foreground shadow-lift">
-            <div className="flex items-center justify-between">
-              <Pill tone="signal">Penugasan berikutnya</Pill>
-              <span className="text-xs text-pitch-foreground/70">{first.comp}</span>
-            </div>
-            <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
-              <p className="font-display text-base font-bold leading-tight">{first.home}</p>
-              <span className="rounded-lg bg-pitch-foreground/10 px-2 py-1 font-mono text-xs">
-                vs
-              </span>
-              <p className="font-display text-base font-bold leading-tight">{first.away}</p>
-            </div>
-            <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <dt className="text-[10px] uppercase tracking-wider text-pitch-muted">Peran</dt>
-                <dd className="font-semibold">{first.role}</dd>
-              </div>
-              <div>
-                <dt className="text-[10px] uppercase tracking-wider text-pitch-muted">Waktu</dt>
-                <dd className="font-semibold">
-                  {first.date} · {first.time}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[10px] uppercase tracking-wider text-pitch-muted">Venue</dt>
-                <dd className="font-semibold">{first.venue}</dd>
-              </div>
-              <div>
-                <dt className="text-[10px] uppercase tracking-wider text-pitch-muted">Tim wasit</dt>
-                <dd className="font-semibold">{first.crew.replace("Asisten: ", "")}</dd>
-              </div>
-            </dl>
-            <div className="mt-5 grid grid-cols-2 gap-2">
-              {status[first.id] === "pending" ? (
-                <>
-                  <Btn
-                    variant="chalkOutline"
-                    onClick={() => {
-                      setStatus((s) => ({ ...s, [first.id]: "declined" }));
-                      toast("Penugasan ditolak — panitia diberi tahu");
-                    }}
-                  >
-                    Tolak
-                  </Btn>
-                  <Btn
-                    variant="signal"
-                    onClick={() => {
-                      setStatus((s) => ({ ...s, [first.id]: "confirmed" }));
-                      toast.success("Penugasan dikonfirmasi");
-                    }}
-                  >
-                    Konfirmasi
-                  </Btn>
-                </>
-              ) : (
-                <>
-                  <p className="flex items-center justify-center rounded-full bg-pitch-foreground/10 text-sm font-bold">
-                    {status[first.id] === "confirmed" ? "Dikonfirmasi ✓" : "Ditolak"}
-                  </p>
-                  <Link
-                    to="/auth"
-                    search={{ redirect: "/referee" }}
-                    className={cn(buttonVariants({ variant: "chalk" }))}
-                  >
-                    <FileText className="h-4 w-4" /> Masuk untuk match sheet
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        <Panel>
-          <SectionTitle eyebrow="Jadwal" title="Penugasan lainnya" />
-          <ul className="space-y-3">
-            {rest.map((a) => {
-              const st = status[a.id];
-              return (
-                <li key={a.id} className="rounded-xl border p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <Pill tone="neutral">{a.role}</Pill>
-                    <Pill
-                      tone={
-                        st === "confirmed" ? "success" : st === "declined" ? "danger" : "warning"
-                      }
-                    >
-                      {st === "confirmed"
-                        ? "Dikonfirmasi"
-                        : st === "declined"
-                          ? "Ditolak"
-                          : "Menunggu"}
-                    </Pill>
-                  </div>
-                  <p className="mt-2 text-sm font-bold">
-                    {a.home} vs {a.away}
-                  </p>
-                  <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <CalendarDays className="h-3 w-3" />
-                      {a.date} · {a.time}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="h-3 w-3" />
-                      {a.venue}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" />
-                      {a.crew}
-                    </span>
-                  </p>
-                  {st === "pending" && (
-                    <Btn
-                      size="sm"
-                      className="mt-3 w-full"
-                      onClick={() => {
-                        setStatus((s) => ({ ...s, [a.id]: "confirmed" }));
-                        toast.success("Penugasan dikonfirmasi");
-                      }}
-                    >
-                      Konfirmasi
-                    </Btn>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
-      </div>
     </div>
   );
 }

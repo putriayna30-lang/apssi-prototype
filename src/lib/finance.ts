@@ -1,9 +1,16 @@
 import { supabase } from "@/integrations/supabase/client";
 
 export type InvoiceSummaryInput = {
-  status: "pending" | "paid" | "cancelled";
+  status: InvoiceStatus;
   amount: number;
 };
+
+export type InvoiceStatus = "pending" | "paid" | "cancelled";
+
+export function parseInvoiceStatus(status: string): InvoiceStatus {
+  if (status === "pending" || status === "paid" || status === "cancelled") return status;
+  throw new Error(`Status invoice tidak dikenal: ${status}`);
+}
 
 export type PaymentMethod = "transfer" | "cash" | "qris";
 
@@ -15,7 +22,7 @@ export type ParentInvoice = {
   category: string;
   amount: number;
   due_date: string;
-  status: "pending" | "paid";
+  status: InvoiceStatus;
   notes: string | null;
   created_at: string;
   player: {
@@ -134,7 +141,7 @@ export async function fetchParentInvoices(userId: string): Promise<ParentInvoice
   return (data ?? []).map((invoice) => ({
     ...invoice,
     amount: Number(invoice.amount),
-    status: invoice.status as ParentInvoice["status"],
+    status: parseInvoiceStatus(invoice.status),
   })) as ParentInvoice[];
 }
 

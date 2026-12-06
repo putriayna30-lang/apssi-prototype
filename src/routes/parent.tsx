@@ -9,8 +9,7 @@ import {
   TrendingUp,
   Wallet,
   Lock,
-  ChevronRight,
-  CheckCircle2,
+  UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -23,11 +22,11 @@ import {
   SectionTitle,
   Switch,
 } from "@/components/kit";
-import { children, parentMessages, rupiah } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { ParentLinkClaim } from "@/components/parent-link-claim";
 import { initials } from "@/lib/player-record";
+import { submitInvoicePayment } from "@/lib/finance";
 import { dispatchNotification } from "@/lib/notifications.service";
 import {
   Dialog,
@@ -44,7 +43,6 @@ import {
   type ParentScoutContactRequest,
 } from "@/lib/scout";
 import {
-  DemoNotice,
   JourneyPanel,
   RaportPanel,
   RecordStats,
@@ -99,6 +97,15 @@ const consentItems = [
 
 type ConsentField = (typeof consentItems)[number]["field"];
 type Consent = Record<ConsentField, boolean>;
+type ParentInvoiceSummary = {
+  id: string;
+  title: string;
+  category: string;
+  amount: number;
+  due_date: string;
+  status: "pending" | "paid";
+};
+
 const defaultConsent: Consent = {
   scouting_allowed: false,
   media_allowed: true,
@@ -118,18 +125,40 @@ function ParentPage() {
     );
   }
   if (kids.length > 0 && uid) return <RealParent kids={kids} parentId={uid} />;
-  if (!uid) {
-    return (
-      <div>
-        <DemoNotice signedIn={false} who="anak" />
-        <DemoParentPage />
-      </div>
-    );
-  }
+  return <ParentEmptyState userId={uid} />;
+}
+function ParentEmptyState({ userId }: { userId: string | null }) {
   return (
     <div>
-      <PageHeader eyebrow="Portal orang tua" title="Belum ada anak tertaut" />
-      <ParentLinkClaim userId={uid} />
+      <PageHeader eyebrow="Portal orang tua" title="Tautkan profil anak" />
+      {userId ? (
+        <ParentLinkClaim userId={userId} />
+      ) : (
+        <Panel>
+          <SectionTitle eyebrow="Mulai di sini" title="Masuk untuk mengajukan klaim wali" />
+          <p className="text-sm text-muted-foreground">
+            Setelah masuk, ajukan penautan menggunakan Football ID dan tanggal lahir anak. Data
+            perkembangan hanya akan tampil setelah identitas diperiksa dan tautan disetujui.
+          </p>
+          <Link
+            to="/auth"
+            search={{ intent: "parent", redirect: "/parent" }}
+            className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            Masuk sebagai wali
+          </Link>
+        </Panel>
+      )}
+      <Panel className="mt-4">
+        <SectionTitle eyebrow="Pratinjau" title="Data anak" />
+        <div className="flex items-center gap-3 rounded-lg border border-dashed p-4">
+          <UserRound className="h-8 w-8 shrink-0 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">
+            Belum ada profil anak untuk ditampilkan. Rapor, jadwal, persetujuan, dan tagihan akan
+            muncul di sini setelah akun wali tertaut.
+          </p>
+        </div>
+      </Panel>
     </div>
   );
 }
@@ -184,7 +213,7 @@ function RealParent({
   }, [parentId, scoutingRequestsQ.data]);
   const invoicesQ = useQuery({
     queryKey: ["parent-invoices", child.id],
-    queryFn: async () => {
+    queryFn: async (): Promise<ParentInvoiceSummary[]> => {
       const { data, error } = await db
         .from("invoices")
         .select("id, title, category, amount, due_date, status, notes, created_at")
@@ -192,23 +221,22 @@ function RealParent({
         .neq("status", "cancelled")
         .order("due_date", { ascending: true });
       if (error) throw error;
-      return (data ?? []).map((invoice) => ({
-        ...invoice,
-        amount: Number(invoice.amount),
-      })) as any[];
+      return (data ?? []).map((invoice) => {
+        if (invoice.status !== "pending" && invoice.status !== "paid") {
+          throw new Error("Status invoice tidak dikenal.");
+        }
+        return { ...invoice, amount: Number(invoice.amount), status: invoice.status };
+      });
     },
   });
   const confirmPayment = useMutation({
-    mutationFn: async (invoice: any) => {
-      const { error } = await (db as any).rpc("record_invoice_payment", {
-        p_invoice_id: invoice.id,
-        p_amount: Number(invoice.amount),
-        p_payment_method: "transfer",
-        p_payment_date: new Date().toISOString(),
-        p_proof_url: null,
-        p_notes: "Konfirmasi pembayaran oleh orang tua",
+    mutationFn: async (invoice: ParentInvoiceSummary) => {
+      await submitInvoicePayment({
+        invoiceId: invoice.id,
+        amount: invoice.amount,
+        method: "transfer",
+        notes: "Konfirmasi pembayaran oleh orang tua",
       });
-      if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Konfirmasi pembayaran dikirim");
@@ -430,7 +458,7 @@ function RealParent({
         {invoicesQ.isError && <p className="text-sm text-destructive">Tagihan gagal dimuat.</p>}
         {invoicesQ.data && (
           <ul className="divide-y">
-            {invoicesQ.data.map((invoice: any) => {
+            {invoicesQ.data.map((invoice) => {
               const overdue =
                 invoice.status === "pending" &&
                 new Date(`${invoice.due_date}T23:59:59`) < new Date();
@@ -615,204 +643,6 @@ function RealParent({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-function DemoParentPage() {
-  const [childId, setChildId] = useState<string>("rizky");
-  const [paid, setPaid] = useState<Record<string, boolean>>({});
-  const child = children.find((c) => c.id === childId) ?? children[0];
-  if (!child) return null;
-  const isPaid = child.invoice.status === "paid" || paid[child.id];
-
-  return (
-    <div>
-      <PageHeader eyebrow="Rabu, 11 November" title="Halo, Bu Sari 👋" />
-
-      {/* Child switcher */}
-      <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        {children.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setChildId(c.id)}
-            className={cn(
-              "flex shrink-0 items-center gap-2.5 rounded-full border py-1.5 pl-1.5 pr-4 transition-colors",
-              c.id === childId ? "border-pitch bg-pitch text-pitch-foreground" : "bg-card",
-            )}
-          >
-            <Avatar
-              initials={c.initials}
-              tone={c.id === childId ? "signal" : "muted"}
-              className="h-8 w-8 text-xs"
-            />
-            <span className="text-left">
-              <span className="block text-sm font-bold leading-tight">{c.name}</span>
-              <span
-                className={cn(
-                  "block text-[11px] leading-tight",
-                  c.id === childId ? "text-pitch-foreground/70" : "text-muted-foreground",
-                )}
-              >
-                {c.category} · {c.org}
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <div className="space-y-4">
-          {/* Today */}
-          <div
-            key={child.id}
-            className="pitch-stripes rounded-3xl p-5 text-pitch-foreground shadow-lift animate-rise"
-          >
-            <div className="flex items-center justify-between">
-              <Pill tone="signal">Latihan hari ini</Pill>
-              <span className="font-mono text-2xl font-bold">{child.training.time}</span>
-            </div>
-            <p className="mt-4 font-display text-xl font-bold">{child.training.coach}</p>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-pitch-foreground/75">
-              <MapPin className="h-4 w-4" /> {child.training.place}
-            </p>
-            <div className="mt-5 flex items-center gap-3 rounded-2xl bg-pitch-foreground/10 p-3">
-              <CalendarDays className="h-5 w-5 shrink-0 text-signal" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] uppercase tracking-wider text-pitch-muted">
-                  Pertandingan berikutnya
-                </p>
-                <p className="truncate text-sm font-semibold">vs {child.match.opp}</p>
-                <p className="truncate text-xs text-pitch-foreground/70">
-                  {child.match.day} · {child.match.time} · {child.match.venue}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* KPIs */}
-          <div className="grid grid-cols-2 gap-3">
-            <Panel className="p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Kehadiran
-              </p>
-              <p className="mt-1 font-display text-3xl font-extrabold tabular">
-                {child.attendance}%
-              </p>
-              <Meter value={child.attendance} className="mt-2" />
-            </Panel>
-            <Panel className="p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Skor perkembangan
-              </p>
-              <p className="mt-1 font-display text-3xl font-extrabold tabular">
-                {child.devScore.toFixed(1)}
-              </p>
-              <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-success">
-                <TrendingUp className="h-3.5 w-3.5" /> +{child.devTrend} dari kuartal lalu
-              </p>
-            </Panel>
-          </div>
-
-          {/* Payment */}
-          <Panel className={cn(!isPaid && "border-warning/40")}>
-            <div className="flex items-center gap-3">
-              <span
-                className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
-                  isPaid ? "bg-success-soft text-success" : "bg-warning-soft text-warning",
-                )}
-              >
-                {isPaid ? <CheckCircle2 className="h-5 w-5" /> : <Wallet className="h-5 w-5" />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold">{child.invoice.label}</p>
-                <p className="text-xs text-muted-foreground">
-                  {rupiah(child.invoice.amount)} ·{" "}
-                  {isPaid ? "Lunas" : `Jatuh tempo ${child.invoice.due}`}
-                </p>
-              </div>
-              {isPaid ? (
-                <Pill tone="success">Lunas</Pill>
-              ) : (
-                <Btn
-                  variant="signal"
-                  size="sm"
-                  onClick={() => {
-                    setPaid((p) => ({ ...p, [child.id]: true }));
-                    toast.success("Pembayaran berhasil", {
-                      description: `${child.invoice.label} — ${rupiah(child.invoice.amount)}`,
-                    });
-                  }}
-                >
-                  Bayar
-                </Btn>
-              )}
-            </div>
-          </Panel>
-
-          <Link
-            to="/player"
-            className="flex items-center justify-between rounded-2xl border bg-card p-4 shadow-card transition-colors hover:bg-muted"
-          >
-            <span>
-              <span className="block text-sm font-bold">Buka Football Passport {child.name}</span>
-              <span className="block text-xs text-muted-foreground">
-                Journey, perkembangan & sertifikat
-              </span>
-            </span>
-            <ChevronRight className="h-5 w-5 text-muted-foreground" />
-          </Link>
-        </div>
-
-        <div className="space-y-4">
-          {/* Messages */}
-          <Panel>
-            <SectionTitle eyebrow="Komunikasi" title="Pesan terbaru" />
-            <ul className="space-y-3">
-              {parentMessages.map((m) => (
-                <li key={m.text} className="flex gap-3">
-                  <Avatar
-                    initials={m.from
-                      .split(" ")
-                      .map((w) => w[0])
-                      .join("")
-                      .slice(0, 2)}
-                    tone="muted"
-                    className="h-9 w-9 text-xs"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="truncate text-sm font-bold">{m.from}</p>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">{m.time}</span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">{m.role}</p>
-                    <p className="mt-1 text-sm leading-snug">{m.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-
-          <Panel>
-            <SectionTitle eyebrow="Privasi & persetujuan" title="Kelola izin anak" />
-            <p className="text-sm text-muted-foreground">
-              Mode contoh tidak menyimpan izin. Tautkan anak ke akun ini untuk mengelola persetujuan
-              nyata.
-            </p>
-            <Link
-              to="/parent/consent"
-              className="mt-3 inline-block text-sm font-semibold underline"
-            >
-              Buka pengaturan izin
-            </Link>
-          </Panel>
-
-          <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-            <Clock className="h-3.5 w-3.5" /> Diperbarui 2 menit lalu
-          </p>
-        </div>
-      </div>
     </div>
   );
 }
