@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ArrowUpRight, BadgeCheck, Search } from "lucide-react";
-import { PageHeader, Panel, SectionTitle, Stat, buttonVariants } from "@/components/kit";
+import { Btn, PageHeader, Panel, SectionTitle, Stat, buttonVariants } from "@/components/kit";
 import {
   fetchActiveRefereeCount,
   fetchActiveTournamentsMonitoring,
@@ -10,8 +10,21 @@ import {
   fetchTournamentSanctionQueue,
   fetchVerificationQueue,
   fetchVerifiedClubsDirectory,
+  fetchDelegatedMatches,
+  fetchEligibleReferees,
+  assignMatchReferee,
+  type DelegatedMatch,
 } from "@/lib/association";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/association")({
   head: () => ({
@@ -30,8 +43,12 @@ export const Route = createFileRoute("/association")({
 });
 
 function AssociationPage() {
+  const queryClient = useQueryClient();
   const [clubSearch, setClubSearch] = useState("");
   const [cityFilter, setCityFilter] = useState("");
+  const [tournamentFilter, setTournamentFilter] = useState("");
+  const [selectedMatch, setSelectedMatch] = useState<DelegatedMatch | null>(null);
+  const [selectedRefereeId, setSelectedRefereeId] = useState("");
   const operationsQ = useQuery({
     queryKey: ["association-operations-summary"],
     retry: false,
@@ -56,6 +73,31 @@ function AssociationPage() {
   );
   const pendingClubCount = counts?.verification.clubs.filter((club) => club.legal_status === "pending").length ?? 0;
   const activeTournaments = counts?.activeTournaments ?? [];
+  const delegatedTournaments = activeTournaments.filter(
+    (tournament: any) => tournament.referee_assignment_authority === "association",
+  );
+  const delegatedMatchesQ = useQuery({
+    queryKey: ["association-delegated-matches", tournamentFilter || null],
+    retry: false,
+    queryFn: () => fetchDelegatedMatches(tournamentFilter || undefined),
+  });
+  const eligibleRefereesQ = useQuery({
+    queryKey: ["association-eligible-referees"],
+    retry: false,
+    queryFn: fetchEligibleReferees,
+  });
+  const assignMutation = useMutation({
+    mutationFn: ({ matchId, refereeUserId }: { matchId: string; refereeUserId: string }) =>
+      assignMatchReferee(matchId, refereeUserId),
+    onSuccess: () => {
+      toast.success("Wasit berhasil ditugaskan.");
+      setSelectedMatch(null);
+      setSelectedRefereeId("");
+      void queryClient.invalidateQueries({ queryKey: ["association-delegated-matches"] });
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : "Penugasan wasit gagal disimpan."),
+  });
 
   return (
     <div>
@@ -124,6 +166,115 @@ function AssociationPage() {
           )}
         </Panel>
       </section>
+
+      <section className="mt-6" aria-label="Penugasan perangkat pertandingan">
+        <SectionTitle eyebrow="Kewenangan Asosiasi" title="Penugasan Perangkat Pertandingan (Wasit)" />
+        <Panel className="mt-3">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <label className="text-xs font-semibold" htmlFor="delegated-tournament-filter">Filter turnamen</label>
+            <select
+              id="delegated-tournament-filter"
+              value={tournamentFilter}
+              onChange={(event) => setTournamentFilter(event.target.value)}
+              className="h-9 min-w-56 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Semua turnamen aktif</option>
+              {delegatedTournaments.map((tournament: any) => (
+                <option key={tournament.id} value={tournament.id}>{tournament.name}</option>
+              ))}
+            </select>
+          </div>
+          {delegatedMatchesQ.isLoading ? (
+            <p className="py-6 text-sm text-muted-foreground">Memuat daftar pertandingan…</p>
+          ) : delegatedMatchesQ.isError ? (
+            <p className="py-6 text-sm text-destructive">Daftar pertandingan gagal dimuat.</p>
+          ) : (delegatedMatchesQ.data ?? []).length === 0 ? (
+            <p className="py-6 text-sm text-muted-foreground">Tidak ada pertandingan dalam kewenangan asosiasi.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] text-left text-sm">
+                <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Waktu &amp; Lapangan</th>
+                    <th className="px-4 py-3">Pertandingan</th>
+                    <th className="px-4 py-3">Turnamen/Kategori</th>
+                    <th className="px-4 py-3">Wasit Bertugas</th>
+                    <th className="px-4 py-3">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(delegatedMatchesQ.data ?? []).map((match) => (
+                    <tr key={match.match_id}>
+                      <td className="px-4 py-3">
+                        <span className="font-semibold">{match.kickoff_time || "—"}</span>
+                        <span className="block text-xs text-muted-foreground">{match.venue || "Lapangan belum ditentukan"}</span>
+                        <span className="block text-xs text-muted-foreground">{match.match_date}</span>
+                      </td>
+                      <td className="px-4 py-3 font-semibold">{match.home_team_name} <span className="text-muted-foreground">vs</span> {match.away_team_name}</td>
+                      <td className="px-4 py-3"><span className="font-medium">{match.tournament_name}</span><span className="block text-xs text-muted-foreground">{match.category_code || "Kategori umum"}</span></td>
+                      <td className="px-4 py-3">
+                        {match.referee_id ? (
+                          <><span className="rounded-sm border px-2 py-1 text-xs">{match.referee_license_level || "Lisensi"}</span><span className="ml-2 font-semibold">{match.referee_name}</span></>
+                        ) : (
+                          <span className="text-muted-foreground">Belum Ditugaskan</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Btn size="sm" variant="outline" onClick={() => {
+                          setSelectedMatch(match);
+                          setSelectedRefereeId(match.referee_id ?? "");
+                        }}>
+                          {match.referee_id ? "Ganti Wasit" : "Tugaskan Wasit"}
+                        </Btn>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </section>
+
+      <Dialog open={!!selectedMatch} onOpenChange={(open) => { if (!open) { setSelectedMatch(null); setSelectedRefereeId(""); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{selectedMatch?.referee_id ? "Ganti Wasit" : "Tugaskan Wasit"}</DialogTitle>
+            <DialogDescription>
+              {selectedMatch ? `${selectedMatch.home_team_name} vs ${selectedMatch.away_team_name}` : "Pilih wasit berlisensi."}
+            </DialogDescription>
+          </DialogHeader>
+          <label className="block text-sm font-semibold">
+            Wasit eligible
+            <select
+              value={selectedRefereeId}
+              onChange={(event) => setSelectedRefereeId(event.target.value)}
+              className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Pilih wasit</option>
+              {(eligibleRefereesQ.data ?? []).map((referee) => (
+                <option key={referee.referee_user_id} value={referee.referee_user_id}>
+                  {referee.referee_name} · {referee.referee_id_code} · {referee.license_level} · {referee.region}
+                </option>
+              ))}
+            </select>
+          </label>
+          {eligibleRefereesQ.isLoading && <p className="text-xs text-muted-foreground">Memuat daftar wasit…</p>}
+          {eligibleRefereesQ.isError && <p className="text-xs text-destructive">Daftar wasit eligible gagal dimuat.</p>}
+          <DialogFooter>
+            <Btn variant="outline" onClick={() => { setSelectedMatch(null); setSelectedRefereeId(""); }}>Batal</Btn>
+            <Btn
+              disabled={!selectedMatch || !selectedRefereeId || assignMutation.isPending}
+              onClick={() => selectedMatch && selectedRefereeId && assignMutation.mutate({
+                matchId: selectedMatch.match_id,
+                refereeUserId: selectedRefereeId,
+              })}
+            >
+              {assignMutation.isPending ? "Menugaskan…" : "Simpan Penugasan"}
+            </Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <section className="mt-6" aria-label="Direktori klub resmi PSSI">
         <div className="flex flex-wrap items-end justify-between gap-3">

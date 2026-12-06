@@ -20,6 +20,15 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { getClubDocumentSignedUrl } from "@/lib/ssb-registration";
 import {
+  buildSanctionInput,
+  fetchAssociationSanctions,
+  issueSanction,
+  revokeDisciplinarySanction,
+  type ActiveSanction,
+  type SanctionTargetType,
+  type SanctionType,
+} from "@/lib/discipline";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -90,13 +99,24 @@ function VerificationPage() {
     void queryClient.invalidateQueries({ queryKey: ["association-tournament-sanction-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["association-referee-license-queue"] });
   };
-  const [kind, setKind] = useState<"all" | "club" | "license" | "tournament" | "referee">("all");
+  const [kind, setKind] = useState<"all" | "club" | "license" | "tournament" | "referee" | "discipline">("all");
   const [clubStatus, setClubStatus] = useState<"pending" | "verified" | "rejected">("pending");
   const [rejecting, setRejecting] = useState<VerificationItem | null>(null);
   const [reason, setReason] = useState("");
   const [sanctioning, setSanctioning] = useState<TournamentQueue[number] | null>(null);
   const [sanctionNumber, setSanctionNumber] = useState("");
   const [sanctionAuthority, setSanctionAuthority] = useState<"association" | "delegated_organizer">("association");
+  const [issueDisciplineOpen, setIssueDisciplineOpen] = useState(false);
+  const [disciplineTargetType, setDisciplineTargetType] = useState<SanctionTargetType>("club");
+  const [disciplineTargetId, setDisciplineTargetId] = useState("");
+  const [disciplineTargetName, setDisciplineTargetName] = useState("");
+  const [disciplineViolation, setDisciplineViolation] = useState("indisipliner_lainnya");
+  const [disciplineType, setDisciplineType] = useState<SanctionType>("teguran");
+  const [disciplineSkNumber, setDisciplineSkNumber] = useState("");
+  const [disciplineReason, setDisciplineReason] = useState("");
+  const [disciplineEndDate, setDisciplineEndDate] = useState("");
+  const [revokeTarget, setRevokeTarget] = useState<ActiveSanction | null>(null);
+  const [revokeReason, setRevokeReason] = useState("");
   const userQ = useQuery({
     queryKey: ["association-verification-user"],
     queryFn: async () => {
@@ -131,6 +151,38 @@ function VerificationPage() {
     queryKey: ["association-referee-license-queue"],
     enabled: adminQ.data === true,
     queryFn: fetchRefereeLicenseQueue,
+  });
+  const sanctionsQ = useQuery({
+    queryKey: ["association-komdis-sanctions"],
+    enabled: adminQ.data === true,
+    queryFn: fetchAssociationSanctions,
+  });
+  const clubTargetsQ = useQuery({
+    queryKey: ["association-komdis-club-targets"],
+    enabled: issueDisciplineOpen,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("clubs").select("id, name").order("name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const coachTargetsQ = useQuery({
+    queryKey: ["association-komdis-coach-targets"],
+    enabled: issueDisciplineOpen,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("coach_apssi_profiles").select("coach_user_id, full_name").order("full_name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const refereeTargetsQ = useQuery({
+    queryKey: ["association-komdis-referee-targets"],
+    enabled: issueDisciplineOpen,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("referee_licenses").select("referee_user_id, referee_name, referee_id_code").order("referee_name");
+      if (error) throw error;
+      return data ?? [];
+    },
   });
   const review = useMutation({
     mutationFn: async ({ item, status, reason: rejectionReason }: {
@@ -178,6 +230,40 @@ function VerificationPage() {
       invalidateQueues();
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Izin turnamen gagal disimpan."),
+  });
+
+  const issueDiscipline = useMutation({
+    mutationFn: () => issueSanction(buildSanctionInput({
+      targetType: disciplineTargetType,
+      targetId: disciplineTargetId,
+      targetName: disciplineTargetName,
+      violationCategory: disciplineViolation as any,
+      sanctionType: disciplineType,
+      skDecisionNumber: disciplineSkNumber,
+      reason: disciplineReason,
+      endDate: disciplineType === "banned_permanen" ? null : (disciplineEndDate || null),
+    }, "association_komdis")),
+    onSuccess: () => {
+      toast.success("SK sanksi Komdis diterbitkan.");
+      setIssueDisciplineOpen(false);
+      setDisciplineTargetId("");
+      setDisciplineTargetName("");
+      setDisciplineSkNumber("");
+      setDisciplineReason("");
+      setDisciplineEndDate("");
+      void queryClient.invalidateQueries({ queryKey: ["association-komdis-sanctions"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Sanksi gagal diterbitkan."),
+  });
+  const revokeDiscipline = useMutation({
+    mutationFn: () => revokeDisciplinarySanction(revokeTarget!.id, revokeReason),
+    onSuccess: () => {
+      toast.success("Sanksi dicabut.");
+      setRevokeTarget(null);
+      setRevokeReason("");
+      void queryClient.invalidateQueries({ queryKey: ["association-komdis-sanctions"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Sanksi gagal dicabut."),
   });
 
   const queue = queueQ.data;
@@ -250,10 +336,47 @@ function VerificationPage() {
             { value: "license", label: `Lisensi Pelatih (${licenseCount})` },
             { value: "tournament", label: `Turnamen (${tournamentCount})` },
             { value: "referee", label: `Wasit (${refereeCount})` },
+            { value: "discipline", label: "Komisi Disiplin" },
           ]}
         />
       </div>
 
+      {kind === "discipline" ? (
+        <Panel className="mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Komisi Disiplin</p>
+              <h2 className="mt-1 text-base font-semibold">Sanksi Asosiasi Aktif</h2>
+            </div>
+            <Btn onClick={() => setIssueDisciplineOpen(true)}>Terbitkan SK Sanksi Komdis</Btn>
+          </div>
+          {sanctionsQ.isLoading ? (
+            <p className="py-8 text-sm text-muted-foreground">Memuat sanksi aktif…</p>
+          ) : sanctionsQ.isError ? (
+            <p className="py-8 text-sm text-destructive">Daftar sanksi gagal dimuat.</p>
+          ) : (sanctionsQ.data ?? []).filter((sanction) => sanction.issuer_org === "association_komdis" && sanction.status === "active").length === 0 ? (
+            <p className="py-8 text-sm text-muted-foreground">Belum ada sanksi aktif dari Komdis Asosiasi.</p>
+          ) : (
+            <div className="mt-4 divide-y rounded-md border">
+              {(sanctionsQ.data ?? []).filter((sanction) => sanction.issuer_org === "association_komdis" && sanction.status === "active").map((sanction) => (
+                <article key={sanction.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold">{sanction.target_name}</h3>
+                      <Pill tone="danger">{sanction.sanction_type.replaceAll("_", " ")}</Pill>
+                      <Pill tone="neutral">{sanction.target_type === "club" ? "Klub SSB" : sanction.target_type === "coach" ? "Pelatih" : "Wasit"}</Pill>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">SK {sanction.sk_decision_number} · {sanction.violation_category.replaceAll("_", " ")}</p>
+                    <p className="mt-2 text-sm">{sanction.reason}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">Berlaku {formatDate(sanction.start_date)} s/d {sanction.end_date ? formatDate(sanction.end_date) : "Tidak terbatas"}</p>
+                  </div>
+                  <Btn size="sm" variant="outline" onClick={() => { setRevokeTarget(sanction); setRevokeReason(""); }}>Cabut Sanksi</Btn>
+                </article>
+              ))}
+            </div>
+          )}
+        </Panel>
+      ) : (
       <Panel className="mt-4 p-0 sm:p-0">
         {queuesLoading ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Memuat antrean verifikasi…</p>
@@ -386,8 +509,102 @@ function VerificationPage() {
           </ul>
         )}
       </Panel>
+      )}
         </>
       )}
+
+      <Dialog open={issueDisciplineOpen} onOpenChange={setIssueDisciplineOpen}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Terbitkan SK Sanksi Komdis</DialogTitle>
+            <DialogDescription>Putusan akan dicatat atas nama Komisi Disiplin Asosiasi.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(event) => event.preventDefault()} className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-semibold">Tipe Target
+              <select value={disciplineTargetType} onChange={(event) => {
+                setDisciplineTargetType(event.target.value as SanctionTargetType);
+                setDisciplineTargetId("");
+                setDisciplineTargetName("");
+              }} className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="club">Klub SSB</option>
+                <option value="coach">Pelatih</option>
+                <option value="referee">Wasit</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Target
+              <select value={disciplineTargetId} onChange={(event) => {
+                const id = event.target.value;
+                setDisciplineTargetId(id);
+                const target = disciplineTargetType === "club"
+                  ? (clubTargetsQ.data ?? []).find((item) => item.id === id)
+                  : disciplineTargetType === "coach"
+                    ? (coachTargetsQ.data ?? []).find((item) => item.coach_user_id === id)
+                    : (refereeTargetsQ.data ?? []).find((item) => item.referee_user_id === id);
+                setDisciplineTargetName(disciplineTargetType === "club"
+                  ? (target as any)?.name ?? ""
+                  : disciplineTargetType === "coach"
+                    ? (target as any)?.full_name ?? ""
+                    : (target as any)?.referee_name ?? "");
+              }} className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="">Pilih target</option>
+                {disciplineTargetType === "club" && (clubTargetsQ.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {disciplineTargetType === "coach" && (coachTargetsQ.data ?? []).map((item) => <option key={item.coach_user_id} value={item.coach_user_id}>{item.full_name}</option>)}
+                {disciplineTargetType === "referee" && (refereeTargetsQ.data ?? []).map((item) => <option key={item.referee_user_id} value={item.referee_user_id}>{item.referee_name} · {item.referee_id_code}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Kategori pelanggaran
+              <select value={disciplineViolation} onChange={(event) => setDisciplineViolation(event.target.value)} className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="pencurian_umur">Pencurian umur</option>
+                <option value="pemalsuan_dokumen">Pemalsuan dokumen</option>
+                <option value="pelanggaran_lisensi">Pelanggaran lisensi</option>
+                <option value="kekerasan_etika">Kekerasan etika</option>
+                <option value="manipulasi_pertandingan">Manipulasi pertandingan</option>
+                <option value="pemain_ilegal">Pemain ilegal</option>
+                <option value="indisipliner_lainnya">Indisipliner lainnya</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Jenis sanksi
+              <select value={disciplineType} onChange={(event) => {
+                setDisciplineType(event.target.value as SanctionType);
+                if (event.target.value === "banned_permanen") setDisciplineEndDate("");
+              }} className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm">
+                <option value="teguran">Teguran</option>
+                <option value="denda">Denda</option>
+                <option value="skorsing_sementara">Skorsing sementara</option>
+                <option value="banned_permanen">Banned permanen</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Nomor SK Keputusan Komdis
+              <input value={disciplineSkNumber} onChange={(event) => setDisciplineSkNumber(event.target.value)} className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" />
+            </label>
+            <label className="text-sm font-semibold">Tanggal berakhir sanksi
+              <input type="date" disabled={disciplineType === "banned_permanen"} value={disciplineEndDate} onChange={(event) => setDisciplineEndDate(event.target.value)} className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm disabled:opacity-50" />
+            </label>
+            <label className="text-sm font-semibold sm:col-span-2">Alasan pertimbangan
+              <textarea rows={4} value={disciplineReason} onChange={(event) => setDisciplineReason(event.target.value)} className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm" />
+            </label>
+          </form>
+          <DialogFooter>
+            <Btn variant="outline" onClick={() => setIssueDisciplineOpen(false)}>Batal</Btn>
+            <Btn disabled={issueDiscipline.isPending || !disciplineTargetId || !disciplineSkNumber.trim() || !disciplineReason.trim()} onClick={() => issueDiscipline.mutate()}>
+              {issueDiscipline.isPending ? "Menerbitkan…" : "Terbitkan SK Sanksi"}
+            </Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!revokeTarget} onOpenChange={(open) => { if (!open) { setRevokeTarget(null); setRevokeReason(""); } }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Cabut Sanksi</DialogTitle><DialogDescription>{revokeTarget?.target_name} · SK {revokeTarget?.sk_decision_number}</DialogDescription></DialogHeader>
+          <label className="block text-sm font-semibold">Alasan pencabutan resmi
+            <textarea rows={4} value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)} className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm" />
+          </label>
+          <DialogFooter>
+            <Btn variant="outline" onClick={() => { setRevokeTarget(null); setRevokeReason(""); }}>Batal</Btn>
+            <Btn disabled={!revokeReason.trim() || revokeDiscipline.isPending} onClick={() => revokeDiscipline.mutate()}>{revokeDiscipline.isPending ? "Mencabut…" : "Cabut Sanksi"}</Btn>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!rejecting} onOpenChange={(open) => { if (!open) setRejecting(null); }}>
         <DialogContent>

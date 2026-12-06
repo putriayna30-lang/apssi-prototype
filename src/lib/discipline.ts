@@ -1,6 +1,6 @@
 import { disciplineSupabase as supabase } from "@/integrations/supabase/discipline.types";
 
-export type SanctionTargetType = "coach" | "club";
+export type SanctionTargetType = "coach" | "club" | "referee";
 export type SanctionType = "teguran" | "denda" | "skorsing_sementara" | "banned_permanen";
 
 function parseSanctionType(value: string): SanctionType {
@@ -9,7 +9,7 @@ function parseSanctionType(value: string): SanctionType {
 }
 
 function parseSanctionTarget(value: string): SanctionTargetType {
-  if (value === "coach" || value === "club") return value;
+  if (value === "coach" || value === "club" || value === "referee") return value;
   throw new Error("Target sanksi tidak dikenali.");
 }
 
@@ -59,7 +59,10 @@ export type SanctionInput = {
   endDate?: string | null;
 };
 
-export function buildSanctionInput(values: Omit<SanctionInput, "issuerOrg">): SanctionInput {
+export function buildSanctionInput(
+  values: Omit<SanctionInput, "issuerOrg">,
+  issuerOrg: SanctionInput["issuerOrg"] = "apssi_provinsi",
+): SanctionInput {
   if (!values.targetId || !values.targetName) throw new Error("Pilih target sanksi.");
   if (!values.skDecisionNumber.trim()) throw new Error("Nomor SK Keputusan wajib diisi.");
   if (!values.reason.trim()) throw new Error("Alasan putusan wajib diisi.");
@@ -68,7 +71,7 @@ export function buildSanctionInput(values: Omit<SanctionInput, "issuerOrg">): Sa
   }
   return {
     ...values,
-    issuerOrg: "apssi_provinsi",
+    issuerOrg,
     skDecisionNumber: values.skDecisionNumber.trim(),
     reason: values.reason.trim(),
     endDate: values.endDate || null,
@@ -127,6 +130,19 @@ export async function fetchActiveSanctions(filter?: {
   const { data, error } = await query;
   if (error) throw error;
   return data.map((row): ActiveSanction => ({ ...row, target_type: parseSanctionTarget(row.target_type), sanction_type: parseSanctionType(row.sanction_type) }));
+}
+
+export async function fetchAssociationSanctions(): Promise<ActiveSanction[]> {
+  const { data, error } = await supabase
+    .from("disciplinary_sanctions")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as ActiveSanction[];
+}
+
+export async function revokeDisciplinarySanction(sanctionId: string, reason: string) {
+  return revokeSanction(sanctionId, reason);
 }
 
 export async function checkEntityBan(

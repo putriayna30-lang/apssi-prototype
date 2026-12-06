@@ -30,6 +30,7 @@ import {
   getLetterSignedUrl,
   LETTER_TYPES,
   uploadLetterDocument,
+  uploadOfficialSkDocument,
   type ApssiLetter,
   type LetterType,
 } from "@/lib/apssi-letters";
@@ -489,12 +490,79 @@ function ApssiIntelligencePanel({ chapterId }: { chapterId: string | undefined }
   );
 }
 
+function DocumentPreviewModal({
+  isOpen,
+  onClose,
+  title,
+  filePath,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  filePath: string;
+}) {
+  const [signedUrl, setSignedUrl] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!isOpen || !filePath) {
+      setSignedUrl("");
+      setError("");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    void getLetterSignedUrl(filePath)
+      .then(setSignedUrl)
+      .catch((previewError) => setError(previewError instanceof Error ? previewError.message : "Dokumen gagal dimuat."))
+      .finally(() => setLoading(false));
+  }, [isOpen, filePath]);
+
+  const lowerPath = filePath.toLowerCase();
+  const isImage = lowerPath.endsWith(".jpg") || lowerPath.endsWith(".jpeg") || lowerPath.endsWith(".png");
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>Pratinjau privat · tautan berlaku 300 detik</DialogDescription>
+        </DialogHeader>
+        {loading ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">Memuat dokumen…</p>
+        ) : error ? (
+          <p className="py-12 text-center text-sm text-destructive">{error}</p>
+        ) : signedUrl ? (
+          isImage ? (
+            <div className="max-h-[70vh] overflow-auto rounded-md border bg-muted/20 p-2">
+              <img src={signedUrl} alt={title} className="mx-auto max-w-full object-contain" />
+            </div>
+          ) : (
+            <iframe src={signedUrl} title={title} className="h-[70vh] w-full rounded-md border" />
+          )
+        ) : null}
+        <DialogFooter>
+          {signedUrl && (
+            <>
+              <a href={signedUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center justify-center rounded-md border px-3 text-sm font-semibold">Buka di Tab Baru</a>
+              <a href={signedUrl} download className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground">Unduh Berkas</a>
+            </>
+          )}
+          <Btn variant="outline" onClick={onClose}>Tutup</Btn>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function ApssiLettersPanel({ chapterId }: { chapterId: string }) {
   const queryClient = useQueryClient();
   const [letterType, setLetterType] = useState<LetterType | "all">("all");
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [documentPath, setDocumentPath] = useState("");
+  const [previewDocument, setPreviewDocument] = useState<{ title: string; path: string } | null>(null);
   const [form, setForm] = useState({
     letter_number: "",
     title: "",
@@ -549,11 +617,18 @@ function ApssiLettersPanel({ chapterId }: { chapterId: string }) {
               <h3 className="mt-3 text-sm font-semibold">{letter.title}</h3>
               <p className="mt-1 font-mono text-xs text-muted-foreground">{letter.letter_number}</p>
               <p className="mt-2 text-xs text-muted-foreground">{letter.signer_name} · {letter.signer_position}</p>
-              {letter.document_path && <button type="button" onClick={async () => { try { window.open(await getLetterSignedUrl(letter.document_path!), "_blank", "noopener,noreferrer"); } catch (error) { toast.error(error instanceof Error ? error.message : "Dokumen gagal dibuka."); } }} className="mt-3 text-xs font-semibold text-primary underline">Pratinjau PDF berkas</button>}
+              {letter.document_path && <button type="button" onClick={() => setPreviewDocument({ title: letter.title, path: letter.document_path! })} className="mt-3 text-xs font-semibold text-primary underline">Pratinjau PDF berkas</button>}
             </article>
           ))}
         </div>
       )}
+
+      <DocumentPreviewModal
+        isOpen={!!previewDocument}
+        onClose={() => setPreviewDocument(null)}
+        title={previewDocument?.title ?? "Berkas dokumen"}
+        filePath={previewDocument?.path ?? ""}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[92vh] overflow-y-auto">
@@ -839,6 +914,8 @@ function OfficialsPanel({
   const [tenureEnd, setTenureEnd] = useState("");
   const [status, setStatus] = useState<"active" | "demisioner">("active");
   const [skDocumentUrl, setSkDocumentUrl] = useState("");
+  const [officialUploading, setOfficialUploading] = useState(false);
+  const [previewOfficial, setPreviewOfficial] = useState<ApssiOfficial | null>(null);
   const candidatesQ = useQuery({
     queryKey: ["apssi-official-candidates", chapterId, candidateQuery.trim()],
     queryFn: () => searchOfficialCandidates(candidateQuery, chapterId),
@@ -895,14 +972,19 @@ function OfficialsPanel({
                 {official.status === "active" ? "Aktif" : "Demisioner"}
               </Pill>
               {official.sk_document_url && (
-                <a href={official.sk_document_url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline underline-offset-4">
-                  Lihat SK
-                </a>
+                <Btn size="sm" variant="outline" onClick={() => setPreviewOfficial(official)}>Lihat SK</Btn>
               )}
             </article>
           ))}
         </div>
       )}
+
+      <DocumentPreviewModal
+        isOpen={!!previewOfficial}
+        onClose={() => setPreviewOfficial(null)}
+        title={`SK ${previewOfficial?.sk_number ?? "Pengurus"}`}
+        filePath={previewOfficial?.sk_document_url ?? ""}
+      />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[92vh] overflow-y-auto">
@@ -937,8 +1019,21 @@ function OfficialsPanel({
             </label>
             <label className="text-xs font-semibold">Mulai masa bakti<input type="date" value={tenureStart} onChange={(event) => setTenureStart(event.target.value)} className={fieldClass} /></label>
             <label className="text-xs font-semibold">Akhir masa bakti<input type="date" value={tenureEnd} onChange={(event) => setTenureEnd(event.target.value)} className={fieldClass} /></label>
-            <label className="text-xs font-semibold sm:col-span-2">Tautan dokumen SK (opsional)
-              <input type="url" value={skDocumentUrl} onChange={(event) => setSkDocumentUrl(event.target.value)} className={fieldClass} />
+            <label className="text-xs font-semibold sm:col-span-2">Berkas SK Pengurus (PDF/JPG/PNG)
+              <input type="file" accept="application/pdf,image/jpeg,image/png" disabled={officialUploading} onChange={async (event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                setOfficialUploading(true);
+                try {
+                  setSkDocumentUrl(await uploadOfficialSkDocument(chapterId, file));
+                  toast.success("Berkas SK pengurus diunggah.");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Unggah SK gagal.");
+                } finally {
+                  setOfficialUploading(false);
+                }
+              }} className="mt-1 block w-full text-xs" />
+              {skDocumentUrl && <span className="mt-1 block text-[11px] text-muted-foreground">Berkas tersimpan dan siap dicantumkan pada SK.</span>}
             </label>
           </div>
           <DialogFooter>

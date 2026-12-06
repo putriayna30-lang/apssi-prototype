@@ -9,6 +9,31 @@ export type CoachLicenseStatus = (typeof coachLicenseStatuses)[number];
 export type RefereeLicenseStatus = (typeof refereeLicenseStatuses)[number];
 export type RefereeAssignmentAuthority = "association" | "delegated_organizer";
 
+export type DelegatedMatch = {
+  match_id: string;
+  tournament_id: string;
+  tournament_name: string;
+  category_code: string;
+  home_team_name: string;
+  away_team_name: string;
+  match_date: string;
+  kickoff_time: string;
+  venue: string;
+  referee_id: string | null;
+  referee_name: string | null;
+  referee_license_level: string | null;
+  status: string;
+};
+
+export type EligibleReferee = {
+  referee_user_id: string;
+  referee_name: string;
+  referee_id_code: string;
+  license_level: string;
+  region: string;
+  expiry_date: string | null;
+};
+
 export function isClubLegalStatus(status: string): status is ClubLegalStatus {
   return clubLegalStatuses.includes(status as ClubLegalStatus);
 }
@@ -226,3 +251,25 @@ export const approveRefereeLicense = (licenseId: string) =>
   reviewRefereeLicense(licenseId, "verified");
 export const rejectRefereeLicense = (licenseId: string, reason: string) =>
   reviewRefereeLicense(licenseId, "rejected", reason);
+
+export async function fetchDelegatedMatches(tournamentId?: string): Promise<DelegatedMatch[]> {
+  const { data, error } = await (supabase as any).rpc("get_association_delegated_matches", {
+    p_tournament_id: tournamentId ?? null,
+  });
+  if (error) throw error;
+  return (data ?? []) as DelegatedMatch[];
+}
+
+export async function fetchEligibleReferees(): Promise<EligibleReferee[]> {
+  const { data, error } = await (supabase as any).rpc("get_eligible_referees_for_assignment");
+  if (error) throw error;
+  return (data ?? []) as EligibleReferee[];
+}
+
+export async function assignMatchReferee(matchId: string, refereeUserId: string): Promise<void> {
+  const { error } = await supabase.rpc("assign_match_referee", {
+    p_match_id: matchId,
+    p_referee_user_id: refereeUserId,
+  });
+  if (error) throw error;
+}

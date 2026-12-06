@@ -103,6 +103,15 @@ export async function uploadLetterDocument(chapterId: string, file: File) {
   return path;
 }
 
+export async function uploadOfficialSkDocument(chapterId: string, file: File): Promise<string> {
+  if (!chapterId) throw new Error("Wilayah kepengurusan wajib dipilih.");
+  const safeName = file.name.replace(/[^a-zA-Z0-9._\-]/g, "_");
+  const path = `${chapterId}/officials/${Date.now()}_${safeName}`;
+  const { error } = await supabase.storage.from("apssi-documents").upload(path, file, { upsert: false });
+  if (error) throw error;
+  return path;
+}
+
 export async function getLetterSignedUrl(path: string) {
   const { data, error } = await supabase.storage.from("apssi-documents").createSignedUrl(path, 300);
   if (error) throw error;
