@@ -14,6 +14,7 @@ import apssiLogo from "@/assets/logo-apssi.png";
 import pssiLogo from "@/assets/logo-pssi.png";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import {
   activeTab,
   getMobileTabs,
@@ -184,6 +185,7 @@ function MobileMoreDrawer({
           <DrawerDescription>
             Peran aktif: <span className="font-semibold text-foreground">{role.label}</span>
           </DrawerDescription>
+          <WorkspaceSwitcher className="mt-3" />
         </DrawerHeader>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -337,6 +339,7 @@ function DashboardShell({ pathname, children }: { pathname: string; children: Re
         <p className="mt-2 text-xs text-sidebar-foreground/60">
           Official Grassroots Football Platform
         </p>
+        <WorkspaceSwitcher className="mt-5" />
 
         <p className="mt-7 font-mono text-[10px] uppercase tracking-[0.18em] text-sidebar-foreground/50">
           {role.label} · {role.product}

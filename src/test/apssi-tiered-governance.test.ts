@@ -122,7 +122,7 @@ describe("APSSI tiered governance", () => {
     supabaseMocks.user = { id: "officer-1" };
     supabaseMocks.from.mockClear();
     await expect(resolveSmartRedirect("officer-1")).resolves.toBe("/apssi");
-    expect(supabaseMocks.from).toHaveBeenCalledTimes(1);
-    expect(supabaseMocks.from).toHaveBeenCalledWith("apssi_officials");
+    expect(supabaseMocks.from).toHaveBeenNthCalledWith(1, "profiles");
+    expect(supabaseMocks.from).toHaveBeenNthCalledWith(2, "apssi_officials");
   });
 });

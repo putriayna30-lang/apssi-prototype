@@ -19,6 +19,7 @@ import {
   ASSOCIATION_AUDIT_QUERY_KEY,
 } from "@/lib/association";
 import { supabase } from "@/integrations/supabase/client";
+import { RoleGuard } from "@/components/role-guard";
 import { getClubDocumentSignedUrl } from "@/lib/ssb-registration";
 import {
   buildSanctionInput,
@@ -55,7 +56,11 @@ export const Route = createFileRoute("/association_/verification")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: VerificationPage,
+  component: () => (
+    <RoleGuard allowedRoles={["association"]}>
+      <VerificationPage />
+    </RoleGuard>
+  ),
 });
 
 type Queue = Awaited<ReturnType<typeof fetchVerificationQueue>>;

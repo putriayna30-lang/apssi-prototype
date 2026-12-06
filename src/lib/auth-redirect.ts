@@ -14,7 +14,46 @@ export function safeAuthRedirect(value: unknown): string {
   return isSafeAuthRedirect(value) ? value : "/account";
 }
 
+const roleHome: Record<string, string> = {
+  apssi_officer: "/apssi",
+  ssb: "/ssb",
+  coach: "/coach",
+  parent: "/parent",
+  referee: "/referee",
+  organizer: "/organizer",
+  association: "/association",
+  player: "/player",
+  scout: "/scout",
+};
+
+type RoleRpcClient = {
+  rpc: (
+    functionName: string,
+    args: Record<string, unknown>,
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+
 export async function resolveSmartRedirect(userId: string): Promise<string> {
+  const profile = await supabase
+    .from("profiles")
+    .select("preferences")
+    .eq("id", userId)
+    .maybeSingle();
+  const preferences = profile.data?.preferences as Record<string, unknown> | undefined;
+  const preferredRoles = [preferences?.["last_active_role"], preferences?.["default_role"]];
+  if (!profile.error && preferredRoles.some((value) => typeof value === "string")) {
+    const rpcClient = supabase as unknown as RoleRpcClient;
+    const activeRolesResult = await rpcClient.rpc("get_user_active_roles", { p_user_id: userId });
+    const availableRoles = (activeRolesResult.data as { roles?: unknown[] } | null)?.roles ?? [];
+    if (!activeRolesResult.error) {
+      for (const preferredRole of preferredRoles) {
+        if (typeof preferredRole === "string" && availableRoles.includes(preferredRole)) {
+          return roleHome[preferredRole] ?? "/account";
+        }
+      }
+    }
+  }
+
   const today = new Date().toISOString().slice(0, 10);
   const officer = await supabase
     .from("apssi_officials")

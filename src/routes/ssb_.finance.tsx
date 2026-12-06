@@ -7,6 +7,7 @@ import { Btn, Meter, PageHeader, Panel, Pill, SectionTitle, Stat } from "@/compo
 import { supabase } from "@/integrations/supabase/client";
 import { calculateInvoiceSummary, parseInvoiceStatus } from "@/lib/finance";
 import { dispatchNotification } from "@/lib/notifications.service";
+import { RoleGuard } from "@/components/role-guard";
 
 export const Route = createFileRoute("/ssb_/finance")({
   head: () => ({
@@ -25,7 +26,11 @@ export const Route = createFileRoute("/ssb_/finance")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: RealFinancePage,
+  component: () => (
+    <RoleGuard allowedRoles={["ssb"]}>
+      <RealFinancePage />
+    </RoleGuard>
+  ),
 });
 
 function RealFinancePage() {

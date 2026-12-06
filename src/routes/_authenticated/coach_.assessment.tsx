@@ -6,7 +6,7 @@ import { ChevronDown, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Avatar, Btn, PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
-import { AccessPending, useMyRoles } from "@/components/staff-access";
+import { RoleGuard } from "@/components/role-guard";
 import { supabase } from "@/integrations/supabase/client";
 import {
   assessmentTemplate,
@@ -55,13 +55,11 @@ const initials = (n: string) =>
 const EMPTY_PLAYERS: never[] = [];
 
 function AssessmentPage() {
-  const { user } = Route.useRouteContext();
-  const roles = useMyRoles(user.id);
-  if (roles.isLoading) return <p className="text-sm text-muted-foreground">Memuat akses…</p>;
-  if (!roles.data?.includes("coach")) {
-    return <AccessPending eyebrow="Pelatih · Penilaian" email={user.email} roleLabel="pelatih" />;
-  }
-  return <Assessment />;
+  return (
+    <RoleGuard allowedRoles={["coach"]}>
+      <Assessment />
+    </RoleGuard>
+  );
 }
 
 function Assessment() {
