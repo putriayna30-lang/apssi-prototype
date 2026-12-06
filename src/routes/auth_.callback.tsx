@@ -9,23 +9,57 @@ import {
   resolvePostAuthRedirect,
   safeAuthRedirect,
 } from "@/lib/auth-redirect";
+import {
+  authCallbackErrorMessage,
+  classifyAccessError,
+  type AccessErrorKind,
+} from "@/lib/user-facing-errors";
 
 export const Route = createFileRoute("/auth_/callback")({
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
+    error: typeof search["error"] === "string" ? search["error"] : undefined,
+    errorCode: typeof search["error_code"] === "string" ? search["error_code"] : undefined,
+    errorDescription:
+      typeof search["error_description"] === "string" ? search["error_description"] : undefined,
   }),
   head: () => ({ meta: [{ title: "Menyelesaikan Masuk · BolaID" }] }),
   component: AuthCallbackPage,
 });
 
 function AuthCallbackPage() {
-  const { redirect } = Route.useSearch();
+  const { redirect, error, errorCode, errorDescription } = Route.useSearch();
   const navigate = useNavigate();
   const [failed, setFailed] = useState(false);
+  const [failureMessage, setFailureMessage] = useState("");
+  const [failureKind, setFailureKind] = useState<AccessErrorKind | null>(null);
 
   useEffect(() => {
     let active = true;
     let completed = false;
+    const queryParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const callbackError =
+      error ?? queryParams.get("error") ?? hashParams.get("error") ?? undefined;
+    const callbackCode =
+      errorCode ?? queryParams.get("error_code") ?? hashParams.get("error_code") ?? undefined;
+    const callbackDescription =
+      errorDescription ??
+      queryParams.get("error_description") ??
+      hashParams.get("error_description") ??
+      undefined;
+
+    if (callbackError || callbackCode || callbackDescription) {
+      setFailureMessage(authCallbackErrorMessage(callbackCode ?? callbackError, callbackDescription));
+      setFailureKind(
+        classifyAccessError({ code: callbackCode, message: `${callbackError ?? ""} ${callbackDescription ?? ""}` }),
+      );
+      setFailed(true);
+      return () => {
+        active = false;
+      };
+    }
+
     const finish = (userId: string, recovery = false) => {
       if (completed) return;
       completed = true;
@@ -58,6 +92,7 @@ function AuthCallbackPage() {
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (error || !data.session) {
+        setFailureMessage(authCallbackErrorMessage());
         setFailed(true);
         return;
       }
@@ -68,7 +103,7 @@ function AuthCallbackPage() {
       active = false;
       authListener.subscription.unsubscribe();
     };
-  }, [navigate, redirect]);
+  }, [error, errorCode, errorDescription, navigate, redirect]);
 
   return (
     <div className="mx-auto max-w-md">
@@ -80,16 +115,24 @@ function AuthCallbackPage() {
         {failed ? (
           <div className="flex items-start gap-3 text-sm">
             <ShieldAlert className="h-5 w-5 shrink-0 text-warning" />
-            <p>
-              Sesi tidak dapat diverifikasi.{" "}
-              <Link
-                to="/auth"
-                search={{ redirect: isSafeAuthRedirect(redirect) ? redirect : undefined }}
-                className="font-semibold underline"
-              >
-                Kembali ke halaman masuk
-              </Link>
-            </p>
+            <div className="grid gap-3">
+              <p>{failureMessage || "Sesi callback tidak dapat diverifikasi."}</p>
+              <div className="flex flex-wrap gap-3">
+                <Link to="/" className="font-semibold underline">
+                  Beranda
+                </Link>
+                <Link
+                  to="/auth"
+                  search={{
+                    mode: failureKind === "user-not-found" ? "up" : "in",
+                    redirect: isSafeAuthRedirect(redirect) ? redirect : undefined,
+                  }}
+                  className="font-semibold underline"
+                >
+                  {failureKind === "user-not-found" ? "Daftar akun" : "Masuk kembali"}
+                </Link>
+              </div>
+            </div>
           </div>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">

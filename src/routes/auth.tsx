@@ -1,10 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Btn, PageHeader, Panel, Segmented } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import {
   AUTH_REDIRECT_KEY,
   authCallbackUrl,
@@ -12,6 +11,11 @@ import {
   resolvePostAuthRedirect,
   safeAuthRedirect,
 } from "@/lib/auth-redirect";
+import {
+  accessErrorMessage,
+  classifyAccessError,
+  type AccessErrorKind,
+} from "@/lib/user-facing-errors";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): AuthSearch => ({
@@ -46,7 +50,11 @@ type AuthSearch = {
 
 function localizedAuthError(error: unknown) {
   const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  if (message.includes("invalid login credentials")) return "Email atau kata sandi tidak sesuai.";
+  const accessError = classifyAccessError(error);
+  if (accessError) return accessErrorMessage(accessError);
+  if (message.includes("invalid login credentials")) {
+    return "Email atau kata sandi tidak sesuai. Jika belum memiliki akun, silakan daftar.";
+  }
   if (message.includes("user already registered") || message.includes("already registered")) {
     return "Akun dengan email ini sudah terdaftar.";
   }
@@ -77,6 +85,30 @@ function AuthPage() {
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [passwordUpdated, setPasswordUpdated] = useState(false);
+  const [authFailure, setAuthFailure] = useState<{
+    kind: AccessErrorKind | null;
+    message: string;
+    emailUnconfirmed: boolean;
+    accountAlreadyExists: boolean;
+  } | null>(null);
+
+  function showAuthError(error: unknown) {
+    const kind = classifyAccessError(error);
+    const message = localizedAuthError(error);
+    const originalMessage =
+      error && typeof error === "object" && "message" in error
+        ? String(error.message).toLowerCase()
+        : String(error).toLowerCase();
+    setAuthFailure({
+      kind,
+      message,
+      emailUnconfirmed: originalMessage.includes("email not confirmed"),
+      accountAlreadyExists:
+        originalMessage.includes("user already registered") ||
+        originalMessage.includes("already registered"),
+    });
+    toast.error(message);
+  }
 
   useEffect(() => {
     if (search.recovery) {
@@ -125,6 +157,7 @@ function AuthPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    setAuthFailure(null);
     if ((mode === "up" || isRecovery) && password.length < 8) {
       toast.error("Kata sandi minimal 8 karakter.");
       return;
@@ -162,7 +195,7 @@ function AuthPage() {
         if (!data.session) setConfirmationPending(true);
       }
     } catch (err) {
-      toast.error(localizedAuthError(err));
+      showAuthError(err);
     } finally {
       setBusy(false);
     }
@@ -179,18 +212,10 @@ function AuthPage() {
       if (error) throw error;
       toast.success("Email konfirmasi telah dikirim ulang.");
     } catch (err) {
-      toast.error(localizedAuthError(err));
+      showAuthError(err);
     } finally {
       setResendBusy(false);
     }
-  }
-
-  async function oauth(provider: "google" | "lovable") {
-    rememberRequestedRedirect();
-    const result = await lovable.auth.signInWithOAuth(provider, {
-      redirect_uri: authCallbackUrl(window.location.origin),
-    });
-    if (result.error) toast.error(localizedAuthError(result.error));
   }
 
   async function finishPasswordUpdate() {
@@ -230,6 +255,44 @@ function AuthPage() {
         }
       />
       <Panel>
+        {authFailure && (
+          <div className="mb-4 grid gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-3" role="alert">
+            <p className="text-sm text-destructive">{authFailure.message}</p>
+            {(authFailure.kind || mode === "in") && (
+              <div className="flex flex-wrap gap-3 text-sm font-semibold">
+                <Link to="/" className="text-primary underline-offset-4 hover:underline">
+                  Kembali ke Beranda
+                </Link>
+                <Link
+                  to="/auth"
+                  search={{ mode: "up" }}
+                  className="text-primary underline-offset-4 hover:underline"
+                >
+                  Daftar akun BolaID
+                </Link>
+              </div>
+            )}
+            {authFailure.emailUnconfirmed && email && (
+              <Btn
+                type="button"
+                variant="outline"
+                disabled={resendBusy}
+                onClick={() => void resendConfirmation()}
+              >
+                {resendBusy ? "Mengirim…" : "Kirim ulang konfirmasi email"}
+              </Btn>
+            )}
+            {authFailure.accountAlreadyExists && (
+              <Link
+                to="/auth"
+                search={{ mode: "in", redirect: requestedTarget }}
+                className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Masuk dengan akun yang sudah terdaftar
+              </Link>
+            )}
+          </div>
+        )}
         {confirmationPending ? (
           <div className="grid gap-4 text-center" role="status" aria-live="polite">
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success">
@@ -286,22 +349,6 @@ function AuthPage() {
           </div>
         ) : (
           <>
-            {mode !== "reset" && !isRecovery && (
-              <>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Btn variant="outline" onClick={() => oauth("google")} type="button">
-                    Lanjut dengan Google
-                  </Btn>
-                  <Btn variant="outline" onClick={() => oauth("lovable")} type="button">
-                    Lanjut dengan Lovable
-                  </Btn>
-                </div>
-                <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" /> atau email
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-              </>
-            )}
             {mode !== "reset" && !isRecovery ? (
               <Segmented
                 value={mode}

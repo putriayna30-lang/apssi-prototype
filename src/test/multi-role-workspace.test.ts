@@ -25,7 +25,12 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-  return { ...actual, useNavigate: () => mocks.navigate };
+  return {
+    ...actual,
+    Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) =>
+      createElement("a", { href: to, className }, children),
+    useNavigate: () => mocks.navigate,
+  };
 });
 
 vi.mock("@/lib/roles", async (importOriginal) => {
@@ -133,9 +138,32 @@ describe("multi-role workspace access", () => {
       ),
     );
 
-    expect(screen.getByRole("heading", { name: "Akses Terbatas" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Akses Ditolak (403)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Kembali ke Dashboard Utama" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Beranda" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Periksa Akun" })).toHaveAttribute("href", "/account");
     expect(screen.queryByText("Protected finance content")).not.toBeInTheDocument();
+  });
+
+  it("offers homepage and account recovery when the user has no active roles", () => {
+    mocks.roleHook = () => ({
+      roles: [],
+      isLoading: false,
+      isAuthenticated: true,
+      primaryRole: null,
+      switchWorkspace: vi.fn(),
+    });
+
+    render(
+      createElement(RoleGuard, {
+        allowedRoles: ["ssb"],
+        children: createElement("p", null, "Protected finance content"),
+      }),
+    );
+
+    expect(screen.getByRole("link", { name: "Beranda" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Periksa Akun" })).toHaveAttribute("href", "/account");
+    expect(screen.queryByRole("button", { name: "Buka Akun" })).not.toBeInTheDocument();
   });
 
   it("allows authenticated users to reach only the parent consent claim surface", () => {

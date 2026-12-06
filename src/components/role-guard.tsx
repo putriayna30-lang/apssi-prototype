@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
 import { useRole, type RoleId } from "@/lib/roles";
 import { useUserRoles } from "@/lib/user-roles";
@@ -52,23 +52,43 @@ export function RoleGuard({
     <section className="mx-auto max-w-xl py-12" role="alert">
       <div className="border-l-4 border-warning bg-card p-6">
         <ShieldAlert className="h-8 w-8 text-warning" aria-hidden="true" />
-        <h1 className="mt-4 text-xl font-bold text-foreground">Akses Terbatas</h1>
+        <h1 className="mt-4 text-xl font-bold text-foreground">Akses Ditolak (403)</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Akun Anda belum memiliki kredensial resmi untuk peran ini. Role aktif Anda tidak berubah.
+          Akun Anda belum memiliki izin resmi untuk halaman ini. Peran aktif tidak berubah. Buka
+          Beranda, atau periksa pengajuan dan peran yang tertaut pada halaman Akun.
         </p>
-        <button
-          type="button"
-          onClick={() => {
-            if (returnRole) {
-              void switchWorkspace(returnRole).catch(() => undefined);
-            } else {
-              void navigate({ to: fallbackPath as never });
-            }
-          }}
-          className="mt-5 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          Kembali ke Dashboard Utama
-        </button>
+        <div className="mt-5 flex flex-wrap gap-2">
+          {returnRole && (
+            <button
+              type="button"
+              onClick={() => void switchWorkspace(returnRole).catch(() => undefined)}
+              className="inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Kembali ke Dashboard Utama
+            </button>
+          )}
+          <Link
+            to="/"
+            className="inline-flex min-h-10 items-center justify-center rounded-md border px-4 text-sm font-semibold transition-colors hover:bg-muted"
+          >
+            Beranda
+          </Link>
+          <Link
+            to="/account"
+            className="inline-flex min-h-10 items-center justify-center rounded-md border px-4 text-sm font-semibold transition-colors hover:bg-muted"
+          >
+            Periksa Akun
+          </Link>
+          {!returnRole && fallbackPath !== "/account" && (
+            <button
+              type="button"
+              onClick={() => void navigate({ to: fallbackPath as never })}
+              className="inline-flex min-h-10 items-center justify-center rounded-md border px-4 text-sm font-semibold transition-colors hover:bg-muted"
+            >
+              {fallbackPath === "/account" ? "Buka Akun" : "Lanjutkan"}
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );
