@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { checkinMessage, parsePassportCode, passportQrPayload } from "@/lib/passport";
-import { player } from "@/lib/mock-data";
+
+const testPlayer = {
+  name: "Rizky Pratama",
+  footballId: "IDN-FB-2016-000123",
+  passportToken: "7f3c9a2e51d84b06c1e2a9d4",
+};
 
 describe("Football Passport QR", () => {
   it("encodes only the random passport token, not player details", () => {
-    const payload = passportQrPayload(player.passportToken);
-    expect(payload).toBe(`BOLAID:P:${player.passportToken}`);
-    expect(payload).not.toContain(player.name);
-    expect(payload).not.toContain(player.footballId);
+    const payload = passportQrPayload(testPlayer.passportToken);
+    expect(payload).toBe(`BOLAID:P:${testPlayer.passportToken}`);
+    expect(payload).not.toContain(testPlayer.name);
+    expect(payload).not.toContain(testPlayer.footballId);
   });
 
   it("accepts a scanned passport QR", () => {

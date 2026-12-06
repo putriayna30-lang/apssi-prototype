@@ -1,5 +1,4 @@
 import { BadgeCheck } from "lucide-react";
-import { player as fixture } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
 import { passportQrPayload } from "@/lib/passport";
@@ -34,7 +33,14 @@ export type PassportData = {
 };
 
 export function FootballIdCard({ className, data }: { className?: string; data?: PassportData }) {
-  const player: PassportData = data ?? fixture;
+  if (!data) {
+    return (
+      <div className={cn("rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground", className)}>
+        Data kartu paspor belum tersedia.
+      </div>
+    );
+  }
+  const player = data;
   const fields = [
     ["Tahun lahir", String(player.birthYear)],
     ["Posisi", player.position],

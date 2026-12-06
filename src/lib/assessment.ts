@@ -1,7 +1,12 @@
 import { z } from "zod";
-import { assessmentTemplate } from "@/lib/mock-data";
 
-export { assessmentTemplate };
+export const assessmentTemplate = [
+  { group: "Teknik", items: ["Kontrol bola", "Passing", "Receiving", "Dribbling", "Shooting"] },
+  { group: "Taktik", items: ["Positioning", "Pengambilan keputusan", "Awareness"] },
+  { group: "Fisik", items: ["Kecepatan", "Kelincahan", "Koordinasi"] },
+  { group: "Mental", items: ["Disiplin", "Kerja sama", "Percaya diri", "Mau dilatih"] },
+  { group: "Sosial", items: ["Respek", "Fair play", "Komunikasi"] },
+] as const;
 
 export const ASSESSMENT_ITEMS: string[] = assessmentTemplate.flatMap((g) => g.items);
 

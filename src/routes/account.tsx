@@ -246,6 +246,9 @@ function AccountPage() {
         ]),
       ]
     : [];
+  const singleActiveRole = activeRoleIds.length === 1
+    ? roles.find((item) => item.id === activeRoleIds[0])
+    : undefined;
 
   const saveProfileMutation = useMutation({
     mutationFn: async () => {
@@ -528,7 +531,34 @@ function AccountPage() {
           <Panel>
             <SectionTitle eyebrow="Satu akun, banyak peran" title="Peran saya" />
             {account && activeRoleIds.length > 0 ? (
-              <ul className="grid gap-1.5">
+              activeRoleIds.length === 1 && singleActiveRole ? (
+                <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-signal text-signal-foreground">
+                        <singleActiveRole.icon className="h-[18px] w-[18px]" />
+                      </span>
+                      <div>
+                        <p className="font-display text-base font-bold">{singleActiveRole.label}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {singleActiveRole.product} · {singleActiveRole.person}
+                        </p>
+                      </div>
+                    </div>
+                    <Pill tone="signal">Peran Aktif Tunggal</Pill>
+                  </div>
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    Akun Anda terdaftar dengan 1 peran aktif resmi: {singleActiveRole.label}. Fitur alih
+                    workspace dinonaktifkan untuk akun peran tunggal demi menjaga integritas data.
+                    Untuk menambah peran (Pelatih, Wasit, Staf SSB, atau Wali), lengkapi pengajuan di
+                    Pusat Pengajuan & Klaim Peran di bawah.
+                  </p>
+                  <Btn type="button" className="mt-4" onClick={() => pick(singleActiveRole.id)}>
+                    Buka Workspace {singleActiveRole.label}
+                  </Btn>
+                </div>
+              ) : activeRoleIds.length > 1 ? (
+                <ul className="grid gap-1.5">
                 {activeRoleIds.map((id) => {
                   const r = roles.find((item) => item.id === id);
                   if (!r) return null;
@@ -567,7 +597,8 @@ function AccountPage() {
                     </li>
                   );
                 })}
-              </ul>
+                </ul>
+              ) : null
             ) : account ? (
               <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
                 <p className="text-sm font-bold">Aktifkan akses BolaID Anda</p>
@@ -588,7 +619,7 @@ function AccountPage() {
                 Masuk untuk melihat peran yang terhubung ke akun Anda.
               </p>
             )}
-            {account && activeRoleIds.length > 0 && (
+            {account && activeRoleIds.length > 1 && (
               <p className="mt-3 text-xs text-muted-foreground">
                 Hanya peran dan keanggotaan yang terdaftar untuk akun ini yang dapat dipilih.
               </p>

@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck } from "lucide-react";
-import { Panel, Pill } from "@/components/kit";
+import { Panel, Pill, buttonVariants } from "@/components/kit";
 import { RolePage } from "@/components/role-page";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -61,7 +61,36 @@ function PRefereeprofile() {
     );
   }
 
-  if (!userQ.data) return <DemoRefereeProfile />;
+  if (!userQ.data) {
+    return (
+      <RolePage
+        eyebrow="Referee ID"
+        title="Profil & Lisensi Wasit"
+        sections={[
+          {
+            title: "Autentikasi Diperlukan",
+            rows: [
+              {
+                title: "Masuk ke Akun Wasit Resmi",
+                sub: "Profil dan riwayat penugasan terhubung langsung ke lisensi resmi Anda di database federasi.",
+                tone: "neutral",
+              },
+            ],
+          },
+        ]}
+      >
+        <div className="mt-4 flex justify-start">
+          <Link
+            to="/auth"
+            search={{ redirect: "/referee_/profile", mode: undefined, recovery: false }}
+            className={buttonVariants({ variant: "signal" })}
+          >
+            Masuk ke Akun
+          </Link>
+        </div>
+      </RolePage>
+    );
+  }
 
   const licenses = licensesQ.data ?? [];
   const licenseLabels: Record<string, string> = {
@@ -117,31 +146,5 @@ function PRefereeprofile() {
         </Panel>
       )}
     </RolePage>
-  );
-}
-
-function DemoRefereeProfile() {
-  return (
-    <RolePage
-      eyebrow="Referee ID · RF-IDN-0442"
-      title="Profil & Lisensi"
-      stats={[
-      { label: "Lisensi", value: "C2" },
-      { label: "Wilayah", value: "Makassar" },
-      { label: "Laga dipimpin", value: "64" },
-      { label: "Rating", value: "4.7", sub: "dari panitia" }
-      ]}
-      sections={[
-      { title: "Lisensi & sertifikasi", rows: [
-        {"title": "Lisensi Wasit C2", "sub": "PSSI · berlaku s.d. Des 2027", "tag": "Aktif", "tone": "success"},
-        {"title": "Kursus Laws of the Game 2026", "sub": "Selesai Agu 2026", "tag": "Terverifikasi", "tone": "success"},
-        {"title": "Upgrade ke C1", "sub": "Pendaftaran Feb 2027", "tag": "Rencana", "tone": "neutral"}
-      ] },
-      { title: "Riwayat terakhir", rows: [
-        {"title": "SSB Garuda vs SSB Pelita", "sub": "MYC 2027 · U10", "meta": "9 Nov"},
-        {"title": "Akademi Celebes vs SSB Bintang", "sub": "Liga Askot", "meta": "2 Nov"}
-      ] }
-      ]}
-    />
   );
 }

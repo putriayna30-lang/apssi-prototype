@@ -7,7 +7,6 @@ import { Btn, PageHeader, Panel, Pill, SectionTitle, Stat, buttonVariants } from
 import { supabase } from "@/integrations/supabase/client";
 import { validateEventInput } from "@/lib/match-events";
 import { confirmMatchAssignment, submitMatchRefereeReport } from "@/lib/referee";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/referee_/match/$matchId")({
   head: () => ({ meta: [{ title: "Kontrol Pertandingan · BolaID" }] }),
@@ -205,13 +204,17 @@ function RefereeMatchPage() {
   if (!currentUserQ.data) {
     return (
       <Panel>
-        <SectionTitle eyebrow="Mode demo" title="Masuk untuk membuka kontrol laga" />
+        <SectionTitle eyebrow="Autentikasi Diperlukan" title="Masuk untuk membuka kontrol laga" />
         <p className="text-sm text-muted-foreground">
-          Kontrol pertandingan resmi hanya tersedia untuk wasit yang ditugaskan dan panitia.
-          Anda tetap dapat melihat contoh portal wasit.
+          Kontrol pertandingan hanya tersedia bagi wasit resmi berlisensi yang ditugaskan atau
+          panitia terverifikasi. Masuk untuk memeriksa akses Anda ke laga ini.
         </p>
-        <Link to="/referee" className={cn(buttonVariants({ variant: "outline" }), "mt-4")}>
-          Buka portal demo wasit
+        <Link
+          to="/auth"
+          search={{ redirect: `/referee/match/${matchId}` }}
+          className={buttonVariants({ variant: "signal", className: "mt-4" })}
+        >
+          Masuk ke Akun Wasit
         </Link>
       </Panel>
     );

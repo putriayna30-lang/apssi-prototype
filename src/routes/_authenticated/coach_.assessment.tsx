@@ -237,7 +237,7 @@ function PlayerAssessment({ player }: { player: Player }) {
   });
 
   const history = historyQ.data ?? [];
-  const groupAvg = (items: string[]) =>
+  const groupAvg = (items: readonly string[]) =>
     items.reduce((s, i) => s + (scores[i] ?? 0), 0) / items.length;
 
   return (
