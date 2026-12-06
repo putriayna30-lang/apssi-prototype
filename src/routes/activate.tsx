@@ -76,7 +76,8 @@ function ActivatePage() {
       }
       setBolaId(profileResult.data?.bola_id ?? "");
       if (onboardingResult.data?.completed_at) {
-        void navigate({ to: "/account", replace: true });
+        const destination = await resolvePostAuthRedirect(data.user.id);
+        void navigate({ to: safeAuthRedirect(destination) as "/account", replace: true });
         return;
       }
       setLoading(false);

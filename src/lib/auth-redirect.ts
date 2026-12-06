@@ -28,6 +28,15 @@ const roleHome: Record<string, string> = {
   scout: "/scout",
 };
 
+const intentHome: Record<string, string> = {
+  parent: "/parent",
+  player: "/player",
+  coach: "/coach",
+  club_admin: "/ssb",
+  referee: "/referee",
+  scout: "/scout",
+};
+
 type RoleRpcClient = {
   rpc: (
     functionName: string,
@@ -52,20 +61,22 @@ export async function resolvePostAuthRedirect(
   const onboardingClient = supabase as unknown as OnboardingQueryClient;
   const onboarding = await onboardingClient
     .from("account_onboarding")
-    .select("completed_at")
+    .select("completed_at, selected_intent")
     .eq("user_id", userId)
     .maybeSingle();
 
   if (onboarding.error) return "/activate";
-  const completedAt = (onboarding.data as { completed_at?: string | null } | null)?.completed_at;
-  if (onboarding.data && !completedAt) return "/activate";
-
-  const smartDestination = await resolveSmartRedirect(userId);
-  if (smartDestination === "/account") return "/account";
+  const onboardingData = onboarding.data as
+    | { completed_at?: string | null; selected_intent?: string | null }
+    | null;
+  if (!onboardingData?.completed_at) return "/activate";
 
   const target = isSafeAuthRedirect(requestedTarget) ? requestedTarget : undefined;
   if (target && !["/activate", "/auth", "/account"].includes(target)) return target;
-  return smartDestination;
+
+  const smartDestination = await resolveSmartRedirect(userId);
+  if (smartDestination !== "/account") return smartDestination;
+  return intentHome[onboardingData.selected_intent ?? ""] ?? "/account";
 }
 
 export async function resolveSmartRedirect(userId: string): Promise<string> {

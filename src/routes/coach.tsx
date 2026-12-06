@@ -22,6 +22,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { fetchCoachCpdSummary, type CoachCpdSummary } from "@/lib/apssi-events";
 import { fetchIntelligenceMetrics } from "@/lib/apssi-intelligence";
 import { fetchCoachSanctions } from "@/lib/coach-harmony";
+import { useUserRoles } from "@/lib/user-roles";
+import { useSessionUserId } from "@/components/player-record";
 
 export const Route = createFileRoute("/coach")({
   head: () => ({
@@ -41,12 +43,58 @@ export const Route = createFileRoute("/coach")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: () => (
+  component: CoachRouteEntry,
+});
+
+function CoachRouteEntry() {
+  const userId = useSessionUserId();
+  const roleAccess = useUserRoles();
+  const onboardingQ = useQuery({
+    queryKey: ["coach-onboarding-intent", userId],
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("account_onboarding")
+        .select("selected_intent")
+        .eq("user_id", userId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data?.selected_intent ?? null;
+    },
+  });
+
+  if (
+    userId === undefined ||
+    roleAccess.isLoading ||
+    (Boolean(userId) && onboardingQ.isLoading)
+  ) {
+    return <p role="status" className="p-6 text-sm text-muted-foreground">Memeriksa dashboard pelatih…</p>;
+  }
+
+  if (roleAccess.roles.includes("coach")) return <CoachPage />;
+  if (userId && onboardingQ.data === "coach") return <CoachApplicationDashboard />;
+
+  return (
     <RoleGuard allowedRoles={["coach"]}>
       <CoachPage />
     </RoleGuard>
-  ),
-});
+  );
+}
+
+function CoachApplicationDashboard() {
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader eyebrow="Dashboard Pelatih" title="Pengajuan KTA Digital" />
+      <Panel className="mb-4 border-warning/40 bg-warning/10">
+        <p className="text-sm">
+          Akun aktif. Fitur operasional pelatih akan terbuka setelah verifikasi KTA dan lisensi oleh
+          APSSI.
+        </p>
+      </Panel>
+      <CoachApssiKta />
+    </div>
+  );
+}
 
 function CoachPage() {
   const [authUserId, setAuthUserId] = useState<string | null | undefined>(undefined);

@@ -721,4 +721,38 @@ workflowDescribe("staging database E2E workflows (real PostgreSQL, rollback fixt
       expect(jsonObject(claimRows[0]?.result).status).toBe("pending");
     });
   });
+
+  it("allows an active account to request authority review while its role is pending", async () => {
+    await rollbackFixture(async (tx) => {
+      const parent = await createAuthUser(tx, "active-pending-guardian");
+      const club = await createClub(tx, `E2E Active Account Club ${randomUUID()}`);
+      const player = await createPlayer(
+        tx,
+        club,
+        "Pemain Akun Aktif E2E",
+        `IDN-FB-2012-${randomUUID().slice(0, 8)}`,
+      );
+      await tx.unsafe(
+        "UPDATE public.account_onboarding SET selected_intent = 'parent', completed_at = now() WHERE user_id = $1",
+        [parent.id],
+      );
+      await tx.unsafe(
+        "INSERT INTO public.account_role_applications (user_id, role_key, status) VALUES ($1, 'parent', 'pending')",
+        [parent.id],
+      );
+
+      const eligibility = await asAuthenticated(tx, parent.id, () =>
+        tx.unsafe("SELECT public.can_link_account_entities() AS allowed"),
+      );
+      expect(eligibility[0]?.allowed).toBe(true);
+
+      const claimRows = await asAuthenticated(tx, parent.id, () =>
+        tx.unsafe(
+          "SELECT public.request_parent_link_claim($1, '2012-09-10'::date) AS result",
+          [player.footballId],
+        ),
+      );
+      expect(jsonObject(claimRows[0]?.result).status).toBe("pending");
+    });
+  });
 });

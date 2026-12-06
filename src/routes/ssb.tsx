@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { CalendarDays, CheckCircle2, MapPin, Search, ShieldAlert, Upload } from "lucide-react";
@@ -79,6 +79,33 @@ function SsbPage() {
 
 export function SsbOnboarding({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
+  const activationQ = useQuery({
+    queryKey: ["ssb-onboarding-activation", userId],
+    queryFn: async () => {
+      const { data: authData, error: authError } = await db.auth.getUser();
+      if (authError) throw authError;
+      if (!authData.user || authData.user.id !== userId) return false;
+      const { data, error } = await db
+        .from("account_onboarding")
+        .select("completed_at")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error) throw error;
+      return Boolean(authData.user.email_confirmed_at && data?.completed_at);
+    },
+  });
+  const profileQ = useQuery({
+    queryKey: ["ssb-onboarding-profile", userId],
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("profiles")
+        .select("bola_id")
+        .eq("id", userId)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [uploading, setUploading] = useState(false);
@@ -95,17 +122,22 @@ export function SsbOnboarding({ userId }: { userId: string }) {
   });
 
   const register = useMutation({
-    mutationFn: () => registerClub({
-      name: form.name,
-      city: form.city,
-      address: form.address,
-      founded_year: form.founded_year ? Number(form.founded_year) : null,
-      legal_entity_type: form.legal_entity_type,
-      contact_name: form.contact_name,
-      contact_phone: form.contact_phone,
-      registration_number: form.registration_number,
-      document_url: form.document_url,
-    }),
+    mutationFn: () => {
+      if (activationQ.data !== true) {
+        throw new Error("Konfirmasi email dan selesaikan onboarding sebelum mendaftarkan SSB.");
+      }
+      return registerClub({
+        name: form.name,
+        city: form.city,
+        address: form.address,
+        founded_year: form.founded_year ? Number(form.founded_year) : null,
+        legal_entity_type: form.legal_entity_type,
+        contact_name: form.contact_name,
+        contact_phone: form.contact_phone,
+        registration_number: form.registration_number,
+        document_url: form.document_url,
+      });
+    },
     onSuccess: async () => {
       toast.success("Pendaftaran SSB berhasil dikirim dan masuk antrean verifikasi.");
       setOpen(false);
@@ -149,6 +181,43 @@ export function SsbOnboarding({ userId }: { userId: string }) {
           <Btn onClick={() => { setStep(1); setOpen(true); }}>Daftarkan SSB Baru</Btn>
         </div>
       </Panel>
+      <Panel className="mt-3">
+        <SectionTitle eyebrow="Identitas BolaID" title="Klub tujuan" />
+        <dl className="grid gap-3 text-sm sm:grid-cols-3">
+          <div>
+            <dt className="text-xs text-muted-foreground">BolaID akun pengurus</dt>
+            <dd className="mt-1 font-mono font-semibold">
+              {profileQ.data?.bola_id ?? (profileQ.isError ? "Gagal dimuat" : "Memuat…")}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Nama SSB tujuan</dt>
+            <dd className="mt-1 font-semibold">{form.name.trim() || "Belum ditentukan"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Status klub</dt>
+            <dd className="mt-1 font-semibold">Belum terdaftar</dd>
+          </div>
+        </dl>
+      </Panel>
+      {activationQ.data !== true && (
+        <Panel className="mt-3 border-warning/40 bg-warning/10">
+          <p className="text-sm">
+            {activationQ.isError
+              ? "Status aktivasi akun gagal dimuat."
+              : "Konfirmasi email dan selesaikan onboarding sebelum mendaftarkan SSB."}
+          </p>
+          {activationQ.isError ? (
+            <Btn className="mt-3" size="sm" variant="outline" onClick={() => void activationQ.refetch()}>
+              Coba lagi
+            </Btn>
+          ) : (
+            <Link to="/activate" className="mt-3 inline-flex text-sm font-semibold underline">
+              Lanjutkan aktivasi akun
+            </Link>
+          )}
+        </Panel>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[92vh] overflow-y-auto">
@@ -198,7 +267,7 @@ export function SsbOnboarding({ userId }: { userId: string }) {
             {step < 3 ? (
               <Btn type="button" disabled={!canNext} onClick={() => setStep((current) => current + 1)}>Lanjut</Btn>
             ) : (
-              <Btn type="button" disabled={!canNext || register.isPending} onClick={() => register.mutate()}>{register.isPending ? "Mengirim…" : "Kirim Pendaftaran"}</Btn>
+              <Btn type="button" disabled={!canNext || activationQ.data !== true || register.isPending} onClick={() => register.mutate()}>{register.isPending ? "Mengirim…" : "Kirim Pendaftaran"}</Btn>
             )}
           </DialogFooter>
         </DialogContent>
@@ -335,6 +404,23 @@ function ClubDashboard({ memberships, userId }: { memberships: ClubMembership[];
           Roster dan sesi hanya menampilkan data klub yang menghubungkan akun Anda.
         </p>
       </PageHeader>
+
+      <Panel className="mb-4">
+        <dl className="grid gap-3 text-sm sm:grid-cols-3">
+          <div>
+            <dt className="text-xs text-muted-foreground">Club ID</dt>
+            <dd className="mt-1 break-all font-mono font-semibold">{clubId}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Status verifikasi</dt>
+            <dd className="mt-1 font-semibold">{club?.legal_status ?? "Belum tersedia"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">BolaID pengurus</dt>
+            <dd className="mt-1 font-semibold">Tersedia di Akun & Peran</dd>
+          </div>
+        </dl>
+      </Panel>
 
       {club?.legal_status === "pending" && (
         <Panel className="mb-4 border-amber-300 bg-amber-50 text-amber-950">

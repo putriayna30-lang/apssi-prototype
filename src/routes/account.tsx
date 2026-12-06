@@ -54,22 +54,6 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
-type RoleApplicationStatus = {
-  role_key: string;
-  status: "pending" | "verified" | "rejected" | "suspended";
-  authority_type: string | null;
-  submitted_at: string | null;
-  reviewed_at: string | null;
-  rejection_reason: string | null;
-};
-
-type RoleStatusRpcClient = {
-  rpc: (
-    functionName: string,
-    args: Record<string, unknown>,
-  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
-};
-
 type NotificationPreferences = {
   whatsapp: boolean;
   email: boolean;
@@ -136,7 +120,6 @@ function AccountPage() {
         officialResult,
         scoutResult,
         coachKtaResult,
-        roleApplicationResult,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
         supabase
@@ -182,9 +165,6 @@ function AccountPage() {
           .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
-        (supabase as unknown as RoleStatusRpcClient).rpc("get_account_role_status", {
-          p_user_id: user.id,
-        }),
       ]);
       for (const result of [
         profileResult,
@@ -196,7 +176,6 @@ function AccountPage() {
         officialResult,
         scoutResult,
         coachKtaResult,
-        roleApplicationResult,
       ]) {
         if (result.error) throw result.error;
       }
@@ -236,10 +215,6 @@ function AccountPage() {
         refereeLicenses: refereeResult.data ?? [],
         scoutProfile: scoutResult.data,
         coachKta: coachKtaResult.data,
-        roleApplication:
-          roleApplicationResult.error || !roleApplicationResult.data
-            ? null
-            : (roleApplicationResult.data as RoleApplicationStatus),
         official: officialResult.data
           ? { ...officialResult.data, chapter: chapterResult?.data ?? null }
           : null,
@@ -316,8 +291,10 @@ function AccountPage() {
         ]),
       ]
     : [];
-  const canLinkEntities =
-    account?.roleApplication?.status === "verified" || activeRoleIds.length > 0;
+  const accountIsActive = Boolean(
+    account?.user.email_confirmed_at && account.onboarding?.completed_at,
+  );
+  const canLinkEntities = accountIsActive || activeRoleIds.length > 0;
   const singleActiveRole = activeRoleIds.length === 1
     ? roles.find((item) => item.id === activeRoleIds[0])
     : undefined;
@@ -692,14 +669,17 @@ function AccountPage() {
               ) : null
             ) : account ? (
               <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
-                <p className="text-sm font-bold">Aktifkan akses BolaID Anda</p>
+                <p className="text-sm font-bold">
+                  {accountIsActive ? "Akun BolaID aktif" : "Aktivasi akun belum selesai"}
+                </p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Belum ada peran resmi yang tertaut. Mendaftarkan SSB atau melengkapi pengajuan
-                  lisensi tetap tersedia melalui pusat pengajuan.
+                  {accountIsActive
+                    ? "Dashboard peran masih kosong. Akses operasional akan terbuka setelah verifikasi oleh otoritas role terkait."
+                    : "Konfirmasi email dan selesaikan onboarding untuk mengaktifkan dashboard peran."}
                 </p>
                 {!canLinkEntities && (
                   <p className="mt-2 text-sm text-muted-foreground">
-                    Penautan profil pemain/anak tersedia setelah akun terverifikasi atau peran aktif.
+                    Selesaikan konfirmasi email dan pilihan onboarding untuk mengajukan penautan.
                   </p>
                 )}
               </div>
@@ -722,31 +702,18 @@ function AccountPage() {
                 <div className="mb-3 rounded-lg border border-warning/30 bg-warning/5 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-semibold uppercase text-muted-foreground">Peran terkunci</p>
+                      <p className="text-xs font-semibold uppercase text-muted-foreground">Jalur onboarding</p>
                       <p className="mt-1 text-sm font-bold">
                         {onboardingIntentLabels[account.onboarding.selected_intent] ?? "Umum"}
                       </p>
                     </div>
-                    {account.roleApplication?.status === "pending" ? (
-                      <Pill tone="warning">Menunggu Verifikasi</Pill>
-                    ) : account.roleApplication?.status === "rejected" ? (
-                      <Pill tone="danger">Pengajuan Ditolak</Pill>
-                    ) : account.roleApplication?.status === "suspended" ? (
-                      <Pill tone="danger">Akses Ditangguhkan</Pill>
-                    ) : account.roleApplication?.status === "verified" ? (
-                      <Pill tone="success">Verifikasi Selesai</Pill>
-                    ) : (
-                      <Pill tone="neutral">Belum Memiliki Pengajuan</Pill>
-                    )}
+                    <Pill tone={accountIsActive ? "success" : "warning"}>
+                      {accountIsActive ? "Akun Aktif" : "Belum Aktif"}
+                    </Pill>
                   </div>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    {account.roleApplication?.status === "pending"
-                      ? "Pilihan sudah dikunci. Fitur peran akan terbatas sampai otoritas menyelesaikan verifikasi."
-                      : account.roleApplication?.status === "rejected"
-                        ? `Pengajuan memerlukan peninjauan ulang: ${account.roleApplication.rejection_reason || "Belum ada alasan ditampilkan."}`
-                        : account.roleApplication?.status === "verified"
-                          ? "Verifikasi resmi tercatat. Fitur tersedia sesuai role aktif yang terhubung."
-                          : "Pilihan ini belum memberikan hak akses. Lengkapi pengajuan terkait pada pusat klaim peran."}
+                    Akun aktif setelah email dikonfirmasi dan onboarding selesai. Verifikasi akses
+                    peran tetap dilakukan oleh otoritas terkait, seperti APSSI, asosiasi, atau SSB.
                   </p>
                 </div>
               )}

@@ -118,7 +118,8 @@ export function ParentLinkClaim({ userId }: { userId: string }) {
       <Panel>
         <SectionTitle eyebrow="Status akun" title="Penautan belum tersedia" />
         <p className="text-sm text-muted-foreground">
-          Penautan profil pemain tersedia setelah akun terverifikasi atau salah satu peran Anda aktif.
+          Penautan profil pemain tersedia setelah akun aktif. Permintaan tetap menunggu persetujuan
+          admin SSB terkait.
         </p>
         {eligibilityQ.isError && (
           <p role="alert" className="mt-3 text-sm text-destructive">

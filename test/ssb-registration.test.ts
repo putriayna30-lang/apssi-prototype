@@ -53,4 +53,14 @@ describe("SSB registration payload", () => {
     expect(migration).toContain("Verifikasi SSB Memerlukan Perbaikan");
     expect(migration).toContain("VALUES (v_posting.club_id, v_application.coach_user_id, 'coach')");
   });
+
+  it("does not grant global organizer access when a club application is submitted", () => {
+    const migration = readFileSync(
+      "supabase/migrations/20261219000000_role_intent_onboarding_authority_gates.sql",
+      "utf8",
+    );
+
+    expect(migration).toContain("INSERT INTO public.club_members (club_id, user_id, role)");
+    expect(migration).not.toContain("VALUES (v_user_id, 'organizer')");
+  });
 });

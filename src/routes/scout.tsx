@@ -204,16 +204,26 @@ function ScoutPage() {
     );
   }
   if (!verified) {
+    const profileStatus = scoutProfileQ.data?.verification_status;
+    const statusTitle =
+      profileStatus === "pending"
+        ? "Verifikasi asosiasi sedang berjalan"
+        : profileStatus === "rejected"
+          ? "Profil scout perlu diperbaiki"
+          : "Profil scout belum terdaftar";
     return (
       <div className="mx-auto max-w-3xl space-y-5">
-        <PageHeader eyebrow="Scouting Engine" title="Verifikasi asosiasi diperlukan" />
+        <PageHeader eyebrow="Scouting Engine" title={statusTitle} />
         <Panel className="flex items-start gap-3 border-warning/40 bg-warning/10">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
           <p className="text-sm leading-relaxed">
-            Akun Anda sedang dalam proses verifikasi asosiasi. Fitur pencarian bakat akan aktif
-            setelah lisensi pemantau bakat disetujui.
+            Talent pool hanya tersedia setelah profil dan lisensi disetujui asosiasi. Status role
+            tidak memberikan akses operasional dengan sendirinya.
           </p>
         </Panel>
+        <Link to="/account" className="inline-flex text-sm font-semibold text-primary underline">
+          Buka pusat akun dan pengajuan
+        </Link>
       </div>
     );
   }

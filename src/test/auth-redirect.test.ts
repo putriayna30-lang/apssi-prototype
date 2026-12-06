@@ -79,14 +79,23 @@ describe("auth callback redirects", () => {
     await expect(resolvePostAuthRedirect("user-1", "/coach")).resolves.toBe("/activate");
   });
 
-  it("honors a safe destination only when the account has an active role", async () => {
+  it("honors safe destinations for active accounts before role verification", async () => {
     mocks.rows.set("account_onboarding", { completed_at: "2026-12-07T00:00:00Z" });
 
-    await expect(resolvePostAuthRedirect("user-1", "/parent/claim")).resolves.toBe("/account");
+    await expect(resolvePostAuthRedirect("user-1", "/parent/claim")).resolves.toBe("/parent/claim");
 
     mocks.rows.set("player_links", { id: "parent-link" });
     await expect(resolvePostAuthRedirect("user-1", "/parent/claim")).resolves.toBe("/parent/claim");
     await expect(resolvePostAuthRedirect("user-1", "https://evil.example")).resolves.toBe("/parent");
+  });
+
+  it("routes a verified account to its selected role dashboard when it has no active role", async () => {
+    mocks.rows.set("account_onboarding", {
+      completed_at: "2026-12-07T00:00:00Z",
+      selected_intent: "club_admin",
+    });
+
+    await expect(resolvePostAuthRedirect("user-1")).resolves.toBe("/ssb");
   });
 
   it("resolves the highest-priority database role", async () => {
