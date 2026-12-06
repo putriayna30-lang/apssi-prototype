@@ -97,7 +97,7 @@ export async function fetchVerificationQueue() {
     (supabase as any).rpc("get_club_verification_queue"),
     supabase
       .from("coach_licenses")
-      .select("id, coach_name, club_id, license_level, license_number, issued_year, expiry_date, status, created_at, clubs(name, city)")
+      .select("id, coach_user_id, coach_name, club_id, license_level, license_number, issued_year, expiry_date, status, created_at, clubs(name, city)")
       .eq("status", "pending")
       .order("created_at"),
   ]);

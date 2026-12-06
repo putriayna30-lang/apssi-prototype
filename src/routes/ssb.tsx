@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { fetchClubCoaches } from "@/lib/coach-harmony";
 import {
   registerClub,
   resubmitClubDocs,
@@ -282,6 +283,12 @@ function ClubDashboard({ memberships, userId }: { memberships: ClubMembership[];
       }[];
     },
   });
+  const coachesQ = useQuery({
+    queryKey: ["club-coaches", clubId],
+    enabled: !!clubId,
+    queryFn: () => fetchClubCoaches(clubId),
+  });
+
   const sessionsQ = useQuery({
     queryKey: ["ssb-dashboard-sessions", clubId],
     enabled: !!clubId,
@@ -365,6 +372,40 @@ function ClubDashboard({ memberships, userId }: { memberships: ClubMembership[];
         <Stat label="Sesi mendatang" value={sessionsQ.data?.length ?? 0} />
         <Stat label="Akses Anda" value={membership?.role ?? "—"} />
       </div>
+
+      <section className="mt-5" aria-label="Staf dan pelatih terdaftar">
+        <SectionTitle eyebrow="Sumber daya kepelatihan" title="Staf & Pelatih Terdaftar" />
+        <Panel className="mt-3 p-0">
+          {coachesQ.isLoading ? (
+            <p className="p-4 text-sm text-muted-foreground">Memuat staf pelatih…</p>
+          ) : coachesQ.isError ? (
+            <p className="p-4 text-sm text-destructive">Data staf pelatih gagal dimuat.</p>
+          ) : !coachesQ.data?.length ? (
+            <p className="p-4 text-sm text-muted-foreground">Belum ada pelatih resmi terdaftar di klub.</p>
+          ) : (
+            <div className="divide-y">
+              {coachesQ.data.map((coach) => (
+                <article key={coach.user_id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-bold">
+                    {coach.photo_url ? <img src={coach.photo_url} alt="" className="h-full w-full rounded-full object-cover" /> : coach.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{coach.name}</p>
+                    <p className="text-xs text-muted-foreground">KTA: {coach.kta_number ?? "Belum tersedia"} · {coach.apssi_status ?? "draft"}</p>
+                    <p className="text-xs text-muted-foreground">Lisensi: {coach.license_level ?? "Belum terdata"} · {coach.license_number ?? "Tanpa nomor sertifikat"} · {coach.license_status ?? "pending"}</p>
+                  </div>
+                  <Pill tone={coach.harmony_status === "eligible" ? "success" : coach.harmony_status === "pending" ? "warning" : "danger"}>
+                    {coach.harmony_status === "eligible" ? "Eligible" : coach.harmony_status === "pending" ? "Menunggu Verifikasi" : "Tidak Eligible"}
+                  </Pill>
+                  {coach.license_status !== "verified" && (
+                    <p className="text-xs text-muted-foreground sm:max-w-56">Pelatih diminta mengunggah berkas sertifikat lisensi di portal pelatih.</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </section>
 
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.3fr]">
         <Panel>

@@ -99,6 +99,8 @@ function VerificationPage() {
     void queryClient.invalidateQueries({ queryKey: ["association-verification-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["association-tournament-sanction-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["association-referee-license-queue"] });
+    void queryClient.invalidateQueries({ queryKey: ["coach-dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["club-coaches"] });
     void queryClient.invalidateQueries({ queryKey: ASSOCIATION_AUDIT_QUERY_KEY });
   };
   const [kind, setKind] = useState<"all" | "club" | "license" | "tournament" | "referee" | "discipline">("all");
@@ -148,6 +150,17 @@ function VerificationPage() {
     queryKey: ["association-tournament-sanction-queue"],
     enabled: adminQ.data === true,
     queryFn: fetchTournamentSanctionQueue,
+  });
+  const coachProfilesQ = useQuery({
+    queryKey: ["association-coach-kta-profiles"],
+    enabled: adminQ.data === true,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("coach_apssi_profiles")
+        .select("coach_user_id, kta_number, registration_status, chapter:apssi_chapters(code, name, level)");
+      if (error) throw error;
+      return data ?? [];
+    },
   });
   const refereeQueueQ = useQuery({
     queryKey: ["association-referee-license-queue"],
@@ -442,6 +455,14 @@ function VerificationPage() {
                     ) : item.kind === "license" ? (
                       <>
                         <p className="text-sm font-semibold">{item.record.coach_name}</p>
+                        {( () => {
+                          const profile = (coachProfilesQ.data ?? []).find((candidate) => candidate.coach_user_id === (item.record as any).coach_user_id);
+                          return profile ? (
+                            <p className="mt-1 text-xs text-foreground">
+                              KTA APSSI: <b>{profile.kta_number ?? "Belum tersedia"}</b> · {profile.registration_status} · {(profile as any).chapter?.name ?? "Chapter DPC/DPD belum terdata"}
+                            </p>
+                          ) : null;
+                        })()}
                         <p className="text-xs text-muted-foreground">
                           {item.record.clubs?.name ?? "Klub tidak dicantumkan"}
                           {item.record.clubs?.city ? ` · ${item.record.clubs.city}` : ""}

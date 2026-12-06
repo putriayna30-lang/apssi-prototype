@@ -6,6 +6,7 @@ import { Btn, PageHeader, Panel, Pill, SectionTitle } from "@/components/kit";
 import { supabase } from "@/integrations/supabase/client";
 import { validateLineup, type LineupEntry } from "@/lib/lineup";
 import { checkEntityBan, type PlayerSuspensionStatus } from "@/lib/discipline";
+import { fetchCoachEligibility } from "@/lib/coach-harmony";
 import {
   findSuspendedLineupPlayer,
   getSuspensionNotice,
@@ -78,6 +79,17 @@ function MatchLineupPage() {
   const selectedTeam = selectedMatch
     ? clubNames.find((name) => name === selectedMatch.home_team || name === selectedMatch.away_team)
     : undefined;
+  const selectedMembership = membershipsQ.data?.find((row: any) => row.club?.name === selectedTeam);
+  const eligibilityQ = useQuery({
+    queryKey: ["coach-match-eligibility", selectedMembership?.club_id],
+    enabled: !!selectedMembership?.club_id,
+    queryFn: async () => {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error) throw error;
+      if (!user) throw new Error("Sesi pelatih tidak ditemukan");
+      return fetchCoachEligibility(user.id, selectedMembership.club_id);
+    },
+  });
 
   const squadQ = useQuery({
     queryKey: ["lineup-squad", selectedMatch?.id, selectedTeam],
@@ -175,6 +187,12 @@ function MatchLineupPage() {
   const save = useMutation({
     mutationFn: async () => {
       if (!selectedMatch || !selectedTeam) throw new Error("Pilih pertandingan dan tim");
+      if (eligibilityQ.isLoading || eligibilityQ.isError || !eligibilityQ.data) {
+        throw new Error("Status kelayakan kepelatihan belum dapat diverifikasi. Penyimpanan DSP ditahan.");
+      }
+      if (!eligibilityQ.data.is_eligible) {
+        throw new Error(eligibilityQ.data.ineligibility_reasons.join(" "));
+      }
       if (coachSanctionsQ.isLoading || coachSanctionsQ.isError) {
         throw new Error(
           "Status sanksi pelatih belum dapat diverifikasi. Penyimpanan lineup ditahan.",
@@ -261,6 +279,19 @@ function MatchLineupPage() {
               Status sanksi tidak dapat diverifikasi. Penyimpanan lineup dinonaktifkan sampai
               pemeriksaan berhasil.
             </p>
+          </div>
+        </Panel>
+      )}
+      {(eligibilityQ.isLoading || eligibilityQ.isError || (eligibilityQ.data && !eligibilityQ.data.is_eligible)) && (
+        <Panel className="mb-4 border-danger/40 bg-danger/5">
+          <div className="flex gap-3 text-sm text-destructive">
+            <ShieldAlert className="h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-semibold">Pelatih belum memenuhi kelayakan menandatangani atau menyimpan DSP.</p>
+              {eligibilityQ.isLoading && <p className="mt-1">Memeriksa KTA APSSI, lisensi PSSI, keanggotaan SSB, dan sanksi Komdis…</p>}
+              {eligibilityQ.isError && <p className="mt-1">Data kelayakan kepelatihan gagal dimuat.</p>}
+              {eligibilityQ.data?.ineligibility_reasons.map((reason) => <p key={reason} className="mt-1">• {reason}</p>)}
+            </div>
           </div>
         </Panel>
       )}
@@ -393,7 +424,10 @@ function MatchLineupPage() {
             suspensionQ.isError ||
             coachSanctionsQ.isLoading ||
             coachSanctionsQ.isError ||
-            coachSanctionsQ.data?.is_banned === true
+            coachSanctionsQ.data?.is_banned === true ||
+            eligibilityQ.isLoading ||
+            eligibilityQ.isError ||
+            eligibilityQ.data?.is_eligible === false
           }
           onClick={() => save.mutate()}
         >

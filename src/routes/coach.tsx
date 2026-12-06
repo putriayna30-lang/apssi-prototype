@@ -21,6 +21,7 @@ import { disciplineSupabase as supabase } from "@/integrations/supabase/discipli
 import { QRCodeSVG } from "qrcode.react";
 import { fetchCoachCpdSummary, type CoachCpdSummary } from "@/lib/apssi-events";
 import { fetchIntelligenceMetrics } from "@/lib/apssi-intelligence";
+import { fetchCoachSanctions } from "@/lib/coach-harmony";
 
 export const Route = createFileRoute("/coach")({
   head: () => ({
@@ -72,14 +73,13 @@ function CoachPage() {
             .in("role", ["coach", "admin", "owner", "staff"]),
           supabase
             .from("coach_apssi_profiles")
-            .select("full_name, kta_number, registration_status")
+            .select("full_name, kta_number, registration_status, chapter:apssi_chapters(id, code, name, level)")
             .eq("coach_user_id", user.id)
             .maybeSingle(),
           supabase
             .from("coach_licenses")
-            .select("license_level, license_number, expiry_date, issued_year")
+            .select("license_level, license_number, expiry_date, issued_year, status")
             .eq("coach_user_id", user.id)
-            .eq("status", "verified")
             .order("issued_year", { ascending: false }),
           supabase.from("user_roles").select("role").eq("user_id", user.id),
         ]);
@@ -211,6 +211,11 @@ function CoachPage() {
     queryKey: ["coach-football-intelligence"],
     queryFn: () => fetchIntelligenceMetrics(supabase),
   });
+  const sanctionsQ = useQuery({
+    queryKey: ["coach-active-sanctions", authUserId],
+    enabled: !!authUserId,
+    queryFn: () => fetchCoachSanctions(authUserId!),
+  });
   const cpdQ = useQuery({
     queryKey: ["coach-cpd-summary", authUserId],
     enabled: !!authUserId,
@@ -222,7 +227,8 @@ function CoachPage() {
     dashboard?.profile?.display_name ||
     dashboard?.user.email ||
     "Dashboard Pelatih";
-  const approvedLicense = dashboard?.licenses[0];
+  const approvedLicense = dashboard?.licenses.find((license: any) => license.status === "verified");
+  const primaryMembership = dashboard?.memberships.find((membership: any) => ["coach", "admin"].includes(membership.role));
 
   return (
     <div>
@@ -247,6 +253,44 @@ function CoachPage() {
           </p>
         )}
       </PageHeader>
+
+      {dashboard && (
+        <section className="mb-4" aria-label="Status kredensial kepelatihan terintegrasi">
+          <SectionTitle eyebrow="Harmoni kepelatihan" title="Status Kredensial Kepelatihan Terintegrasi" />
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <Panel>
+              <Pill tone="pitch">APSSI</Pill>
+              <p className="mt-2 text-sm font-semibold">Profesi &amp; KTA</p>
+              <p className="mt-1 text-sm">{dashboard.kta?.kta_number ?? "Nomor KTA belum tersedia"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Status: {dashboard.kta?.registration_status ?? "draft"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{dashboard.kta?.chapter?.name ?? "Chapter DPC/DPD belum terdata"}</p>
+            </Panel>
+            <Panel>
+              <Pill tone={approvedLicense ? "success" : "warning"}>PSSI</Pill>
+              <p className="mt-2 text-sm font-semibold">Lisensi Resmi</p>
+              <p className="mt-1 text-sm">{approvedLicense?.license_level ?? dashboard.licenses[0]?.license_level ?? "Belum ada lisensi"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Nomor: {approvedLicense?.license_number ?? dashboard.licenses[0]?.license_number ?? "Belum tersedia"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Status: {approvedLicense ? "Terverifikasi asosiasi" : dashboard.licenses[0]?.status === "pending" ? "Menunggu verifikasi" : "Belum terverifikasi"}</p>
+            </Panel>
+            <Panel>
+              <Pill tone={sanctionsQ.data?.length ? "danger" : "success"}>SSB &amp; Integritas</Pill>
+              <p className="mt-2 text-sm font-semibold">{primaryMembership?.club?.name ?? "Belum terafiliasi SSB"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Keanggotaan: {primaryMembership?.role ?? "Belum aktif"}</p>
+              <p className={`mt-2 text-sm font-semibold ${sanctionsQ.data?.length ? "text-destructive" : "text-success"}`}>
+                {sanctionsQ.data?.length ? "Memiliki sanksi aktif Komdis" : "Bebas Sanksi Komdis"}
+              </p>
+            </Panel>
+          </div>
+          {sanctionsQ.data?.length ? (
+            <Panel className="mt-3 border-destructive/40 bg-destructive/5">
+              <div className="flex gap-3 text-sm text-destructive">
+                <AlertCircle className="h-5 w-5 shrink-0" />
+                <p><b>Sanksi Komdis aktif:</b> SK {sanctionsQ.data[0].sk_decision_number} · berlaku sampai {sanctionsQ.data[0].end_date ? new Date(`${sanctionsQ.data[0].end_date}T00:00:00`).toLocaleDateString("id-ID") : "tidak terbatas"}.</p>
+              </div>
+            </Panel>
+          ) : null}
+        </section>
+      )}
 
       <CoachApssiKta />
       {dashboard && (
